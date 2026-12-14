@@ -804,7 +804,8 @@ fun SettingsScreen(
 
                         DropdownMenu(
                             expanded = sampleDropdownExpanded,
-                            onDismissRequest = { sampleDropdownExpanded = false }
+                            onDismissRequest = { sampleDropdownExpanded = false },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer
                         ) {
                             SampleWorkoutPack.entries.forEach { pack ->
                                 DropdownMenuItem(

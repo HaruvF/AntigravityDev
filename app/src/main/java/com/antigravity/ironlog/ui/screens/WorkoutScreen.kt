@@ -1617,6 +1617,7 @@ private fun ActiveWorkoutContent(
             confirmButton = {
                 CyberButton(onClick = {
                     showFinishDialog = false
+                    triggerSetCompleteAnimation(activeWorkout.workout.name)
                     onFinishWorkout()
                 }) { Text("SAVE") }
             },

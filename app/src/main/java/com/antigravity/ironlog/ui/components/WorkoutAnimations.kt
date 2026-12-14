@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
@@ -60,7 +62,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -71,6 +75,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -259,6 +264,7 @@ fun AnimatedCompletionStatusBadge(
     val iconVector = when (style) {
         SetCompletionAnimationStyle.HELLFIRE_SKULL,
         SetCompletionAnimationStyle.SCREEN_IGNITION -> Icons.Rounded.Whatshot
+        SetCompletionAnimationStyle.ANIME_CHEER -> Icons.Rounded.Favorite
         SetCompletionAnimationStyle.BLAST_DOOR -> Icons.Rounded.Lock
         SetCompletionAnimationStyle.CYBERPUNK_MELTDOWN,
         SetCompletionAnimationStyle.SONIC_DETONATION,
@@ -355,6 +361,7 @@ fun FullScreenSetCompletionOverlay(
         SetCompletionAnimationStyle.CYBERPUNK_MELTDOWN -> CyberpunkMeltdownOverlay(event, controller, modifier)
         SetCompletionAnimationStyle.SONIC_DETONATION -> SonicDetonationOverlay(event, controller, modifier)
         SetCompletionAnimationStyle.PINK_SUPERNOVA -> PinkSupernovaOverlay(event, controller, modifier)
+        SetCompletionAnimationStyle.ANIME_CHEER -> AnimeCheerOverlay(event, controller, modifier)
         SetCompletionAnimationStyle.BLAST_DOOR -> BlastDoorContainmentOverlay(event, controller, modifier)
         SetCompletionAnimationStyle.GAMIFIED_TOAST -> GamifiedOverdriveOverlay(event, controller, modifier)
         SetCompletionAnimationStyle.LASER_X_OUT -> LaserXOutFullScreenOverlay(event, controller, modifier)
@@ -1878,6 +1885,605 @@ private fun PinkSupernovaOverlay(
                         letterSpacing = 1.6.sp,
                         color = Color(0xFFD94A8C)
                     )
+                }
+            }
+        }
+    }
+}
+
+// =================================================================================================
+// 6B. ANIME CHEER CELEBRATION (1.20s — Full-Screen Celebratory Anime Takeover)
+// - Anime girl in striped blue-and-white cropped pajama set with both arms raised cheering
+// - Bouncy squash-and-stretch entrance (0.9x -> 1.05x -> 1.0x) + dynamic anime secondary sway
+// - 48 popping pastel pink/magenta hearts & glowing golden 5-point stars bursting radially from
+//   her center & raised hands with springy pop scale-in, twinkle/shimmer, streaming glitter trails,
+//   buoyant upward drift, 46 tiny twinkling sparks, and 6 spiraling pastel confetti ribbons
+// - Bouncy glowing 'SET COMPLETE! 💖' top banner with soft drop shadow
+// - Strictly non-touch-blocking (pointer-events: none), 60fps Canvas, unmounts cleanly at 1.20s
+// =================================================================================================
+private class AnimeBurstItem(
+    var x: Float,
+    var y: Float,
+    var vx: Float,
+    var vy: Float,
+    val baseSizePx: Float,
+    val isHeart: Boolean,
+    val fillColor: Color,
+    val glowColor: Color,
+    val outlineColor: Color,
+    var rotationDeg: Float,
+    val rotationSpeedDeg: Float,
+    val shimmerFreq: Float,
+    val shimmerPhase: Float,
+    val delaySec: Float,
+    val maxLifeSec: Float,
+    var ageSec: Float = 0f,
+    val trail: ArrayDeque<Offset> = ArrayDeque(6)
+)
+
+private class AnimeTwinkleSpark(
+    var x: Float,
+    var y: Float,
+    var vx: Float,
+    var vy: Float,
+    val radiusPx: Float,
+    val color: Color,
+    val twinkleFreq: Float,
+    val twinklePhase: Float,
+    val maxLifeSec: Float,
+    var ageSec: Float = 0f
+)
+
+@Composable
+private fun AnimeCheerOverlay(
+    event: SetCompleteAnimationEvent,
+    controller: FullScreenEffectController,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current.density
+    var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
+    var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
+    val burstItems = remember(event.id) { mutableListOf<AnimeBurstItem>() }
+    val twinkleSparks = remember(event.id) { mutableListOf<AnimeTwinkleSpark>() }
+    var spawned by remember(event.id) { mutableStateOf(false) }
+
+    LaunchedEffect(event.id) {
+        val totalDuration = 1.20f
+        val rng = Random(event.id)
+        var lastNanos = 0L
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+        while (elapsedSec < totalDuration) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos == 0L) {
+                    lastNanos = frameNanos
+                    return@withFrameNanos
+                }
+                val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.045f)
+                lastNanos = frameNanos
+                elapsedSec += dt
+
+                val w = canvasSize.width
+                val h = canvasSize.height
+                if (w > 0f && h > 0f) {
+                    if (!spawned) {
+                        spawned = true
+                        val heartPalette = listOf(
+                            Color(0xFFFF6EB4),
+                            Color(0xFFFF409A),
+                            Color(0xFFFF99CC),
+                            Color(0xFFE84393),
+                            Color(0xFFFF85C2)
+                        )
+                        val starPalette = listOf(
+                            Color(0xFFFFD700),
+                            Color(0xFFFFE65C),
+                            Color(0xFFFFC107),
+                            Color(0xFFFFF099)
+                        )
+                        val sparkPalette = listOf(
+                            Color.White,
+                            Color(0xFFFFE66D),
+                            Color(0xFFFF85C2),
+                            Color(0xFFB8A4F7),
+                            Color(0xFF7AD7F0)
+                        )
+
+                        // Three emitters: torso center + both raised hands
+                        val centerOrigin = Offset(w * 0.50f, h * 0.58f)
+                        val leftHandOrigin = Offset(w * 0.28f, h * 0.37f)
+                        val rightHandOrigin = Offset(w * 0.72f, h * 0.37f)
+
+                        // 48 vibrant popping hearts & glowing 5-point stars
+                        repeat(48) { idx ->
+                            val emitter = when {
+                                idx < 20 -> centerOrigin
+                                idx < 34 -> leftHandOrigin
+                                else -> rightHandOrigin
+                            }
+                            val angle = when {
+                                idx < 20 -> {
+                                    // Full radial fountain biased slightly upward across the viewport
+                                    val base = (idx / 20f) * (2f * PI.toFloat())
+                                    base + (rng.nextFloat() - 0.5f) * 0.28f
+                                }
+                                idx < 34 -> {
+                                    // Upward-left & radial burst from raised left hand
+                                    (-PI.toFloat() * 0.95f) + rng.nextFloat() * (PI.toFloat() * 1.15f)
+                                }
+                                else -> {
+                                    // Upward-right & radial burst from raised right hand
+                                    (-PI.toFloat() * 0.20f) - rng.nextFloat() * (PI.toFloat() * 1.15f)
+                                }
+                            }
+                            val speed = (360f + rng.nextFloat() * 780f) * (density / 2.6f).coerceIn(0.85f, 1.45f)
+                            val isHeart = idx % 2 == 0 || idx % 5 == 0
+                            val fill = if (isHeart) {
+                                heartPalette[idx % heartPalette.size]
+                            } else {
+                                starPalette[idx % starPalette.size]
+                            }
+                            val glow = if (isHeart) Color(0xFFFF99D6) else Color(0xFFFFEA70)
+                            val outline = if (isHeart) Color(0xFF7A1C4D) else Color(0xFFB87400)
+
+                            burstItems.add(
+                                AnimeBurstItem(
+                                    x = emitter.x + (rng.nextFloat() - 0.5f) * 26f,
+                                    y = emitter.y + (rng.nextFloat() - 0.5f) * 26f,
+                                    vx = cos(angle) * speed,
+                                    vy = sin(angle) * speed - 190f,
+                                    baseSizePx = (14f + rng.nextFloat() * 16f) * density * 0.68f,
+                                    isHeart = isHeart,
+                                    fillColor = fill,
+                                    glowColor = glow,
+                                    outlineColor = outline,
+                                    rotationDeg = (rng.nextFloat() - 0.5f) * 44f,
+                                    rotationSpeedDeg = (rng.nextFloat() - 0.5f) * 190f,
+                                    shimmerFreq = 16f + rng.nextFloat() * 12f,
+                                    shimmerPhase = rng.nextFloat() * 6.28f,
+                                    delaySec = rng.nextFloat() * 0.11f,
+                                    maxLifeSec = 0.92f + rng.nextFloat() * 0.24f
+                                )
+                            )
+                        }
+
+                        // 46 tiny twinkling spark particles
+                        repeat(46) { idx ->
+                            val emitter = when (idx % 3) {
+                                0 -> centerOrigin
+                                1 -> leftHandOrigin
+                                else -> rightHandOrigin
+                            }
+                            val angle = rng.nextFloat() * 2f * PI.toFloat()
+                            val speed = (220f + rng.nextFloat() * 720f) * (density / 2.6f).coerceIn(0.85f, 1.4f)
+                            twinkleSparks.add(
+                                AnimeTwinkleSpark(
+                                    x = emitter.x + (rng.nextFloat() - 0.5f) * 56f,
+                                    y = emitter.y + (rng.nextFloat() - 0.5f) * 56f,
+                                    vx = cos(angle) * speed,
+                                    vy = sin(angle) * speed - 140f,
+                                    radiusPx = (4.5f + rng.nextFloat() * 7.5f) * density * 0.72f,
+                                    color = sparkPalette[idx % sparkPalette.size],
+                                    twinkleFreq = 22f + rng.nextFloat() * 18f,
+                                    twinklePhase = rng.nextFloat() * 6.28f,
+                                    maxLifeSec = 0.85f + rng.nextFloat() * 0.30f
+                                )
+                            )
+                        }
+                    }
+
+                    // Step hearts & stars (radial fountain -> buoyant upward drift)
+                    val burstIter = burstItems.iterator()
+                    while (burstIter.hasNext()) {
+                        val item = burstIter.next()
+                        item.ageSec += dt
+                        val activeAge = item.ageSec - item.delaySec
+                        if (activeAge > 0f) {
+                            if (item.trail.size >= 5) item.trail.removeFirst()
+                            item.trail.addLast(Offset(item.x, item.y))
+                            // Air drag softens initial radial fountain velocity, then gentle upward float takes over
+                            val dragFactor = 0.945f.pow(dt * 60f)
+                            item.vx *= dragFactor
+                            item.vy = item.vy * dragFactor - 240f * dt
+                            item.x += item.vx * dt
+                            item.y += item.vy * dt
+                            item.rotationDeg += item.rotationSpeedDeg * dt
+                        }
+                        if (activeAge >= item.maxLifeSec) {
+                            burstIter.remove()
+                        }
+                    }
+
+                    // Step tiny twinkling sparks
+                    val sparkIter = twinkleSparks.iterator()
+                    while (sparkIter.hasNext()) {
+                        val sp = sparkIter.next()
+                        sp.ageSec += dt
+                        val dragFactor = 0.955f.pow(dt * 60f)
+                        sp.vx *= dragFactor
+                        sp.vy = sp.vy * dragFactor - 170f * dt
+                        sp.x += sp.vx * dt
+                        sp.y += sp.vy * dt
+                        if (sp.ageSec >= sp.maxLifeSec) {
+                            sparkIter.remove()
+                        }
+                    }
+                }
+            }
+        }
+        controller.clearSetEvent(event.id)
+    }
+
+    val tMs = elapsedSec * 1000f
+
+    // Global gentle exit fade (920ms..1200ms)
+    val globalFade = if (tMs < 920f) 1f else (1f - (tMs - 920f) / 280f).coerceIn(0f, 1f)
+
+    // Subject bouncy squash-and-stretch entrance (0.9x -> 1.05x -> 1.0x) as her arms thrust upward
+    val girlScaleX: Float
+    val girlScaleY: Float
+    val girlThrustYDp: Float
+    when {
+        tMs < 95f -> {
+            // Quick pre-squash & spring launch from 0.9x
+            val u = (tMs / 95f).coerceIn(0f, 1f)
+            girlScaleX = 0.94f + 0.04f * u
+            girlScaleY = 0.88f + 0.19f * u
+            girlThrustYDp = 36f * (1f - u)
+        }
+        tMs < 230f -> {
+            // Peak joyous overshoot at ~1.05x with subtle vertical stretch settling into cheerful bounce
+            val u = ((tMs - 95f) / 135f).coerceIn(0f, 1f)
+            girlScaleX = 0.98f + 0.07f * sin(u * PI.toFloat() * 0.5f)
+            girlScaleY = 1.07f - 0.02f * u
+            girlThrustYDp = -10f * sin(u * PI.toFloat() * 0.5f)
+        }
+        tMs < 400f -> {
+            // Elastic settle from 1.05x -> 1.0x
+            val u = ((tMs - 230f) / 170f).coerceIn(0f, 1f)
+            val ease = 1f - (1f - u).pow(3)
+            girlScaleX = 1.05f - 0.05f * ease
+            girlScaleY = 1.05f - 0.05f * ease
+            girlThrustYDp = -10f * (1f - ease)
+        }
+        else -> {
+            // Subtle celebratory joy breathing at 1.0x
+            val pulse = sin((elapsedSec - 0.40f) * 14f) * 0.015f * globalFade
+            girlScaleX = 1f - pulse
+            girlScaleY = 1f + pulse
+            girlThrustYDp = -16f * (1f - globalFade)
+        }
+    }
+
+    // Dynamic anime secondary motion: swaying hair & joyful cheering body tilt
+    val swayDecay = (1f - (elapsedSec / 1.20f) * 0.55f).coerceIn(0.35f, 1f)
+    val girlSwayDeg = sin(elapsedSec * 15.5f) * 2.9f * swayDecay
+    val girlBobDp = sin(elapsedSec * 18.5f) * 3.5f * swayDecay * globalFade
+    val girlAlpha = ((tMs / 75f).coerceIn(0f, 1f) * globalFade).coerceIn(0f, 1f)
+
+    // Bouncy glowing top banner ('SET COMPLETE! 💖') sliding in with overshoot & fading with particles
+    val bannerSlideProgress = EaseOutBack.transform((tMs / 270f).coerceIn(0f, 1f))
+    val bannerOffsetYDp = (-104f * (1f - bannerSlideProgress)) - (18f * (1f - globalFade))
+    val bannerScale = when {
+        tMs < 240f -> 0.84f + 0.21f * EaseOutBack.transform((tMs / 240f).coerceIn(0f, 1f))
+        tMs < 380f -> 1.05f - 0.05f * ((tMs - 240f) / 140f).coerceIn(0f, 1f)
+        else -> 1f
+    }
+    val bannerAlpha = ((tMs / 100f).coerceIn(0f, 1f) * globalFade).coerceIn(0f, 1f)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // LAYER 1 (Behind Subject): Radiant pastel glow aura + spiraling pastel confetti ribbons
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (canvasSize != size) canvasSize = size
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.50f
+            val cy = h * 0.56f
+            val diag = hypot(w, h)
+
+            // Soft celebratory pastel pink & gold radial bloom behind her silhouette
+            val auraRadius = diag * (0.28f + 0.34f * (tMs / 350f).coerceIn(0f, 1f))
+            val auraAlpha = ((tMs / 120f).coerceIn(0f, 1f) * globalFade * 0.55f).coerceIn(0f, 0.55f)
+            if (auraAlpha > 0.01f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color(0xFFFFF6C2).copy(alpha = auraAlpha),
+                            0.42f to Color(0xFFFF8EC6).copy(alpha = auraAlpha * 0.72f),
+                            0.78f to Color(0xFFB8A4F7).copy(alpha = auraAlpha * 0.28f),
+                            1.0f to Color.Transparent
+                        ),
+                        center = Offset(cx, cy),
+                        radius = auraRadius
+                    ),
+                    radius = auraRadius,
+                    center = Offset(cx, cy)
+                )
+            }
+
+            // Soft rotating anime sunbeam rays behind her
+            val rayAlpha = ((tMs / 140f).coerceIn(0f, 1f) * globalFade * 0.20f).coerceIn(0f, 0.20f)
+            if (rayAlpha > 0.005f) {
+                val rayCount = 12
+                val spinDeg = elapsedSec * 28f
+                for (i in 0 until rayCount) {
+                    val deg = i * (360f / rayCount) + spinDeg
+                    val a1 = ((deg - 7f) * PI / 180.0).toFloat()
+                    val a2 = ((deg + 7f) * PI / 180.0).toFloat()
+                    val r = diag * 0.62f
+                    val rayPath = Path().apply {
+                        moveTo(cx, cy)
+                        lineTo(cx + cos(a1) * r, cy + sin(a1) * r)
+                        lineTo(cx + cos(a2) * r, cy + sin(a2) * r)
+                        close()
+                    }
+                    val col = if (i % 2 == 0) Color(0xFFFFE66D) else Color(0xFFFF85C2)
+                    drawPath(
+                        path = rayPath,
+                        brush = Brush.radialGradient(
+                            colors = listOf(col.copy(alpha = rayAlpha), Color.Transparent),
+                            center = Offset(cx, cy),
+                            radius = r
+                        )
+                    )
+                }
+            }
+
+            // 6 spiraling pastel confetti ribbons radiating outward across the viewport
+            val ribbonAlpha = ((tMs / 130f).coerceIn(0f, 1f) * globalFade * 0.85f).coerceIn(0f, 0.85f)
+            if (ribbonAlpha > 0.01f) {
+                val ribbonColors = listOf(
+                    Color(0xFFFF7EB6),
+                    Color(0xFFFFE066),
+                    Color(0xFFB8A4F7),
+                    Color(0xFF7AD7F0),
+                    Color(0xFFFF5E9C),
+                    Color(0xFFFFF5BA)
+                )
+                val progress = (elapsedSec / 0.92f).coerceIn(0.05f, 1.15f)
+                ribbonColors.forEachIndexed { idx, col ->
+                    val baseAngle = (idx * 60f - 90f) * (PI.toFloat() / 180f)
+                    val spiralDir = if (idx % 2 == 0) 1f else -1f
+                    val maxDist = diag * 0.54f * progress
+                    val startDist = maxDist * 0.16f
+                    val path = Path()
+                    val steps = 16
+                    for (s in 0..steps) {
+                        val f = s.toFloat() / steps
+                        val dist = startDist + (maxDist - startDist) * f
+                        val theta = baseAngle + spiralDir * (f * 1.45f + elapsedSec * 1.6f)
+                        val wave = sin(f * 10f - elapsedSec * 16f + idx) * 10.dp.toPx() * f
+                        val px = cx + cos(theta) * dist - sin(theta) * wave
+                        val py = cy + sin(theta) * dist + cos(theta) * wave - elapsedSec * 40.dp.toPx()
+                        if (s == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    drawPath(
+                        path = path,
+                        color = col.copy(alpha = ribbonAlpha),
+                        style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+        }
+
+        // LAYER 2 (Center Subject): Animated anime cheering girl with squash-and-stretch + sway
+        if (girlAlpha > 0.01f) {
+            Image(
+                painter = painterResource(id = R.drawable.rpe11_anime_cheer),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxHeight(0.70f)
+                    .padding(bottom = 6.dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.5f, 0.84f)
+                        scaleX = girlScaleX
+                        scaleY = girlScaleY
+                        rotationZ = girlSwayDeg
+                        translationY = (girlThrustYDp + girlBobDp) * density
+                        alpha = girlAlpha
+                    }
+            )
+        }
+
+        // LAYER 3 (Foreground Full-Screen Canvas): Streaming glitter trails, 48 popping hearts & stars, 46 twinkling sparks
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // Read elapsedSec so Compose invalidates every frame cleanly at 60fps
+            val nowSec = elapsedSec
+
+            // 1. Streaming glitter trails + popping pastel hearts & golden 5-point stars
+            for (item in burstItems) {
+                val activeAge = item.ageSec - item.delaySec
+                if (activeAge <= 0f) continue
+                val life = (activeAge / item.maxLifeSec).coerceIn(0f, 1f)
+
+                // Instant springy pop scale-in (0 -> 1.38 -> 1.0 over 135ms)
+                val popScale = when {
+                    activeAge < 0.075f -> {
+                        val u = (activeAge / 0.075f).coerceIn(0f, 1f)
+                        1.38f * (1f - (1f - u).pow(2))
+                    }
+                    activeAge < 0.145f -> {
+                        val u = ((activeAge - 0.075f) / 0.070f).coerceIn(0f, 1f)
+                        1.38f - 0.38f * u
+                    }
+                    else -> 1f
+                }
+
+                // Gentle fade out (1 -> 0) over the final 38% of life + global fade
+                val lifeFade = if (life < 0.60f) 1f else ((1f - life) / 0.40f).coerceIn(0f, 1f)
+                val shimmer = 0.78f + 0.22f * sin(nowSec * item.shimmerFreq + item.shimmerPhase)
+                val alpha = (lifeFade * globalFade).coerceIn(0f, 1f)
+                if (alpha <= 0.01f) continue
+
+                // Streaming glitter trail behind each flying heart / star
+                val trailCount = item.trail.size
+                if (trailCount > 1) {
+                    item.trail.forEachIndexed { tIdx, pt ->
+                        val frac = (tIdx + 1).toFloat() / (trailCount + 1)
+                        val dotRadius = item.baseSizePx * 0.14f * frac * popScale
+                        drawCircle(
+                            color = item.glowColor.copy(alpha = alpha * frac * 0.55f * shimmer),
+                            radius = dotRadius * 1.8f,
+                            center = pt
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = alpha * frac * 0.85f * shimmer),
+                            radius = dotRadius,
+                            center = pt
+                        )
+                    }
+                }
+
+                val s = item.baseSizePx * popScale
+                // Soft twinkling glow halo around each popping heart / star
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            item.glowColor.copy(alpha = alpha * 0.55f * shimmer),
+                            Color.Transparent
+                        ),
+                        center = Offset(item.x, item.y),
+                        radius = s * 1.15f
+                    ),
+                    radius = s * 1.15f,
+                    center = Offset(item.x, item.y)
+                )
+
+                withTransform({
+                    translate(item.x, item.y)
+                    rotate(item.rotationDeg, Offset.Zero)
+                }) {
+                    if (item.isHeart) {
+                        val r = s * 0.58f
+                        val heartPath = Path().apply {
+                            moveTo(0f, r * 0.86f)
+                            cubicTo(-r * 1.32f, r * 0.10f, -r * 1.12f, -r * 0.96f, 0f, -r * 0.24f)
+                            cubicTo(r * 1.12f, -r * 0.96f, r * 1.32f, r * 0.10f, 0f, r * 0.86f)
+                            close()
+                        }
+                        drawPath(heartPath, item.fillColor.copy(alpha = alpha))
+                        drawPath(heartPath, item.outlineColor.copy(alpha = alpha * 0.70f), style = Stroke(1.6f))
+                        // Cute glossy anime highlight dot on upper-left lobe
+                        drawCircle(
+                            color = Color.White.copy(alpha = alpha * 0.82f * shimmer),
+                            radius = r * 0.19f,
+                            center = Offset(-r * 0.36f, -r * 0.28f)
+                        )
+                    } else {
+                        val outer = s * 0.68f
+                        val inner = s * 0.28f
+                        val starPath = Path()
+                        for (i in 0 until 10) {
+                            val rad = if (i % 2 == 0) outer else inner
+                            val a = (-PI / 2.0 + i * PI / 5.0).toFloat()
+                            val px = cos(a) * rad
+                            val py = sin(a) * rad
+                            if (i == 0) starPath.moveTo(px, py) else starPath.lineTo(px, py)
+                        }
+                        starPath.close()
+                        drawPath(starPath, item.fillColor.copy(alpha = alpha))
+                        drawPath(starPath, item.outlineColor.copy(alpha = alpha * 0.75f), style = Stroke(1.5f))
+                        // Twinkling white-gold star center core
+                        drawCircle(
+                            color = Color.White.copy(alpha = alpha * 0.90f * shimmer),
+                            radius = inner * 0.55f,
+                            center = Offset.Zero
+                        )
+                    }
+                }
+            }
+
+            // 2. Tiny twinkling 4-point spark particles
+            for (sp in twinkleSparks) {
+                val life = (sp.ageSec / sp.maxLifeSec).coerceIn(0f, 1f)
+                val fade = if (life < 0.55f) 1f else ((1f - life) / 0.45f).coerceIn(0f, 1f)
+                val twinkle = 0.35f + 0.65f * abs(sin(nowSec * sp.twinkleFreq + sp.twinklePhase))
+                val alpha = (fade * globalFade * twinkle).coerceIn(0f, 1f)
+                if (alpha > 0.02f) {
+                    drawSparkleBurst(
+                        center = Offset(sp.x, sp.y),
+                        radius = sp.radiusPx * (0.75f + 0.45f * twinkle),
+                        color = sp.color,
+                        alpha = alpha
+                    )
+                }
+            }
+        }
+
+        // LAYER 4 (Top Overlay): Bouncy, glowing 'SET COMPLETE! 💖' banner with soft drop shadow
+        if (bannerAlpha > 0.01f) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 22.dp, start = 20.dp, end = 20.dp)
+                    .graphicsLayer {
+                        translationY = bannerOffsetYDp * density
+                        scaleX = bannerScale
+                        scaleY = bannerScale
+                        alpha = bannerAlpha
+                    }
+            ) {
+                // Soft radiant pink/gold glow behind banner
+                Canvas(
+                    modifier = Modifier
+                        .matchParentSize()
+                ) {
+                    val glowR = size.width * 0.56f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFFF85C2).copy(alpha = 0.52f),
+                                Color(0xFFFFE66D).copy(alpha = 0.28f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.5f),
+                            radius = glowR
+                        ),
+                        radius = glowR,
+                        center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    )
+                }
+
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                    color = CyberColors.PastelCream,
+                    border = BorderStroke(2.5.dp, CyberColors.PastelPlum),
+                    shadowElevation = 14.dp
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color(0xFFFFD6EB),
+                                        Color(0xFFFFF9F2),
+                                        Color(0xFFFFF0A6)
+                                    )
+                                )
+                            )
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "SET COMPLETE! 💖",
+                            style = TextStyle(
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 22.sp,
+                                letterSpacing = 0.8.sp,
+                                color = CyberColors.PastelPlum,
+                                shadow = Shadow(
+                                    color = Color(0x55D94A8C),
+                                    offset = Offset(0f, 3f),
+                                    blurRadius = 10f
+                                )
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

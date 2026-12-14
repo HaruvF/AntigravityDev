@@ -640,8 +640,14 @@ class BodyAndOverloadTest {
             com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(pastelDefault)
         )
 
+        assertEquals(
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.ANIME_CHEER,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.fromName("anime-cheer")
+        )
+
         val multiSelectPool = setOf(
             com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.HELLFIRE_SKULL,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.ANIME_CHEER,
             com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.BLAST_DOOR,
             com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.SONIC_DETONATION
         )

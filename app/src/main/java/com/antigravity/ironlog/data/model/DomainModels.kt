@@ -276,6 +276,11 @@ enum class SetCompletionAnimationStyle(
         label = "Pink Supernova",
         stamp = "SUPERNOVA"
     ),
+    ANIME_CHEER(
+        key = "anime-cheer",
+        label = "Anime Cheer",
+        stamp = "YAY!"
+    ),
     BLAST_DOOR(
         key = "blast-door",
         label = "Blast Door Containment",
