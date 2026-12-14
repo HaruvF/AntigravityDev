@@ -34,8 +34,12 @@ object CyberColors {
     val CyberVolt = Color(0xFFFCEE0A)
     val AcidMint = Color(0xFF00FF9D)
     val CrimsonRed = Color(0xFFD90429)
-    val BloodGlow = Color(0xFFFF1E27)
-    val ForgedSteel = Color(0xFF565664)
+    val BloodGlow = Color(0xFFFF2400)
+    val MoltenOrange = Color(0xFFFF6A00)
+    val LavaCore = Color(0xFFFFB703)
+    val ForgedSteel = Color(0xFF6B4736)
+    val CharredObsidian = Color(0xFF0A0707)
+    val ScorchedIron = Color(0xFF1C1614)
     val PastelPinkBg = Color(0xFFFFD6EB)
     val PastelCream = Color(0xFFFFF9F2)
     val PastelLavender = Color(0xFFB8A4F7)
@@ -49,7 +53,7 @@ object CyberColors {
 
 /**
  * Rough, hand-forged jagged metal polygons for Abyssal Metal UI —
- * inspired by blackened metal torn edges, chipped forged iron, and notched weapon blades.
+ * inspired by burned charred obsidian slabs, cracked molten iron, and notched occult plates.
  */
 val JaggedMetalCardShape: Shape = GenericShape { size, _ ->
     val w = size.width
@@ -57,7 +61,6 @@ val JaggedMetalCardShape: Shape = GenericShape { size, _ ->
     val c = minOf(w, h, 44f) * 0.28f
     val jx = (w * 0.008f).coerceIn(2.5f, 6f)
     val jy = (h * 0.014f).coerceIn(2.2f, 5.5f)
-    // Start top-left deep forged bevel
     moveTo(c * 1.15f, 0f)
     lineTo(w * 0.24f, 0f)
     lineTo(w * 0.265f, jy)
@@ -67,12 +70,10 @@ val JaggedMetalCardShape: Shape = GenericShape { size, _ ->
     lineTo(w * 0.735f, 0f)
     lineTo(w - c * 0.45f, 0f)
     lineTo(w, c * 0.55f)
-    // Right jagged iron edge
     lineTo(w, h * 0.34f)
     lineTo(w - jx, h * 0.37f)
     lineTo(w, h * 0.40f)
     lineTo(w, h - c * 1.15f)
-    // Bottom-right deep forged bevel
     lineTo(w - c * 1.15f, h)
     lineTo(w * 0.62f, h)
     lineTo(w * 0.595f, h - jy)
@@ -82,7 +83,6 @@ val JaggedMetalCardShape: Shape = GenericShape { size, _ ->
     lineTo(w * 0.17f, h)
     lineTo(c * 0.45f, h)
     lineTo(0f, h - c * 0.55f)
-    // Left jagged iron edge
     lineTo(0f, h * 0.64f)
     lineTo(jx, h * 0.61f)
     lineTo(0f, h * 0.58f)
@@ -192,13 +192,13 @@ private val PastelPopTokens = RpeThemeTokens(
     mode = ThemeMode.PASTEL_POP,
     isLight = true,
     logoResId = R.drawable.rpe11_logo_pastel,
-    cardShape = RoundedCornerShape(18.dp),
+    cardShape = RoundedCornerShape(16.dp),
     buttonShape = RoundedCornerShape(50),
     chipShape = RoundedCornerShape(12.dp),
     navItemShape = RoundedCornerShape(50),
     cardBorderWidth = 2.dp,
     buttonBorderWidth = 2.dp,
-    hardShadowOffset = 4.dp,
+    hardShadowOffset = 3.dp,
     hardShadowColor = Color(0xFF4A1936),
     defaultCardBorderColor = Color(0xFF4A1936),
     useAccentForCardBorder = false,
@@ -221,21 +221,21 @@ private val AbyssalMetalTokens = RpeThemeTokens(
     buttonShape = JaggedMetalButtonShape,
     chipShape = JaggedMetalChipShape,
     navItemShape = JaggedMetalButtonShape,
-    cardBorderWidth = 1.8.dp,
-    buttonBorderWidth = 1.8.dp,
+    cardBorderWidth = 2.dp,
+    buttonBorderWidth = 2.dp,
     hardShadowOffset = 3.dp,
-    hardShadowColor = Color(0xFF33030A),
-    defaultCardBorderColor = Color(0xFF565664),
+    hardShadowColor = Color(0xFF470800),
+    defaultCardBorderColor = Color(0xFF6B4736),
     useAccentForCardBorder = false,
     showRetroWindowDots = false,
     showForgedMetalRidge = true,
     useStarHeartAccents = false,
     headerFontFamily = FontFamily.Serif,
     numberFontFamily = FontFamily.SansSerif,
-    brandSeparator = " † ",
-    brandSubtitle = "FORGED IN HELLFIRE † RPE 11",
-    positiveAccent = Color(0xFFFF2A36),
-    confettiColors = listOf(Color(0xFFFF1E27), Color(0xFFD90429), Color(0xFFEAEAEF), Color(0xFF565664))
+    brandSeparator = " ⛧ ",
+    brandSubtitle = "ABYSSAL IRON ⛧ ENTER THE FORGE",
+    positiveAccent = Color(0xFFFF7A00),
+    confettiColors = listOf(Color(0xFFFF2400), Color(0xFFFF6A00), Color(0xFFFFB703), Color(0xFFF5EFEA))
 )
 
 val LocalRpeThemeTokens = staticCompositionLocalOf { CyberpunkTokens }
@@ -275,58 +275,58 @@ private val CyberpunkColorScheme: ColorScheme = darkColorScheme(
 )
 
 private val PastelPopColorScheme: ColorScheme = lightColorScheme(
-    primary = Color(0xFF7B5CE0),          // Deep legible lavender-violet for text/icons on cream
+    primary = Color(0xFF7B5CE0),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFB8A4F7), // Signature Pastel Lavender fill
+    primaryContainer = Color(0xFFB8A4F7),
     onPrimaryContainer = Color(0xFF4A1936),
-    secondary = Color(0xFFD94A8C),        // Crisp rose accent
+    secondary = Color(0xFFD94A8C),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFF0A6), // Butter Yellow fill
+    secondaryContainer = Color(0xFFFFF0A6),
     onSecondaryContainer = Color(0xFF4A1936),
     tertiary = Color(0xFF9B5DE5),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFFFE5F2),
     onTertiaryContainer = Color(0xFF4A1936),
-    background = Color(0xFFFFD6EB),       // Soft pastel pink background
-    onBackground = Color(0xFF4A1936),     // Deep plum/maroon text
+    background = Color(0xFFFFD6EB),
+    onBackground = Color(0xFF4A1936),
     surface = Color(0xFFFFD6EB),
     onSurface = Color(0xFF4A1936),
     surfaceVariant = Color(0xFFFFEBF4),
     onSurfaceVariant = Color(0xFF7A4463),
     surfaceContainerLow = Color(0xFFFFF2F8),
-    surfaceContainer = Color(0xFFFFF9F2), // Crisp cream/off-white card interiors
-    surfaceContainerHigh = Color(0xFFFFF0A6).copy(alpha = 0.45f), // Soft butter highlight
-    outline = Color(0xFF4A1936),          // Solid deep plum borders
+    surfaceContainer = Color(0xFFFFF9F2),
+    surfaceContainerHigh = Color(0xFFFFF0A6).copy(alpha = 0.45f),
+    outline = Color(0xFF4A1936),
     outlineVariant = Color(0xFFE5B3CE),
     error = Color(0xFFC81D4E),
     onError = Color(0xFFFFFFFF)
 )
 
 private val AbyssalMetalColorScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFFFF1E27),          // Hellfire crimson / blood-red
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFF4E040C),
-    onPrimaryContainer = Color(0xFFFFC5C8),
-    secondary = Color(0xFFD90429),        // Deep arterial crimson
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFF2B0E13),
-    onSecondaryContainer = Color(0xFFF6B4BD),
-    tertiary = Color(0xFFD2D4DF),         // Raw forged ash-steel
-    onTertiary = Color(0xFF0E0E12),
-    tertiaryContainer = Color(0xFF26262E),
-    onTertiaryContainer = Color(0xFFEAEAEF),
-    background = Color(0xFF050507),       // Pitch-black abyss
-    onBackground = Color(0xFFEAEAEF),     // Stark bone-white
-    surface = Color(0xFF050507),
-    onSurface = Color(0xFFEAEAEF),
-    surfaceVariant = Color(0xFF101014),   // Charred slate
-    onSurfaceVariant = Color(0xFFA0A0AE), // Ash-gray
-    surfaceContainerLow = Color(0xFF0E0E12),
-    surfaceContainer = Color(0xFF16161B), // Forged dark gunmetal card surface
-    surfaceContainerHigh = Color(0xFF22222A),
-    outline = Color(0xFF565664),          // Raw iron metallic borders
-    outlineVariant = Color(0xFF2E2E38),
-    error = Color(0xFFFF2A3B),
+    primary = Color(0xFFFF4D00),          // Blazing molten hellfire orange-red
+    onPrimary = Color(0xFFFFF6EC),
+    primaryContainer = Color(0xFF4F1104),
+    onPrimaryContainer = Color(0xFFFFD6A5),
+    secondary = Color(0xFFFF9E1B),        // Searing lava-amber flame accent
+    onSecondary = Color(0xFF160702),
+    secondaryContainer = Color(0xFF331408),
+    onSecondaryContainer = Color(0xFFFFDDA8),
+    tertiary = Color(0xFFD90429),         // Arterial blood crimson
+    onTertiary = Color(0xFFFFF6EC),
+    tertiaryContainer = Color(0xFF3B060D),
+    onTertiaryContainer = Color(0xFFFFC2C8),
+    background = Color(0xFF0A0707),       // Charred volcanic obsidian
+    onBackground = Color(0xFFF5EFEA),     // Seared warm bone-white
+    surface = Color(0xFF0A0707),
+    onSurface = Color(0xFFF5EFEA),
+    surfaceVariant = Color(0xFF171211),   // Scorched basalt
+    onSurfaceVariant = Color(0xFFB8A9A1), // Warm ash-gray
+    surfaceContainerLow = Color(0xFF120D0C),
+    surfaceContainer = Color(0xFF1C1614), // Charred forged iron slab
+    surfaceContainerHigh = Color(0xFF281F1C),
+    outline = Color(0xFF6B4736),          // Scorched forged bronze-iron
+    outlineVariant = Color(0xFF3B2820),
+    error = Color(0xFFFF2400),
     onError = Color(0xFFFFFFFF)
 )
 

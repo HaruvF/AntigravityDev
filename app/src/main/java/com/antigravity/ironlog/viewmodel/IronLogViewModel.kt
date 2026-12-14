@@ -216,6 +216,7 @@ class IronLogViewModel(
         scope = viewModelScope,
         onTimerFinished = {
             vibrateRestFinished()
+            com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.TIMER_DONE)
             _snackbarMessages.tryEmit("REST OVER // GET UNDER THE BAR")
         }
     )
@@ -450,10 +451,12 @@ class IronLogViewModel(
     }
 
     fun startEmptyWorkout(name: String = "Quick Session") {
+        com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.WORKOUT_START)
         viewModelScope.launch { repository.startEmptyWorkout(name) }
     }
 
     fun startFromTemplate(template: WorkoutTemplateWithExercises) {
+        com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.WORKOUT_START)
         viewModelScope.launch { repository.startFromTemplate(template) }
     }
 
@@ -522,6 +525,7 @@ class IronLogViewModel(
 
     fun finishActiveWorkout() {
         val current = activeWorkout.value?.workout ?: return
+        com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.WORKOUT_START)
         viewModelScope.launch {
             restTimerController.skip()
             repository.finishWorkout(current)
@@ -622,6 +626,9 @@ class IronLogViewModel(
 
     fun toggleSetCompleted(set: ExerciseSetEntity) {
         val newCompleted = !set.isCompleted
+        if (newCompleted) {
+            com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.SET_CHECK)
+        }
         viewModelScope.launch {
             repository.updateSet(
                 set.copy(
@@ -703,9 +710,28 @@ class IronLogViewModel(
     }
 
     fun setThemeMode(mode: ThemeMode) {
+        com.antigravity.ironlog.util.ThemeSoundEngine.currentTheme = mode
+        com.antigravity.ironlog.util.ThemeSoundEngine.play(
+            cue = com.antigravity.ironlog.util.SoundCue.EXERCISE_COMPLETE,
+            theme = mode
+        )
         viewModelScope.launch {
             preferencesRepository.setThemeMode(mode)
             com.antigravity.ironlog.util.AppIconSwitcher.applyForTheme(getApplication(), mode)
+        }
+    }
+
+    fun setSoundEffectsEnabled(enabled: Boolean) {
+        com.antigravity.ironlog.util.ThemeSoundEngine.soundEffectsEnabled = enabled
+        if (enabled) {
+            com.antigravity.ironlog.util.ThemeSoundEngine.play(
+                cue = com.antigravity.ironlog.util.SoundCue.SET_CHECK,
+                forcePlay = true
+            )
+        }
+        viewModelScope.launch {
+            preferencesRepository.setSoundEffectsEnabled(enabled)
+            _snackbarMessages.emit(if (enabled) "Theme sound effects enabled" else "Sound effects muted")
         }
     }
 

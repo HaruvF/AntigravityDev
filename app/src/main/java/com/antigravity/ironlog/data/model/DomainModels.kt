@@ -341,8 +341,8 @@ enum class ThemeMode(
     ABYSSAL_METAL(
         dataThemeId = "abyssal-metal",
         label = "Abyssal Metal",
-        tagline = "Jagged forged iron • Pitch black & hellfire crimson",
-        swatchHex = 0xFFD90429,
+        tagline = "Charred volcanic iron • Molten flames & occult runes",
+        swatchHex = 0xFFFF4D00,
         defaultAnimation = SetCompletionAnimationStyle.HELLFIRE_SKULL
     );
 
@@ -442,6 +442,7 @@ data class UserPreferences(
     val completionAnimationMode: CompletionAnimationMode = CompletionAnimationMode.THEME_DEFAULT,
     val selectedCompletionAnimation: SetCompletionAnimationStyle = SetCompletionAnimationStyle.GAMIFIED_TOAST,
     val selectedCompletionAnimations: Set<SetCompletionAnimationStyle> = setOf(SetCompletionAnimationStyle.GAMIFIED_TOAST),
+    val soundEffectsEnabled: Boolean = true,
     val manualStepsToday: Int = 6500,
     val calorieGoalMode: CalorieGoalMode = CalorieGoalMode.MAINTENANCE,
     val customCalorieDelta: Int? = null,

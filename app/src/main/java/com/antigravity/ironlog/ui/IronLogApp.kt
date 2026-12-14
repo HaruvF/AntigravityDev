@@ -25,10 +25,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
+import com.antigravity.ironlog.data.model.ThemeMode
+import com.antigravity.ironlog.ui.components.AbyssalHellfireBackdrop
+import com.antigravity.ironlog.ui.components.AnimationAudioHook
 import com.antigravity.ironlog.ui.components.CyberCompactTopBar
 import com.antigravity.ironlog.ui.components.CyberDrawerContent
 import com.antigravity.ironlog.ui.components.FullScreenEffectController
@@ -45,6 +50,8 @@ import com.antigravity.ironlog.ui.screens.ProfileScreen
 import com.antigravity.ironlog.ui.screens.SettingsScreen
 import com.antigravity.ironlog.ui.screens.WorkoutScreen
 import com.antigravity.ironlog.ui.theme.IronLogTheme
+import com.antigravity.ironlog.util.SoundCue
+import com.antigravity.ironlog.util.ThemeSoundEngine
 import com.antigravity.ironlog.viewmodel.IronLogViewModel
 import kotlinx.coroutines.launch
 
@@ -79,6 +86,22 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val fullScreenFx = remember { FullScreenEffectController() }
+    val appContext = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        ThemeSoundEngine.init(appContext)
+        AnimationAudioHook.onPlaySetCompleteCue = {
+            ThemeSoundEngine.play(SoundCue.EXERCISE_COMPLETE)
+        }
+        AnimationAudioHook.onPlayPrBlastCue = {
+            ThemeSoundEngine.play(SoundCue.PR_BLAST)
+        }
+    }
+
+    LaunchedEffect(preferences.themeMode, preferences.soundEffectsEnabled) {
+        ThemeSoundEngine.currentTheme = preferences.themeMode
+        ThemeSoundEngine.soundEffectsEnabled = preferences.soundEffectsEnabled
+    }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarMessages.collect { msg ->
@@ -115,17 +138,22 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
                         }
                     ) {
-                        Scaffold(
-                            snackbarHost = { SnackbarHost(snackbarHostState) },
-                            contentWindowInsets = WindowInsets(0, 0, 0, 0)
-                        ) { innerPadding ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding)
-                                    .displayCutoutPadding()
-                                    .imePadding()
-                            ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (preferences.themeMode == ThemeMode.ABYSSAL_METAL) {
+                                AbyssalHellfireBackdrop(modifier = Modifier.fillMaxSize())
+                            }
+                            Scaffold(
+                                containerColor = if (preferences.themeMode == ThemeMode.ABYSSAL_METAL) Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background,
+                                snackbarHost = { SnackbarHost(snackbarHostState) },
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0)
+                            ) { innerPadding ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(innerPadding)
+                                        .displayCutoutPadding()
+                                        .imePadding()
+                                ) {
                     CyberCompactTopBar(
                         currentTab = currentTab,
                         hasActiveWorkout = activeWorkout != null,
@@ -340,6 +368,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onSetCompletionAnimationsEnabled = { viewModel.setCompletionAnimationsEnabled(it) },
                                 onSetCompletionAnimationMode = { viewModel.setCompletionAnimationMode(it) },
                                 onToggleCompletionAnimation = { viewModel.toggleCompletionAnimation(it) },
+                                onSetSoundEffectsEnabled = { viewModel.setSoundEffectsEnabled(it) },
                                 onSyncOnlineExercises = { viewModel.syncOnlineExerciseDatabase() },
                                 onImportCsv = { viewModel.importCsvWorkouts(it) },
                                 onBuildJsonExport = { viewModel.buildJsonExport() },
@@ -352,6 +381,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                     }
                 }
             }
+                        }
         }
                 }
 

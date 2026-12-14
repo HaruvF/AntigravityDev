@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -87,6 +88,8 @@ import com.antigravity.ironlog.ui.components.hardOffsetShadow
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.theme.JaggedMetalCardShape
 import com.antigravity.ironlog.ui.theme.logoResForTheme
+import com.antigravity.ironlog.util.SoundCue
+import com.antigravity.ironlog.util.ThemeSoundEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,6 +110,7 @@ fun SettingsScreen(
     onSetCompletionAnimationsEnabled: (Boolean) -> Unit,
     onSetCompletionAnimationMode: (CompletionAnimationMode) -> Unit,
     onToggleCompletionAnimation: (SetCompletionAnimationStyle) -> Unit,
+    onSetSoundEffectsEnabled: (Boolean) -> Unit,
     onSyncOnlineExercises: () -> Unit,
     onImportCsv: (String) -> Unit,
     onBuildJsonExport: suspend () -> String,
@@ -216,7 +220,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            // 1. APPEARANCE / THEME OVERHAUL PREVIEW CARDS
+            // 1. APPEARANCE / THEME OVERHAUL + THEME SOUND EFFECTS
             item {
                 CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                     Text(
@@ -225,7 +229,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Switches palette, app icon, profile avatar, borders & default animation",
+                        text = "Switches palette, app icon, profile avatar, sound effects & default animation",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -238,6 +242,74 @@ fun SettingsScreen(
                                 selected = preferences.themeMode == mode,
                                 onClick = { onSetThemeMode(mode) }
                             )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "THEME SOUND EFFECTS",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Custom ${preferences.themeMode.label} audio for sets, PRs & timers",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = preferences.soundEffectsEnabled,
+                            onCheckedChange = onSetSoundEffectsEnabled
+                        )
+                    }
+
+                    if (preferences.soundEffectsEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            CyberOutlinedButton(
+                                onClick = { ThemeSoundEngine.play(SoundCue.SET_CHECK, forcePlay = true) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("SET SFX", maxLines = 1)
+                            }
+                            CyberOutlinedButton(
+                                onClick = { ThemeSoundEngine.play(SoundCue.EXERCISE_COMPLETE, forcePlay = true) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("FINISH SFX", maxLines = 1)
+                            }
+                            CyberOutlinedButton(
+                                onClick = { ThemeSoundEngine.play(SoundCue.PR_BLAST, forcePlay = true) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("PR SFX", maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -800,12 +872,12 @@ private fun ThemePreviewCard(
             hardShadowDp = 4.dp
         )
         ThemeMode.ABYSSAL_METAL -> ThemePreviewSpec(
-            bg = Color(0xFF050507),
-            cardBg = Color(0xFF16161B),
-            text = Color(0xFFFF1E27),
-            muted = Color(0xFFA0A0AE),
-            border = if (selected) Color(0xFFFF1E27) else Color(0xFF565664),
-            swatches = listOf(Color(0xFF050507), Color(0xFF16161B), Color(0xFFD90429), Color(0xFFEAEAEF)),
+            bg = Color(0xFF0A0707),
+            cardBg = Color(0xFF1C1614),
+            text = Color(0xFFFF6A00),
+            muted = Color(0xFFB8A9A1),
+            border = if (selected) Color(0xFFFF4D00) else Color(0xFF754A36),
+            swatches = listOf(Color(0xFF0A0707), Color(0xFFFF2400), Color(0xFFFF6A00), Color(0xFFFFB703)),
             shape = JaggedMetalCardShape,
             fontFamily = FontFamily.Serif,
             hardShadowDp = 3.dp
@@ -819,7 +891,7 @@ private fun ThemePreviewCard(
             .hardOffsetShadow(
                 shape = shape,
                 offset = hardShadow,
-                color = if (mode == ThemeMode.PASTEL_POP) Color(0xFF4A1936) else Color(0xFF33030A)
+                color = if (mode == ThemeMode.PASTEL_POP) Color(0xFF4A1936) else Color(0xFF470800)
             )
     } else {
         Modifier

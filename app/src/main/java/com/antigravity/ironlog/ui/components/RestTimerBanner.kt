@@ -232,7 +232,7 @@ fun InlineRestTimerBar(
     val doneText = if (tokens.isLight) Color(0xFF7A4463) else InlineRestDoneText
     val activeFill = when (tokens.mode) {
         com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP -> Color(0xFF8B6CE8)
-        com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL -> Color(0xFFD90429)
+        com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL -> Color(0xFFFF4D00)
         com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> InlineRestBlue
     }
     val barFg = if (tokens.isLight && !isDone && progress < 0.35f) Color(0xFF4A1936) else Color.White
