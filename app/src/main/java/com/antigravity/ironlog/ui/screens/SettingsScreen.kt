@@ -181,7 +181,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Crimson Red, Cyber Cyan, Toxic Green, Royal Purple, Solar Gold & Light",
+                    text = "Hellfire Demon, Rose Aesthetic, Crimson, Cyan, Green, Purple, Gold & Light",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

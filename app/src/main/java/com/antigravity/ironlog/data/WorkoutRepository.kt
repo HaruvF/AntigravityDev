@@ -42,9 +42,7 @@ class WorkoutRepository(
             }
         }
         dao.normalizeImportedEquipment()
-        if (dao.getTemplateCount() == 0) {
-            seedDefaultTemplates()
-        }
+        seedDefaultTemplatesIfMissing()
     }
 
     suspend fun syncExerciseDatabaseFromInternet(): Result<Int> {
@@ -76,7 +74,8 @@ class WorkoutRepository(
     suspend fun createCustomTemplate(
         title: String,
         subtitle: String,
-        exercises: List<TemplateExerciseDraft>
+        exercises: List<TemplateExerciseDraft>,
+        folderName: String = ""
     ): Long {
         val cleanTitle = title.trim().ifEmpty { "Custom Workout" }
         val cleanSub = subtitle.trim().ifEmpty {
@@ -90,6 +89,7 @@ class WorkoutRepository(
             template = WorkoutTemplateEntity(
                 title = cleanTitle,
                 subtitle = cleanSub,
+                folderName = folderName.trim(),
                 isCustom = true
             ),
             exercises = exercises.mapIndexed { idx, ex ->
@@ -104,6 +104,48 @@ class WorkoutRepository(
                 )
             }
         )
+    }
+
+    suspend fun moveTemplateToFolder(templateId: Long, folderName: String) {
+        dao.updateTemplateFolder(templateId, folderName.trim())
+    }
+
+    suspend fun clearTemplateFolder(folderName: String) {
+        dao.clearTemplateFolder(folderName.trim())
+    }
+
+    suspend fun startWorkoutFromDraft(
+        title: String,
+        exercises: List<TemplateExerciseDraft>
+    ): Long {
+        val now = System.currentTimeMillis()
+        val workoutId = dao.insertWorkout(
+            WorkoutEntity(
+                name = title.trim().ifEmpty { "Coach Workout" },
+                startedAtEpochMs = now
+            )
+        )
+        val sets = buildList {
+            exercises.forEach { ex ->
+                for (setNum in 1..ex.defaultSets.coerceIn(1, 10)) {
+                    add(
+                        ExerciseSetEntity(
+                            workoutId = workoutId,
+                            exerciseName = ex.name,
+                            muscleGroup = ex.muscleGroup.name,
+                            setNumber = setNum,
+                            reps = ex.defaultReps,
+                            weightKg = ex.defaultWeightKg,
+                            isCompleted = false
+                        )
+                    )
+                }
+            }
+        }
+        if (sets.isNotEmpty()) {
+            dao.insertSets(sets)
+        }
+        return workoutId
     }
 
     suspend fun deleteTemplate(templateId: Long) {
@@ -370,12 +412,113 @@ class WorkoutRepository(
         }
     }
 
-    private suspend fun seedDefaultTemplates() {
+    private data class PresetTemplateSpec(
+        val title: String,
+        val subtitle: String,
+        val folder: String,
+        val exercises: List<TemplateExerciseDraft>
+    )
+
+    private suspend fun seedDefaultTemplatesIfMissing() {
         val presets = listOf(
-            Triple(
-                "Push Protocol",
-                "Chest • Shoulders • Triceps",
-                listOf(
+            // --- POWERLIFTING (High Weight / Low Rep) ---
+            PresetTemplateSpec(
+                title = "Heavy Bench Power Day",
+                subtitle = "Powerlifting • 5×3–5 Bench • Triceps",
+                folder = "Powerlifting",
+                exercises = listOf(
+                    TemplateExerciseDraft("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, 5, 3, 85.0),
+                    TemplateExerciseDraft("Close-Grip Barbell Bench Press", MuscleGroup.ARMS, 4, 5, 70.0),
+                    TemplateExerciseDraft("Incline Barbell Bench Press", MuscleGroup.CHEST, 3, 6, 65.0),
+                    TemplateExerciseDraft("Dips - Chest Version", MuscleGroup.CHEST, 3, 8, 0.0),
+                    TemplateExerciseDraft("Triceps Pushdown", MuscleGroup.ARMS, 3, 10, 30.0),
+                    TemplateExerciseDraft("Face Pull", MuscleGroup.SHOULDERS, 3, 15, 25.0)
+                )
+            ),
+            PresetTemplateSpec(
+                title = "Heavy Squat Strength Day",
+                subtitle = "Powerlifting • 5×3–5 Squat • Posterior Chain",
+                folder = "Powerlifting",
+                exercises = listOf(
+                    TemplateExerciseDraft("Barbell Squat", MuscleGroup.LEGS, 5, 3, 110.0),
+                    TemplateExerciseDraft("Front Barbell Squat", MuscleGroup.LEGS, 3, 5, 75.0),
+                    TemplateExerciseDraft("Romanian Deadlift", MuscleGroup.LEGS, 4, 6, 90.0),
+                    TemplateExerciseDraft("Dumbbell Lunges", MuscleGroup.LEGS, 3, 8, 22.5),
+                    TemplateExerciseDraft("Hanging Leg Raise", MuscleGroup.CORE, 3, 12, 0.0)
+                )
+            ),
+            PresetTemplateSpec(
+                title = "Heavy Deadlift & Back Day",
+                subtitle = "Powerlifting • 5×3 Deadlift • Thick Back",
+                folder = "Powerlifting",
+                exercises = listOf(
+                    TemplateExerciseDraft("Barbell Deadlift", MuscleGroup.BACK, 5, 3, 140.0),
+                    TemplateExerciseDraft("Bent Over Barbell Row", MuscleGroup.BACK, 4, 6, 75.0),
+                    TemplateExerciseDraft("Pullups", MuscleGroup.BACK, 4, 6, 0.0),
+                    TemplateExerciseDraft("Seated Cable Rows", MuscleGroup.BACK, 3, 8, 70.0),
+                    TemplateExerciseDraft("Barbell Shrug", MuscleGroup.BACK, 3, 10, 90.0)
+                )
+            ),
+
+            // --- HYPERTROPHY (High Volume Pump) ---
+            PresetTemplateSpec(
+                title = "High-Volume Chest Pump",
+                subtitle = "Hypertrophy • 18 Sets Chest & Delts",
+                folder = "Hypertrophy",
+                exercises = listOf(
+                    TemplateExerciseDraft("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, 4, 10, 65.0),
+                    TemplateExerciseDraft("Incline Dumbbell Press", MuscleGroup.CHEST, 4, 10, 25.0),
+                    TemplateExerciseDraft("Cable Crossover", MuscleGroup.CHEST, 4, 12, 17.5),
+                    TemplateExerciseDraft("Dips - Chest Version", MuscleGroup.CHEST, 3, 12, 0.0),
+                    TemplateExerciseDraft("Butterfly", MuscleGroup.CHEST, 3, 15, 45.0)
+                )
+            ),
+            PresetTemplateSpec(
+                title = "High-Volume Back & Biceps",
+                subtitle = "Hypertrophy • Lats • Traps • Arms",
+                folder = "Hypertrophy",
+                exercises = listOf(
+                    TemplateExerciseDraft("Pullups", MuscleGroup.BACK, 4, 8, 0.0),
+                    TemplateExerciseDraft("Wide-Grip Lat Pulldown", MuscleGroup.BACK, 4, 10, 60.0),
+                    TemplateExerciseDraft("Seated Cable Rows", MuscleGroup.BACK, 4, 10, 65.0),
+                    TemplateExerciseDraft("One-Arm Dumbbell Row", MuscleGroup.BACK, 3, 12, 30.0),
+                    TemplateExerciseDraft("Barbell Curl", MuscleGroup.ARMS, 4, 10, 32.5),
+                    TemplateExerciseDraft("Hammer Curls", MuscleGroup.ARMS, 3, 12, 15.0)
+                )
+            ),
+            PresetTemplateSpec(
+                title = "High-Volume Legs & Glutes",
+                subtitle = "Hypertrophy • Quads • Glutes • Hams",
+                folder = "Hypertrophy",
+                exercises = listOf(
+                    TemplateExerciseDraft("Barbell Squat", MuscleGroup.LEGS, 4, 8, 85.0),
+                    TemplateExerciseDraft("Leg Press", MuscleGroup.LEGS, 4, 12, 150.0),
+                    TemplateExerciseDraft("Romanian Deadlift", MuscleGroup.LEGS, 4, 10, 75.0),
+                    TemplateExerciseDraft("Dumbbell Lunges", MuscleGroup.LEGS, 3, 12, 20.0),
+                    TemplateExerciseDraft("Seated Leg Curl", MuscleGroup.LEGS, 4, 12, 50.0),
+                    TemplateExerciseDraft("Standing Calf Raises", MuscleGroup.LEGS, 4, 15, 60.0)
+                )
+            ),
+            PresetTemplateSpec(
+                title = "Shoulders & Arms Blast",
+                subtitle = "Hypertrophy • 3D Delts • Bi & Tri",
+                folder = "Hypertrophy",
+                exercises = listOf(
+                    TemplateExerciseDraft("Standing Military Press", MuscleGroup.SHOULDERS, 4, 8, 45.0),
+                    TemplateExerciseDraft("Side Lateral Raise", MuscleGroup.SHOULDERS, 4, 15, 10.0),
+                    TemplateExerciseDraft("Face Pull", MuscleGroup.SHOULDERS, 4, 15, 25.0),
+                    TemplateExerciseDraft("EZ-Bar Curl", MuscleGroup.ARMS, 3, 10, 30.0),
+                    TemplateExerciseDraft("Lying Triceps Press", MuscleGroup.ARMS, 3, 10, 30.0),
+                    TemplateExerciseDraft("Triceps Pushdown", MuscleGroup.ARMS, 3, 15, 25.0)
+                )
+            ),
+
+            // --- CLASSIC SPLITS ---
+            PresetTemplateSpec(
+                title = "Push Protocol",
+                subtitle = "Chest • Shoulders • Triceps",
+                folder = "Classic Splits",
+                exercises = listOf(
                     TemplateExerciseDraft("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, 4, 8, 60.0),
                     TemplateExerciseDraft("Incline Dumbbell Press", MuscleGroup.CHEST, 3, 10, 22.5),
                     TemplateExerciseDraft("Standing Military Press", MuscleGroup.SHOULDERS, 3, 8, 40.0),
@@ -383,10 +526,11 @@ class WorkoutRepository(
                     TemplateExerciseDraft("Triceps Pushdown", MuscleGroup.ARMS, 3, 12, 25.0)
                 )
             ),
-            Triple(
-                "Pull Protocol",
-                "Back • Rear Delts • Biceps",
-                listOf(
+            PresetTemplateSpec(
+                title = "Pull Protocol",
+                subtitle = "Back • Rear Delts • Biceps",
+                folder = "Classic Splits",
+                exercises = listOf(
                     TemplateExerciseDraft("Barbell Deadlift", MuscleGroup.BACK, 3, 5, 100.0),
                     TemplateExerciseDraft("Wide-Grip Lat Pulldown", MuscleGroup.BACK, 4, 10, 55.0),
                     TemplateExerciseDraft("Seated Cable Rows", MuscleGroup.BACK, 3, 10, 60.0),
@@ -394,10 +538,11 @@ class WorkoutRepository(
                     TemplateExerciseDraft("Dumbbell Bicep Curl", MuscleGroup.ARMS, 3, 12, 12.5)
                 )
             ),
-            Triple(
-                "Legs & Core Protocol",
-                "Quads • Hamstrings • Abs",
-                listOf(
+            PresetTemplateSpec(
+                title = "Legs & Core Protocol",
+                subtitle = "Quads • Glutes • Hams • Abs",
+                folder = "Classic Splits",
+                exercises = listOf(
                     TemplateExerciseDraft("Barbell Squat", MuscleGroup.LEGS, 4, 6, 80.0),
                     TemplateExerciseDraft("Romanian Deadlift", MuscleGroup.LEGS, 3, 10, 70.0),
                     TemplateExerciseDraft("Leg Press", MuscleGroup.LEGS, 3, 12, 120.0),
@@ -405,10 +550,11 @@ class WorkoutRepository(
                     TemplateExerciseDraft("Plank", MuscleGroup.CORE, 3, 60, 0.0)
                 )
             ),
-            Triple(
-                "Full Body Overdrive",
-                "Compound Essentials",
-                listOf(
+            PresetTemplateSpec(
+                title = "Full Body Overdrive",
+                subtitle = "Compound Essentials",
+                folder = "Classic Splits",
+                exercises = listOf(
                     TemplateExerciseDraft("Barbell Squat", MuscleGroup.LEGS, 3, 8, 70.0),
                     TemplateExerciseDraft("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, 3, 8, 60.0),
                     TemplateExerciseDraft("Bent Over Barbell Row", MuscleGroup.BACK, 3, 8, 60.0),
@@ -418,10 +564,21 @@ class WorkoutRepository(
             )
         )
 
-        for ((title, subtitle, exercises) in presets) {
+        val existingTitles = dao.getAllTemplateTitles().map { it.lowercase(Locale.US) }.toHashSet()
+        for (preset in presets) {
+            if (preset.title.lowercase(Locale.US) in existingTitles) {
+                // Organize pre-existing default presets into their folder if currently uncategorized
+                dao.assignFolderIfEmpty(preset.title, preset.folder)
+                continue
+            }
             dao.createTemplateWithExercises(
-                template = WorkoutTemplateEntity(title = title, subtitle = subtitle, isCustom = false),
-                exercises = exercises.mapIndexed { idx, ex ->
+                template = WorkoutTemplateEntity(
+                    title = preset.title,
+                    subtitle = preset.subtitle,
+                    folderName = preset.folder,
+                    isCustom = false
+                ),
+                exercises = preset.exercises.mapIndexed { idx, ex ->
                     TemplateExerciseEntity(
                         templateId = 0,
                         orderIndex = idx,

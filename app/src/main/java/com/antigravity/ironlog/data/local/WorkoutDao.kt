@@ -102,11 +102,26 @@ interface WorkoutDao {
 
     // --- Workout Templates ---
     @Transaction
-    @Query("SELECT * FROM workout_templates ORDER BY isCustom DESC, createdAtEpochMs DESC")
+    @Query("SELECT * FROM workout_templates ORDER BY folderName ASC, isCustom DESC, createdAtEpochMs DESC")
     fun observeTemplates(): Flow<List<WorkoutTemplateWithExercises>>
 
     @Query("SELECT COUNT(*) FROM workout_templates")
     suspend fun getTemplateCount(): Int
+
+    @Query("SELECT title FROM workout_templates")
+    suspend fun getAllTemplateTitles(): List<String>
+
+    @Query("UPDATE workout_templates SET folderName = :folderName WHERE id = :templateId")
+    suspend fun updateTemplateFolder(templateId: Long, folderName: String)
+
+    @Query("UPDATE workout_templates SET folderName = :newName WHERE folderName = :oldName")
+    suspend fun renameTemplateFolder(oldName: String, newName: String)
+
+    @Query("UPDATE workout_templates SET folderName = '' WHERE folderName = :folderName")
+    suspend fun clearTemplateFolder(folderName: String)
+
+    @Query("UPDATE workout_templates SET folderName = :folderName WHERE title = :title AND folderName = ''")
+    suspend fun assignFolderIfEmpty(title: String, folderName: String)
 
     @Insert
     suspend fun insertTemplate(template: WorkoutTemplateEntity): Long

@@ -424,27 +424,30 @@ fun computeExerciseActivationMap(
         map[region] = maxOf(map[region] ?: 0f, pct)
     }
 
-    // Parse secondary muscles comma-separated list (e.g. "Shoulders, Triceps")
+    // Parse secondary muscles comma-separated list (e.g. "Shoulders, Triceps, Glutes")
+    // Major movers act as true synergists (65%); calves/forearms/neck/core-assist default to stabilizers (42%).
     secondaryMuscles.split(",")
         .map { it.trim().lowercase() }
         .filter { it.isNotEmpty() }
         .forEach { sec ->
-            val secRegions = when {
-                sec.contains("chest") -> listOf(BodyHeatmapRegion.CHEST)
-                sec.contains("shoulder") -> listOf(BodyHeatmapRegion.SHOULDERS)
-                sec.contains("bicep") || sec.contains("forearm") -> listOf(BodyHeatmapRegion.BICEPS)
-                sec.contains("tricep") -> listOf(BodyHeatmapRegion.TRICEPS)
-                sec.contains("trap") || sec.contains("neck") -> listOf(BodyHeatmapRegion.UPPER_BACK)
+            val secRegions: List<Pair<BodyHeatmapRegion, Float>> = when {
+                sec.contains("chest") -> listOf(BodyHeatmapRegion.CHEST to 0.65f)
+                sec.contains("shoulder") -> listOf(BodyHeatmapRegion.SHOULDERS to 0.65f)
+                sec.contains("bicep") -> listOf(BodyHeatmapRegion.BICEPS to 0.65f)
+                sec.contains("forearm") -> listOf(BodyHeatmapRegion.BICEPS to 0.42f)
+                sec.contains("tricep") -> listOf(BodyHeatmapRegion.TRICEPS to 0.65f)
+                sec.contains("trap") -> listOf(BodyHeatmapRegion.UPPER_BACK to 0.65f)
+                sec.contains("neck") -> listOf(BodyHeatmapRegion.UPPER_BACK to 0.42f)
                 sec.contains("lat") || sec.contains("middle back") || sec.contains("lower back") ->
-                    listOf(BodyHeatmapRegion.LATS)
-                sec.contains("quad") -> listOf(BodyHeatmapRegion.QUADS)
-                sec.contains("hamstring") || sec.contains("glute") -> listOf(BodyHeatmapRegion.GLUTES_HAMS)
-                sec.contains("calf") || sec.contains("calves") -> listOf(BodyHeatmapRegion.CALVES)
-                sec.contains("abdom") || sec.contains("core") -> listOf(BodyHeatmapRegion.ABS)
+                    listOf(BodyHeatmapRegion.LATS to 0.65f)
+                sec.contains("quad") -> listOf(BodyHeatmapRegion.QUADS to 0.65f)
+                sec.contains("hamstring") || sec.contains("glute") -> listOf(BodyHeatmapRegion.GLUTES_HAMS to 0.68f)
+                sec.contains("calf") || sec.contains("calves") -> listOf(BodyHeatmapRegion.CALVES to 0.42f)
+                sec.contains("abdom") || sec.contains("core") -> listOf(BodyHeatmapRegion.ABS to 0.48f)
                 else -> emptyList()
             }
-            secRegions.forEach { r ->
-                map[r] = maxOf(map[r] ?: 0f, 0.50f)
+            secRegions.forEach { (r, w) ->
+                map[r] = maxOf(map[r] ?: 0f, w)
             }
         }
     return map

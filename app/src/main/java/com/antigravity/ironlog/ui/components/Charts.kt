@@ -230,3 +230,181 @@ fun MuscleGroupDistributionChart(
         }
     }
 }
+
+@Composable
+fun Lift30DayBestSetChart(
+    points: List<com.antigravity.ironlog.util.LiftSetPoint>,
+    weightUnit: WeightUnit,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    if (points.isEmpty()) {
+        Text(
+            text = "No completed sets logged for this lift in the last 30 days.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier.padding(vertical = 12.dp)
+        )
+        return
+    }
+
+    val isWeighted = points.any { it.isWeighted }
+    val values = points.map { if (isWeighted) weightUnit.fromKg(it.weightKg) else it.reps.toDouble() }
+    val rawMin = values.minOrNull() ?: 0.0
+    val rawMax = values.maxOrNull() ?: 1.0
+    val pad = ((rawMax - rawMin) * 0.2).coerceAtLeast(if (isWeighted) 2.5 else 2.0)
+    val minVal = (rawMin - pad).coerceAtLeast(0.0)
+    val maxVal = (rawMax + pad).coerceAtLeast(minVal + 1.0)
+    val midVal = (minVal + maxVal) / 2.0
+
+    val today = java.time.LocalDate.now()
+    val startDay = today.minusDays(30)
+    val dateFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val unitSuffix = if (isWeighted) weightUnit.symbol else "reps"
+
+    fun fmtAxis(v: Double): String {
+        val r = (v * 10.0).roundToInt() / 10.0
+        return if (r % 1.0 == 0.0) "${r.toInt()} $unitSuffix" else "$r $unitSuffix"
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .height(164.dp)
+                    .padding(end = 6.dp)
+            ) {
+                Text(
+                    text = fmtAxis(maxVal),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = fmtAxis(midVal),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = fmtAxis(minVal),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(164.dp)
+            ) {
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                val topPad = 12.dp.toPx()
+                val bottomPad = 12.dp.toPx()
+                val hPad = 10.dp.toPx()
+                val plotW = (size.width - hPad * 2f).coerceAtLeast(1f)
+                val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+
+                listOf(0f, 0.5f, 1f).forEach { f ->
+                    val y = topPad + plotH * f
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = if (f < 0.99f) dashEffect else null
+                    )
+                }
+
+                val coords = points.mapIndexed { idx, pt ->
+                    val dayOffset = java.time.temporal.ChronoUnit.DAYS.between(startDay, pt.date)
+                        .coerceIn(0L, 30L)
+                    val xFraction = if (points.size == 1) {
+                        (dayOffset / 30f).coerceIn(0.15f, 0.92f)
+                    } else {
+                        (dayOffset / 30f).coerceIn(0f, 1f)
+                    }
+                    val v = values[idx]
+                    val yFraction = ((v - minVal) / (maxVal - minVal)).toFloat().coerceIn(0f, 1f)
+                    Offset(
+                        x = hPad + xFraction * plotW,
+                        y = topPad + (1f - yFraction) * plotH
+                    )
+                }
+
+                if (coords.size >= 2) {
+                    val areaPath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(coords.first().x, topPad + plotH)
+                        coords.forEach { lineTo(it.x, it.y) }
+                        lineTo(coords.last().x, topPad + plotH)
+                        close()
+                    }
+                    drawPath(
+                        path = areaPath,
+                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
+                            startY = topPad,
+                            endY = topPad + plotH
+                        )
+                    )
+
+                    val linePath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(coords.first().x, coords.first().y)
+                        coords.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    drawPath(
+                        path = linePath,
+                        color = accentColor,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 2.5.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            join = androidx.compose.ui.graphics.StrokeJoin.Round
+                        )
+                    )
+                }
+
+                coords.forEachIndexed { idx, pt ->
+                    val isLatest = idx == coords.lastIndex
+                    drawCircle(
+                        color = accentColor.copy(alpha = 0.28f),
+                        radius = if (isLatest) 8.dp.toPx() else 6.dp.toPx(),
+                        center = pt
+                    )
+                    drawCircle(
+                        color = accentColor,
+                        radius = if (isLatest) 4.5.dp.toPx() else 3.5.dp.toPx(),
+                        center = pt
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 48.dp)
+        ) {
+            Text(
+                text = dateFmt.format(startDay),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = dateFmt.format(today.minusDays(15)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Today",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
+        }
+    }
+}

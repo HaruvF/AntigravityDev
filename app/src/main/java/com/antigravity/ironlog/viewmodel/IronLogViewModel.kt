@@ -31,6 +31,10 @@ import com.antigravity.ironlog.data.preferences.UserPreferencesRepository
 import com.antigravity.ironlog.util.AchievementsEngine
 import com.antigravity.ironlog.util.AchievementsOverview
 import com.antigravity.ironlog.util.BodyMetricsCalculator
+import com.antigravity.ironlog.util.CoachChatContext
+import com.antigravity.ironlog.util.CoachChatEngine
+import com.antigravity.ironlog.util.CoachChatMessage
+import com.antigravity.ironlog.util.CoachWorkoutBlueprint
 import com.antigravity.ironlog.util.DailyMaintenanceSummary
 import com.antigravity.ironlog.util.OutlierFilter
 import com.antigravity.ironlog.util.OverloadSuggestion
@@ -345,6 +349,96 @@ class IronLogViewModel(
         }
     }
 
+    private val _coachMessages = MutableStateFlow(
+        listOf(CoachChatEngine.welcomeMessage("RPE 11 ATHLETE"))
+    )
+    val coachMessages: StateFlow<List<CoachChatMessage>> = _coachMessages.asStateFlow()
+
+    fun sendCoachMessage(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val userMsg = CoachChatMessage(id = now, isUser = true, text = text, timestampMs = now)
+        val latestWeightKg = weightLogs.value.firstOrNull()?.weightKg
+            ?: bodyMeasurements.value.firstOrNull()?.weightKg
+            ?: 78.0
+        val prefs = preferences.value
+        val reply = CoachChatEngine.generateReply(
+            userInput = text,
+            ctx = CoachChatContext(
+                athleteName = prefs.athleteName,
+                stats = stats.value,
+                suggestions = overloadSuggestions.value,
+                dailyMaintenance = dailyMaintenance.value,
+                catalog = exerciseCatalog.value,
+                weightUnit = prefs.weightUnit,
+                calorieGoalMode = prefs.calorieGoalMode,
+                bodyWeightKg = latestWeightKg
+            )
+        ).let { msg -> if (msg.id == now) msg.copy(id = now + 1L) else msg }
+        _coachMessages.value = _coachMessages.value + userMsg + reply
+    }
+
+    fun clearCoachChat() {
+        _coachMessages.value = listOf(
+            CoachChatEngine.welcomeMessage(preferences.value.athleteName)
+        )
+    }
+
+    fun startCoachBlueprint(blueprint: CoachWorkoutBlueprint) {
+        viewModelScope.launch {
+            if (activeWorkout.value != null) {
+                _snackbarMessages.emit("Finish or discard your active workout first.")
+            } else {
+                repository.startWorkoutFromDraft(blueprint.title, blueprint.exercises)
+                _snackbarMessages.emit("Launched \"${blueprint.title}\"")
+            }
+        }
+    }
+
+    fun saveCoachBlueprintAsTemplate(blueprint: CoachWorkoutBlueprint) {
+        viewModelScope.launch {
+            if (blueprint.folder.isNotBlank()) {
+                preferencesRepository.addTemplateFolder(blueprint.folder)
+            }
+            repository.createCustomTemplate(
+                title = blueprint.title,
+                subtitle = blueprint.subtitle,
+                exercises = blueprint.exercises,
+                folderName = blueprint.folder
+            )
+            _snackbarMessages.emit("Saved \"${blueprint.title}\" to ${blueprint.folder.ifBlank { "Templates" }}")
+        }
+    }
+
+    fun createTemplateFolder(folderName: String) {
+        val cleaned = folderName.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            preferencesRepository.addTemplateFolder(cleaned)
+            _snackbarMessages.emit("Folder \"$cleaned\" created")
+        }
+    }
+
+    fun deleteTemplateFolder(folderName: String) {
+        viewModelScope.launch {
+            repository.clearTemplateFolder(folderName)
+            preferencesRepository.deleteTemplateFolder(folderName)
+            _snackbarMessages.emit("Folder \"$folderName\" removed (routines kept)")
+        }
+    }
+
+    fun moveTemplateToFolder(templateId: Long, folderName: String) {
+        viewModelScope.launch {
+            if (folderName.isNotBlank()) {
+                preferencesRepository.addTemplateFolder(folderName)
+            }
+            repository.moveTemplateToFolder(templateId, folderName)
+            val dest = folderName.ifBlank { "Uncategorized" }
+            _snackbarMessages.emit("Moved routine to $dest")
+        }
+    }
+
     fun startEmptyWorkout(name: String = "Quick Session") {
         viewModelScope.launch { repository.startEmptyWorkout(name) }
     }
@@ -356,10 +450,14 @@ class IronLogViewModel(
     fun createCustomTemplate(
         title: String,
         subtitle: String,
-        exercises: List<TemplateExerciseDraft>
+        exercises: List<TemplateExerciseDraft>,
+        folderName: String = ""
     ) {
         viewModelScope.launch {
-            repository.createCustomTemplate(title, subtitle, exercises)
+            if (folderName.isNotBlank()) {
+                preferencesRepository.addTemplateFolder(folderName)
+            }
+            repository.createCustomTemplate(title, subtitle, exercises, folderName)
             _snackbarMessages.emit("Template \"$title\" saved")
         }
     }

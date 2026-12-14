@@ -130,6 +130,62 @@ private val SolarGoldScheme = cyberDarkPalette(
     surfaceHigh = Color(0xFF2B2418)
 )
 
+private val HellfireDemonScheme = darkColorScheme(
+    primary = Color(0xFFFF1726),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF4A040A),
+    onPrimaryContainer = Color(0xFFFFC2C7),
+    secondary = Color(0xFFFF6A00),
+    onSecondary = Color(0xFF1A0700),
+    secondaryContainer = Color(0xFF3E1800),
+    onSecondaryContainer = Color(0xFFFFCFA8),
+    tertiary = Color(0xFFEBD2B0),
+    onTertiary = Color(0xFF1F160D),
+    tertiaryContainer = Color(0xFF34251A),
+    onTertiaryContainer = Color(0xFFF6E7D1),
+    background = Color(0xFF040203),
+    onBackground = Color(0xFFF6EAEA),
+    surface = Color(0xFF040203),
+    onSurface = Color(0xFFF6EAEA),
+    surfaceVariant = Color(0xFF16080B),
+    onSurfaceVariant = Color(0xFFB7999E),
+    surfaceContainerLow = Color(0xFF0B0406),
+    surfaceContainer = Color(0xFF13070A),
+    surfaceContainerHigh = Color(0xFF210C11),
+    outline = Color(0xFF5A1822),
+    outlineVariant = Color(0xFF320E14),
+    error = Color(0xFFFF3D57),
+    onError = Color(0xFF2B0007)
+)
+
+private val SoftBlushScheme = lightColorScheme(
+    primary = Color(0xFFDB2777),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFCE7F3),
+    onPrimaryContainer = Color(0xFF500724),
+    secondary = Color(0xFFA855F7),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF3E8FF),
+    onSecondaryContainer = Color(0xFF3B0764),
+    tertiary = Color(0xFFE8798E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFE4EC),
+    onTertiaryContainer = Color(0xFF4C0F21),
+    background = Color(0xFFFFF7FA),
+    onBackground = Color(0xFF2D1924),
+    surface = Color(0xFFFFF7FA),
+    onSurface = Color(0xFF2D1924),
+    surfaceVariant = Color(0xFFFCEEF4),
+    onSurfaceVariant = Color(0xFF7B576A),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFFCEBF2),
+    outline = Color(0xFFF2BFD4),
+    outlineVariant = Color(0xFFF7D7E5),
+    error = Color(0xFFE11D48),
+    onError = Color(0xFFFFFFFF)
+)
+
 private val CyberLightScheme = lightColorScheme(
     primary = Color(0xFFC8102E),
     onPrimary = Color(0xFFFFFFFF),
@@ -222,6 +278,8 @@ fun IronLogTheme(
 ) {
     val colorScheme = when (themeMode) {
         ThemeMode.BLOOD_RED -> BloodRedScheme
+        ThemeMode.HELLFIRE_DEMON -> HellfireDemonScheme
+        ThemeMode.SOFT_BLUSH -> SoftBlushScheme
         ThemeMode.CYBER_CYAN -> CyberCyanScheme
         ThemeMode.TOXIC_GREEN -> ToxicGreenScheme
         ThemeMode.NEON_PURPLE -> NeonPurpleScheme

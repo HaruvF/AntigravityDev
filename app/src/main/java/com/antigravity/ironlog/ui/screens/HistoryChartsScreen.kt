@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -35,16 +40,20 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antigravity.ironlog.data.local.WorkoutEntity
@@ -66,8 +76,9 @@ import com.antigravity.ironlog.data.local.WorkoutWithSets
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberSectionHeader
-import com.antigravity.ironlog.ui.components.MuscleGroupDistributionChart
+import com.antigravity.ironlog.ui.components.Lift30DayBestSetChart
 import com.antigravity.ironlog.ui.components.WeeklyVolumeBarChart
+import com.antigravity.ironlog.util.LiftProgressSummary
 import com.antigravity.ironlog.util.StatsCalculator
 import com.antigravity.ironlog.util.WorkoutStatsSummary
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +91,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class HistoryChartsSubTab(val label: String) {
-    CHARTS("Charts & PRs"),
+    OVERVIEW("Overview"),
     HISTORY("Workout Log")
 }
 
@@ -100,8 +111,10 @@ fun HistoryChartsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var subTab by rememberSaveable { mutableStateOf(HistoryChartsSubTab.CHARTS) }
+    var subTab by rememberSaveable { mutableStateOf(HistoryChartsSubTab.OVERVIEW) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var liftSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedLiftName by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<WorkoutEntity?>(null) }
 
     val csvImportLauncher = rememberLauncherForActivityResult(
@@ -121,6 +134,32 @@ fun HistoryChartsScreen(
                     onNotify("Could not read CSV: ${err.message}")
                 }
             }
+        }
+    }
+
+    val performedLifts = remember(workouts, outlierSetIds) {
+        StatsCalculator.buildPerformedLiftsIndex(workouts, outlierSetIds)
+    }
+
+    val filteredPerformedLifts = remember(performedLifts, liftSearchQuery) {
+        val q = liftSearchQuery.trim()
+        if (q.isEmpty()) {
+            performedLifts.take(20)
+        } else {
+            performedLifts.filter {
+                it.exerciseName.contains(q, ignoreCase = true) ||
+                    it.muscleGroup.displayName.contains(q, ignoreCase = true)
+            }.take(50)
+        }
+    }
+
+    val selectedLiftProgress = remember(selectedLiftName, workouts, outlierSetIds) {
+        selectedLiftName?.let { name ->
+            StatsCalculator.buildLiftProgress(
+                exerciseName = name,
+                completedWorkouts = workouts,
+                outlierSetIds = outlierSetIds
+            )
         }
     }
 
@@ -152,7 +191,7 @@ fun HistoryChartsScreen(
                 ""
             }
             CyberSectionHeader(
-                title = "History / Charts",
+                title = "History",
                 subtitle = "${stats.totalWorkouts} SESSIONS // ${stats.totalCompletedSets} SETS$outlierSuffix",
                 accentColor = MaterialTheme.colorScheme.primary,
                 trailing = {
@@ -164,7 +203,7 @@ fun HistoryChartsScreen(
                     ) {
                         Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("CSV Import", style = MaterialTheme.typography.labelSmall)
+                        Text("CSV Import", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             )
@@ -179,14 +218,14 @@ fun HistoryChartsScreen(
                     FilterChip(
                         selected = subTab == tab,
                         onClick = { subTab = tab },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label, maxLines = 1) },
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        if (subTab == HistoryChartsSubTab.CHARTS) {
+        if (subTab == HistoryChartsSubTab.OVERVIEW) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -235,7 +274,7 @@ fun HistoryChartsScreen(
                         )
                         CyberKpiCard(
                             title = "TRACKED LIFTS",
-                            value = stats.personalRecords.size.toString(),
+                            value = performedLifts.size.toString(),
                             subtitle = "${stats.totalCompletedSets} sets logged",
                             accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
@@ -253,7 +292,7 @@ fun HistoryChartsScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Use CSV Import above or load sample sessions to populate charts, PRs, and achievements.",
+                            text = "Use CSV Import above or load sample sessions to populate history, lift charts, and achievements.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -298,52 +337,74 @@ fun HistoryChartsScreen(
                 }
             }
 
-            item {
-                CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
-                    Text(
-                        text = "MUSCLE GROUP BALANCE",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    MuscleGroupDistributionChart(
-                        stats = stats.muscleGroupBreakdown,
-                        weightUnit = weightUnit
-                    )
-                }
-            }
-
+            // Performed Lifts Search (replaces Personal Records; tap any lift for 30d chart + 1y best)
             item {
                 CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "PERSONAL RECORDS // WATHAN & EPLEY 1RM",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ShowChart,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "PERFORMED LIFTS (${performedLifts.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Text(
-                        text = "Wathan formula for powerlifting/compounds • Epley default",
+                        text = "Search and tap any lift for a 30-day best sets chart & last year's best set.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(10.dp))
 
-                    if (stats.personalRecords.isEmpty()) {
+                    OutlinedTextField(
+                        value = liftSearchQuery,
+                        onValueChange = { liftSearchQuery = it },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (liftSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { liftSearchQuery = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        },
+                        placeholder = { Text("Search your performed lifts...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    if (performedLifts.isEmpty()) {
                         Text(
-                            text = "Log or import weighted sets to unlock your PR leaderboard.",
+                            text = "Log or import workouts to search your performed lifts.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (filteredPerformedLifts.isEmpty()) {
+                        Text(
+                            text = "No performed lifts matching \"$liftSearchQuery\".",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        stats.personalRecords.take(15).forEachIndexed { index, pr ->
+                        filteredPerformedLifts.forEachIndexed { index, lift ->
                             if (index > 0) {
                                 HorizontalDivider(
                                     color = MaterialTheme.colorScheme.outlineVariant,
@@ -353,7 +414,10 @@ fun HistoryChartsScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedLiftName = lift.exerciseName }
+                                    .padding(vertical = 2.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -363,32 +427,59 @@ fun HistoryChartsScreen(
                                         modifier = Modifier
                                             .size(9.dp)
                                             .clip(CircleShape)
-                                            .background(Color(pr.muscleGroup.accentHex))
+                                            .background(Color(lift.muscleGroup.accentHex))
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Column {
                                         Text(
-                                            text = pr.exerciseName,
+                                            text = lift.exerciseName,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                        val lastDesc = if (lift.lastWeightKg > 0.0) {
+                                            "Last: ${weightUnit.format(lift.lastWeightKg)} × ${lift.lastReps}"
+                                        } else {
+                                            "Last: BW × ${lift.lastReps}"
+                                        }
                                         Text(
-                                            text = "Best: ${weightUnit.format(pr.maxWeightKg)} × ${pr.repsAtMaxWeight}",
+                                            text = "$lastDesc • ${lift.sessionCount} sessions",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = weightUnit.format(pr.estimatedOneRepMaxKg),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "${pr.formulaUsed.label.uppercase()} 1RM",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Spacer(Modifier.width(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        val bestLabel = if (lift.bestWeightKg > 0.0) {
+                                            "${weightUnit.format(lift.bestWeightKg)} × ${lift.bestReps}"
+                                        } else {
+                                            "${lift.bestReps} reps"
+                                        }
+                                        Text(
+                                            text = bestLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = "30d chart",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ShowChart,
+                                        contentDescription = "Open lift chart",
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -448,6 +539,14 @@ fun HistoryChartsScreen(
         }
     }
 
+    selectedLiftProgress?.let { progress ->
+        LiftProgressBottomSheet(
+            progress = progress,
+            weightUnit = weightUnit,
+            onDismiss = { selectedLiftName = null }
+        )
+    }
+
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -466,6 +565,199 @@ fun HistoryChartsScreen(
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LiftProgressBottomSheet(
+    progress: LiftProgressSummary,
+    weightUnit: WeightUnit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val accent = Color(progress.muscleGroup.accentHex)
+    val dayFmt = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US) }
+    val shortDayFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.US) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Column {
+                Text(
+                    text = progress.exerciseName,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${progress.muscleGroup.displayName.uppercase()} // ${progress.totalSessionsLogged} SESSIONS LOGGED",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent
+                )
+            }
+
+            // 1. Best Set in the Last Year
+            CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.EmojiEvents,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "BEST SET // LAST 12 MONTHS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                val bestYear = progress.bestSetLastYear
+                if (bestYear != null) {
+                    val bestSetLabel = if (bestYear.isWeighted) {
+                        "${weightUnit.format(bestYear.weightKg)} × ${bestYear.reps} reps"
+                    } else {
+                        "Bodyweight × ${bestYear.reps} reps"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = bestSetLabel,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 22.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Performed on ${dayFmt.format(bestYear.date)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (bestYear.isWeighted && bestYear.estimatedOneRepMaxKg > 0.0) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = weightUnit.format(bestYear.estimatedOneRepMaxKg),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "EST. 1RM",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "No completed sets logged in the last 365 days.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    progress.bestSetAllTime?.let { allTime ->
+                        Spacer(Modifier.height(4.dp))
+                        val label = if (allTime.isWeighted) {
+                            "${weightUnit.format(allTime.weightKg)} × ${allTime.reps}"
+                        } else {
+                            "BW × ${allTime.reps}"
+                        }
+                        Text(
+                            text = "Older all-time best: $label (${dayFmt.format(allTime.date)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            // 2. 30-Day Best Performed Sets Chart + Session List
+            CyberCard(accentColor = accent) {
+                Text(
+                    text = "30-DAY BEST PERFORMED SETS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent
+                )
+                Text(
+                    text = "Top clean working set from each session in the last 30 days",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+
+                Lift30DayBestSetChart(
+                    points = progress.last30DayPoints,
+                    weightUnit = weightUnit,
+                    accentColor = accent
+                )
+
+                if (progress.last30DayPoints.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    )
+                    progress.last30DayPoints.asReversed().forEach { pt ->
+                        val setText = if (pt.isWeighted) {
+                            "${weightUnit.format(pt.weightKg)} × ${pt.reps}"
+                        } else {
+                            "BW × ${pt.reps} reps"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = shortDayFmt.format(pt.date),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = setText,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (pt.isWeighted) {
+                                Text(
+                                    text = "1RM ${weightUnit.format(pt.estimatedOneRepMaxKg)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+        }
     }
 }
 

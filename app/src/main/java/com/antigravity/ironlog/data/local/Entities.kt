@@ -70,6 +70,7 @@ data class WorkoutTemplateEntity(
     val id: Long = 0,
     val title: String,
     val subtitle: String = "",
+    val folderName: String = "",
     val isCustom: Boolean = false,
     val createdAtEpochMs: Long = System.currentTimeMillis()
 )

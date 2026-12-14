@@ -290,6 +290,122 @@ object StatsCalculator {
         )
     }
 
+    fun buildPerformedLiftsIndex(
+        completedWorkouts: List<WorkoutWithSets>,
+        outlierSetIds: Set<Long> = emptySet()
+    ): List<PerformedLiftSummary> {
+        val grouped = LinkedHashMap<String, MutableList<Pair<ExerciseSetEntity, Long>>>()
+        completedWorkouts
+            .sortedByDescending { it.workout.startedAtEpochMs }
+            .forEach { w ->
+                w.completedSets
+                    .filter { it.reps > 0 && it.id !in outlierSetIds }
+                    .forEach { set ->
+                        grouped.getOrPut(set.exerciseName) { mutableListOf() }
+                            .add(set to w.workout.startedAtEpochMs)
+                    }
+            }
+
+        return grouped.entries.map { (name, entries) ->
+            val sessionCount = entries.map { it.second }.distinct().size
+            val lastEpoch = entries.maxOf { it.second }
+            val latestSessionSets = entries.filter { it.second == lastEpoch }.map { it.first }
+            val lastTop = latestSessionSets.maxWithOrNull(
+                compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
+            ) ?: entries.first().first
+            val allTimeBest = entries.map { it.first }.maxWithOrNull(
+                compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
+            ) ?: lastTop
+            val formula = selectOneRepMaxFormula(name)
+            PerformedLiftSummary(
+                exerciseName = name,
+                muscleGroup = MuscleGroup.fromNameOrDefault(lastTop.muscleGroup),
+                sessionCount = sessionCount,
+                lastWeightKg = lastTop.weightKg,
+                lastReps = lastTop.reps,
+                bestWeightKg = allTimeBest.weightKg,
+                bestReps = allTimeBest.reps,
+                bestEstimated1RmKg = calculateOneRepMaxKg(allTimeBest.weightKg, allTimeBest.reps, formula),
+                lastPerformedAtEpochMs = lastEpoch
+            )
+        }.sortedByDescending { it.lastPerformedAtEpochMs }
+    }
+
+    /**
+     * Computes a lift's 30-day best-set progression (one best set per session) and
+     * the single best performed set within the last 365 days.
+     */
+    fun buildLiftProgress(
+        exerciseName: String,
+        completedWorkouts: List<WorkoutWithSets>,
+        outlierSetIds: Set<Long> = emptySet(),
+        today: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): LiftProgressSummary {
+        val formula = selectOneRepMaxFormula(exerciseName)
+        val cutoff30d = today.minusDays(30)
+        val cutoff1y = today.minusDays(365)
+
+        var detectedGroup = MuscleGroup.inferFromExerciseName(exerciseName)
+        val sessionBestPoints = mutableListOf<LiftSetPoint>()
+
+        completedWorkouts
+            .sortedBy { it.workout.startedAtEpochMs }
+            .forEach { w ->
+                val matching = w.completedSets.filter {
+                    it.exerciseName.equals(exerciseName, ignoreCase = true) &&
+                        it.reps > 0 &&
+                        it.id !in outlierSetIds
+                }
+                if (matching.isEmpty()) return@forEach
+
+                detectedGroup = MuscleGroup.fromNameOrDefault(matching.first().muscleGroup)
+                val bestSet = matching.maxWithOrNull(
+                    compareBy<ExerciseSetEntity> { it.weightKg }
+                        .thenBy { it.reps }
+                        .thenBy { calculateOneRepMaxKg(it.weightKg, it.reps, formula) }
+                ) ?: return@forEach
+
+                val date = Instant.ofEpochMilli(w.workout.startedAtEpochMs)
+                    .atZone(zoneId)
+                    .toLocalDate()
+                sessionBestPoints.add(
+                    LiftSetPoint(
+                        date = date,
+                        epochMs = w.workout.startedAtEpochMs,
+                        weightKg = bestSet.weightKg,
+                        reps = bestSet.reps,
+                        estimatedOneRepMaxKg = calculateOneRepMaxKg(bestSet.weightKg, bestSet.reps, formula),
+                        isWeighted = bestSet.weightKg > 0.0
+                    )
+                )
+            }
+
+        val last30d = sessionBestPoints
+            .filter { !it.date.isBefore(cutoff30d) }
+            .sortedBy { it.epochMs }
+
+        val bestComparator = compareBy<LiftSetPoint> { it.weightKg }
+            .thenBy { it.reps }
+            .thenBy { it.estimatedOneRepMaxKg }
+
+        val bestLastYear = sessionBestPoints
+            .filter { !it.date.isBefore(cutoff1y) }
+            .maxWithOrNull(bestComparator)
+
+        val bestAllTime = sessionBestPoints.maxWithOrNull(bestComparator)
+
+        return LiftProgressSummary(
+            exerciseName = exerciseName,
+            muscleGroup = detectedGroup,
+            formulaUsed = formula,
+            last30DayPoints = last30d,
+            bestSetLastYear = bestLastYear,
+            bestSetAllTime = bestAllTime,
+            totalSessionsLogged = sessionBestPoints.size
+        )
+    }
+
     fun formatDuration(seconds: Long): String {
         val safe = seconds.coerceAtLeast(0)
         val hours = safe / 3600
@@ -302,3 +418,34 @@ object StatsCalculator {
         }
     }
 }
+
+data class PerformedLiftSummary(
+    val exerciseName: String,
+    val muscleGroup: MuscleGroup,
+    val sessionCount: Int,
+    val lastWeightKg: Double,
+    val lastReps: Int,
+    val bestWeightKg: Double,
+    val bestReps: Int,
+    val bestEstimated1RmKg: Double,
+    val lastPerformedAtEpochMs: Long
+)
+
+data class LiftSetPoint(
+    val date: LocalDate,
+    val epochMs: Long,
+    val weightKg: Double,
+    val reps: Int,
+    val estimatedOneRepMaxKg: Double,
+    val isWeighted: Boolean
+)
+
+data class LiftProgressSummary(
+    val exerciseName: String,
+    val muscleGroup: MuscleGroup,
+    val formulaUsed: OneRepMaxFormula,
+    val last30DayPoints: List<LiftSetPoint>,
+    val bestSetLastYear: LiftSetPoint?,
+    val bestSetAllTime: LiftSetPoint?,
+    val totalSessionsLogged: Int
+)

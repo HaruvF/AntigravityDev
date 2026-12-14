@@ -349,4 +349,93 @@ class BodyAndOverloadTest {
         assertNotNull(matchedLat)
         assertEquals(SuggestionActionType.AMRAP_FINISHER, matchedLat!!.actionType)
     }
+
+    @Test
+    fun biomechanicalActivation_creditsGlutesAsPrimaryInSquatsAndConciseCues() {
+        val squatMap = com.antigravity.ironlog.ui.components.computeExerciseActivationMap(
+            exerciseName = "Barbell Squat",
+            primaryMuscle = "Quadriceps",
+            secondaryMuscles = "Calves, Glutes, Hamstrings, Lower Back",
+            muscleGroup = MuscleGroup.LEGS
+        )
+        assertEquals(1.0f, squatMap[BodyHeatmapRegion.QUADS] ?: 0f, 0.01f)
+        assertTrue(
+            "Glutes & Hamstrings must be Primary (>=0.85) in Squats, got ${squatMap[BodyHeatmapRegion.GLUTES_HAMS]}",
+            (squatMap[BodyHeatmapRegion.GLUTES_HAMS] ?: 0f) >= 0.85f
+        )
+        assertTrue(
+            "Core bracing in Squats should be Synergist (>=0.60)",
+            (squatMap[BodyHeatmapRegion.ABS] ?: 0f) >= 0.60f
+        )
+
+        val benchMap = com.antigravity.ironlog.ui.components.computeExerciseActivationMap(
+            exerciseName = "Barbell Bench Press - Medium Grip",
+            primaryMuscle = "Chest",
+            secondaryMuscles = "Shoulders, Triceps",
+            muscleGroup = MuscleGroup.CHEST
+        )
+        assertTrue((benchMap[BodyHeatmapRegion.TRICEPS] ?: 0f) >= 0.75f)
+        assertTrue((benchMap[BodyHeatmapRegion.SHOULDERS] ?: 0f) >= 0.65f)
+
+        val deadliftMap = com.antigravity.ironlog.ui.components.computeExerciseActivationMap(
+            exerciseName = "Barbell Deadlift",
+            primaryMuscle = "Lower Back",
+            secondaryMuscles = "Calves, Forearms, Glutes, Hamstrings",
+            muscleGroup = MuscleGroup.BACK
+        )
+        assertEquals(1.0f, deadliftMap[BodyHeatmapRegion.GLUTES_HAMS] ?: 0f, 0.01f)
+        assertTrue((deadliftMap[BodyHeatmapRegion.LATS] ?: 0f) >= 0.85f)
+        assertTrue((deadliftMap[BodyHeatmapRegion.UPPER_BACK] ?: 0f) >= 0.85f)
+
+        // Verify cues are concise (<= 4 bullets, each <= 115 chars) even when DB instructions are huge
+        val verboseExercise = ExerciseCatalogEntity(
+            name = "Cable Face Pull",
+            muscleGroup = MuscleGroup.SHOULDERS.name,
+            instructions = "This exercise is best performed at a cable stack. To begin, attach a rope and stand back. Pull the rope toward your forehead while flaring your elbows wide. This will be your starting position. Repeat for the recommended amount of repetitions."
+        )
+        val guide = ExerciseGuidanceEngine.buildGuidance(verboseExercise, 80.0, null, WeightUnit.KG)
+        assertTrue(guide.defaultCues.size in 1..4)
+        assertTrue(guide.defaultCues.all { it.length <= 115 })
+    }
+
+    @Test
+    fun coachChatEngine_buildsWorkoutsAndAnswersLiveQuestions() {
+        val maintenance = BodyMetricsCalculator.calculateDailyMaintenance(
+            weightKg = 82.0,
+            heightCm = 180.0,
+            age = 28,
+            isFemale = false,
+            leanBodyMassKg = 70.0,
+            stepsToday = 9000,
+            completedWorkouts = emptyList(),
+            catalogLookup = emptyMap(),
+            goalMode = CalorieGoalMode.CUT
+        )
+        val ctx = com.antigravity.ironlog.util.CoachChatContext(
+            athleteName = "Alex",
+            stats = StatsCalculator.calculate(emptyList()),
+            suggestions = emptyList(),
+            dailyMaintenance = maintenance,
+            catalog = listOf(
+                ExerciseCatalogEntity(name = "Barbell Squat", muscleGroup = MuscleGroup.LEGS.name, isCompound = true),
+                ExerciseCatalogEntity(name = "Leg Press", muscleGroup = MuscleGroup.LEGS.name, isCompound = true),
+                ExerciseCatalogEntity(name = "Barbell Bench Press", muscleGroup = MuscleGroup.CHEST.name, isCompound = true)
+            ),
+            weightUnit = WeightUnit.KG,
+            calorieGoalMode = CalorieGoalMode.CUT,
+            bodyWeightKg = 82.0
+        )
+
+        val powerBench = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Build a heavy powerlifting bench day", ctx)
+        assertNotNull(powerBench.workoutBlueprint)
+        assertEquals("Powerlifting", powerBench.workoutBlueprint!!.folder)
+        assertTrue(powerBench.workoutBlueprint!!.exercises.isNotEmpty())
+
+        val calReply = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Check my calories & protein", ctx)
+        assertTrue(calReply.text.contains("${maintenance.selectedTargetKcal}"))
+        assertTrue(calReply.text.contains("Protein"))
+
+        val missedReply = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Which muscles did I miss this week?", ctx)
+        assertNotNull(missedReply.workoutBlueprint)
+    }
 }

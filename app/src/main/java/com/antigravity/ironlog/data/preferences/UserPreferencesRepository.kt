@@ -32,6 +32,7 @@ class UserPreferencesRepository(private val context: Context) {
         val WEEKLY_WORKOUT_GOAL = intPreferencesKey("weekly_workout_goal")
         val PROFILE_PINNED_LIFTS = stringPreferencesKey("profile_pinned_lifts")
         val PROFILE_PINNED_ACHIEVEMENTS = stringPreferencesKey("profile_pinned_achievements")
+        val TEMPLATE_FOLDERS = stringPreferencesKey("template_folders")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -49,6 +50,12 @@ class UserPreferencesRepository(private val context: Context) {
             ?.filter { it.isNotEmpty() }
             ?.take(3)
             ?: emptyList()
+        val storedFolders = prefs[Keys.TEMPLATE_FOLDERS]
+            ?.split("|")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            ?: listOf("Powerlifting", "Hypertrophy", "Classic Splits")
         val storedName = prefs[Keys.ATHLETE_NAME]?.trim().orEmpty()
 
         UserPreferences(
@@ -62,7 +69,8 @@ class UserPreferencesRepository(private val context: Context) {
             customCalorieDelta = if (useCustom) prefs[Keys.CUSTOM_CALORIE_DELTA] else null,
             weeklyWorkoutGoal = (prefs[Keys.WEEKLY_WORKOUT_GOAL] ?: 4).coerceIn(1, 7),
             profilePinnedLifts = pinnedLifts,
-            profilePinnedAchievements = pinnedAchievements
+            profilePinnedAchievements = pinnedAchievements,
+            templateFolders = storedFolders
         )
     }
 
@@ -118,6 +126,34 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setProfilePinnedAchievements(ids: List<String>) {
         context.dataStore.edit {
             it[Keys.PROFILE_PINNED_ACHIEVEMENTS] = ids.take(3).joinToString("|")
+        }
+    }
+
+    suspend fun addTemplateFolder(folderName: String) {
+        val cleaned = folderName.trim().replace("|", "").take(28)
+        if (cleaned.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.TEMPLATE_FOLDERS]
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?: listOf("Powerlifting", "Hypertrophy", "Classic Splits")
+            if (current.none { it.equals(cleaned, ignoreCase = true) }) {
+                prefs[Keys.TEMPLATE_FOLDERS] = (current + cleaned).joinToString("|")
+            }
+        }
+    }
+
+    suspend fun deleteTemplateFolder(folderName: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.TEMPLATE_FOLDERS]
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?: listOf("Powerlifting", "Hypertrophy", "Classic Splits")
+            prefs[Keys.TEMPLATE_FOLDERS] = current
+                .filterNot { it.equals(folderName, ignoreCase = true) }
+                .joinToString("|")
         }
     }
 }

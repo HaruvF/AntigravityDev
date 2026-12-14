@@ -75,9 +75,12 @@ enum class BodyHeatmapRegion(
         }
 
         /**
-         * Classifies an exercise into weighted anatomical heatmap regions.
-         * Heavy free-weight compound lifts (Squat, Deadlift, OHP, Barbell Rows, Pull-Ups)
-         * also credit Abs & Core (0.5 set weight per working set) for heavy trunk bracing.
+         * Classifies an exercise into anatomically weighted muscle regions (0.0..1.0):
+         *  - 0.85..1.00 = Primary mover (e.g. Quads 100% + Glutes 90% on Squats)
+         *  - 0.55..0.84 = Synergist (e.g. Triceps 80% + Front Delts 70% on Bench)
+         *  - <0.55      = Stabilizer
+         * Movement-pattern rules run BEFORE generic single-muscle fallbacks so compound lifts
+         * never downgrade prime movers like glutes or lats to stabilizers.
          */
         fun classifyWeighted(
             exerciseName: String,
@@ -86,40 +89,130 @@ enum class BodyHeatmapRegion(
         ): List<Pair<BodyHeatmapRegion, Double>> {
             val n = exerciseName.lowercase()
             val pm = primaryMuscle.lowercase()
-            val primary = when {
-                pm.contains("calf") || n.contains("calf") -> listOf(CALVES to 1.0)
-                pm.contains("hamstring") || pm.contains("glute") ||
-                    listOf("leg curl", "romanian deadlift", "rdl", "hip thrust", "glute", "hamstring", "stiff-leg")
-                        .any { n.contains(it) } -> listOf(GLUTES_HAMS to 1.0)
-                pm.contains("quad") ||
-                    listOf("leg extension", "front squat", "hack squat", "sissy squat", "lunge", "bulgarian")
-                        .any { n.contains(it) } -> listOf(QUADS to 1.0)
-                n.contains("squat") || n.contains("leg press") -> listOf(QUADS to 1.0, GLUTES_HAMS to 0.75)
-                n.contains("deadlift") -> listOf(GLUTES_HAMS to 1.0, LATS to 0.75, UPPER_BACK to 0.75)
-                pm.contains("tricep") ||
-                    listOf("tricep", "pushdown", "skull", "french press", "kickback", "dip")
-                        .any { n.contains(it) } -> listOf(TRICEPS to 1.0)
-                pm.contains("bicep") || pm.contains("forearm") ||
-                    listOf("curl", "bicep", "hammer", "preacher", "forearm", "wrist")
-                        .any { n.contains(it) } -> listOf(BICEPS to 1.0)
-                pm.contains("trap") || pm.contains("neck") ||
-                    listOf("shrug", "face pull", "reverse fly", "rear delt", "upright row", "t-bar")
-                        .any { n.contains(it) } -> listOf(UPPER_BACK to 1.0, SHOULDERS to 0.5)
-                pm.contains("lat") || pm.contains("middle back") || pm.contains("lower back") ||
-                    listOf("pulldown", "pull-up", "pull up", "chin-up", "row", "pullover")
-                        .any { n.contains(it) } -> listOf(LATS to 1.0, UPPER_BACK to 0.6)
-                muscleGroup == MuscleGroup.CHEST -> listOf(CHEST to 1.0)
-                muscleGroup == MuscleGroup.SHOULDERS -> listOf(SHOULDERS to 1.0)
-                muscleGroup == MuscleGroup.CORE -> listOf(ABS to 1.0)
-                muscleGroup == MuscleGroup.LEGS -> listOf(QUADS to 1.0, GLUTES_HAMS to 0.75)
-                muscleGroup == MuscleGroup.BACK -> listOf(LATS to 1.0, UPPER_BACK to 0.6)
-                muscleGroup == MuscleGroup.ARMS -> listOf(BICEPS to 0.8, TRICEPS to 0.8)
-                else -> listOf(ABS to 0.8, QUADS to 0.8)
-            }.toMutableList()
 
-            // Heavy compound bracing credit for Abs & Core
+            val primary: MutableList<Pair<BodyHeatmapRegion, Double>> = when {
+                // --- Lower Body Compounds ---
+                n.contains("bulgarian") || n.contains("lunge") || n.contains("split squat") || n.contains("step-up") || n.contains("step up") ->
+                    mutableListOf(QUADS to 1.0, GLUTES_HAMS to 0.95, ABS to 0.60, CALVES to 0.40)
+
+                n.contains("front squat") || n.contains("hack squat") || n.contains("goblet squat") ->
+                    mutableListOf(QUADS to 1.0, GLUTES_HAMS to 0.85, ABS to 0.70, CALVES to 0.40)
+
+                n.contains("squat") ->
+                    mutableListOf(QUADS to 1.0, GLUTES_HAMS to 0.90, ABS to 0.65, CALVES to 0.40)
+
+                n.contains("leg press") ->
+                    mutableListOf(QUADS to 1.0, GLUTES_HAMS to 0.85, CALVES to 0.40)
+
+                n.contains("romanian deadlift") || n.contains("rdl") || n.contains("stiff-leg") || n.contains("stiff leg") || n.contains("good morning") ->
+                    mutableListOf(GLUTES_HAMS to 1.0, LATS to 0.70, UPPER_BACK to 0.65, ABS to 0.65)
+
+                n.contains("sumo deadlift") ->
+                    mutableListOf(GLUTES_HAMS to 1.0, QUADS to 0.85, LATS to 0.80, UPPER_BACK to 0.80, ABS to 0.75)
+
+                n.contains("deadlift") || n.contains("rack pull") ->
+                    mutableListOf(GLUTES_HAMS to 1.0, LATS to 0.85, UPPER_BACK to 0.85, QUADS to 0.70, ABS to 0.75)
+
+                n.contains("hip thrust") || n.contains("glute bridge") || n.contains("kickback") && n.contains("glute") ->
+                    mutableListOf(GLUTES_HAMS to 1.0, QUADS to 0.55, ABS to 0.55)
+
+                n.contains("leg extension") || n.contains("sissy squat") ->
+                    mutableListOf(QUADS to 1.0, ABS to 0.35)
+
+                n.contains("leg curl") || n.contains("hamstring curl") || n.contains("nordic") ->
+                    mutableListOf(GLUTES_HAMS to 1.0, CALVES to 0.45)
+
+                pm.contains("calf") || n.contains("calf") ->
+                    mutableListOf(CALVES to 1.0)
+
+                // --- Olympic / Full-Body Explosive ---
+                listOf("clean", "snatch", "thruster", "kettlebell swing").any { n.contains(it) } ->
+                    mutableListOf(GLUTES_HAMS to 0.95, QUADS to 0.90, UPPER_BACK to 0.85, SHOULDERS to 0.80, ABS to 0.75)
+
+                // --- Chest & Pushing Compounds ---
+                n.contains("close-grip") || n.contains("close grip") && n.contains("bench") ->
+                    mutableListOf(TRICEPS to 1.0, CHEST to 0.85, SHOULDERS to 0.65)
+
+                n.contains("incline") && (n.contains("bench") || n.contains("press")) ->
+                    mutableListOf(CHEST to 1.0, SHOULDERS to 0.80, TRICEPS to 0.75)
+
+                n.contains("bench") || n.contains("chest press") || n.contains("floor press") ->
+                    mutableListOf(CHEST to 1.0, TRICEPS to 0.80, SHOULDERS to 0.70)
+
+                n.contains("push-up") || n.contains("push up") || n.contains("pushup") ->
+                    mutableListOf(CHEST to 1.0, TRICEPS to 0.80, SHOULDERS to 0.65, ABS to 0.60)
+
+                n.contains("dip") ->
+                    mutableListOf(TRICEPS to 0.95, CHEST to 0.90, SHOULDERS to 0.70)
+
+                n.contains("chest fly") || n.contains("pec deck") || n.contains("cable crossover") || (n.contains("fly") && muscleGroup == MuscleGroup.CHEST) ->
+                    mutableListOf(CHEST to 1.0, SHOULDERS to 0.55)
+
+                // --- Overhead & Shoulders ---
+                listOf("overhead press", "military press", "shoulder press", "arnold", "push press", "landmine press").any { n.contains(it) } ->
+                    mutableListOf(SHOULDERS to 1.0, TRICEPS to 0.80, UPPER_BACK to 0.60, ABS to 0.65)
+
+                listOf("face pull", "rear delt", "reverse fly", "band pull-apart", "pull apart").any { n.contains(it) } ->
+                    mutableListOf(SHOULDERS to 1.0, UPPER_BACK to 0.85, LATS to 0.50)
+
+                n.contains("lateral raise") || n.contains("front raise") || n.contains("upright row") ->
+                    mutableListOf(SHOULDERS to 1.0, UPPER_BACK to 0.50)
+
+                // --- Back & Pulling Compounds ---
+                n.contains("chin-up") || n.contains("chin up") ->
+                    mutableListOf(LATS to 1.0, BICEPS to 0.90, UPPER_BACK to 0.75, ABS to 0.60)
+
+                n.contains("pull-up") || n.contains("pull up") || n.contains("pullup") ->
+                    mutableListOf(LATS to 1.0, UPPER_BACK to 0.80, BICEPS to 0.80, ABS to 0.60)
+
+                n.contains("pulldown") || n.contains("pullover") ->
+                    mutableListOf(LATS to 1.0, UPPER_BACK to 0.70, BICEPS to 0.75)
+
+                listOf("barbell row", "bent over", "pendlay", "t-bar", "t bar", "meadows").any { n.contains(it) } ->
+                    mutableListOf(LATS to 1.0, UPPER_BACK to 0.90, BICEPS to 0.75, SHOULDERS to 0.65, ABS to 0.60)
+
+                n.contains("row") ->
+                    mutableListOf(LATS to 1.0, UPPER_BACK to 0.90, BICEPS to 0.75, SHOULDERS to 0.65)
+
+                n.contains("shrug") ->
+                    mutableListOf(UPPER_BACK to 1.0, SHOULDERS to 0.45)
+
+                n.contains("back extension") || n.contains("hyperextension") ->
+                    mutableListOf(GLUTES_HAMS to 0.90, LATS to 0.80, ABS to 0.55)
+
+                // --- Arms Isolations ---
+                listOf("tricep", "pushdown", "skull", "french press", "kickback", "overhead extension").any { n.contains(it) } ->
+                    mutableListOf(TRICEPS to 1.0, SHOULDERS to 0.35)
+
+                listOf("curl", "bicep", "hammer", "preacher", "forearm", "wrist").any { n.contains(it) } ->
+                    mutableListOf(BICEPS to 1.0, SHOULDERS to 0.30)
+
+                // --- Core ---
+                listOf("plank", "ab wheel", "rollout", "hanging leg", "hanging knee", "dragon flag").any { n.contains(it) } ->
+                    mutableListOf(ABS to 1.0, SHOULDERS to 0.45)
+
+                listOf("crunch", "sit-up", "sit up", "leg raise", "russian twist", "woodchop", "pallof", "dead bug", "v-up", "oblique").any { n.contains(it) } ->
+                    mutableListOf(ABS to 1.0)
+
+                // --- Generic Primary Muscle / Group Fallbacks ---
+                pm.contains("glute") || pm.contains("hamstring") -> mutableListOf(GLUTES_HAMS to 1.0, QUADS to 0.55)
+                pm.contains("quad") -> mutableListOf(QUADS to 1.0, GLUTES_HAMS to 0.70)
+                pm.contains("tricep") -> mutableListOf(TRICEPS to 1.0)
+                pm.contains("bicep") || pm.contains("forearm") -> mutableListOf(BICEPS to 1.0)
+                pm.contains("trap") || pm.contains("neck") -> mutableListOf(UPPER_BACK to 1.0, SHOULDERS to 0.50)
+                pm.contains("lat") || pm.contains("middle back") || pm.contains("lower back") -> mutableListOf(LATS to 1.0, UPPER_BACK to 0.75)
+                pm.contains("chest") || muscleGroup == MuscleGroup.CHEST -> mutableListOf(CHEST to 1.0, TRICEPS to 0.65, SHOULDERS to 0.60)
+                pm.contains("shoulder") || muscleGroup == MuscleGroup.SHOULDERS -> mutableListOf(SHOULDERS to 1.0, TRICEPS to 0.55)
+                pm.contains("abdom") || muscleGroup == MuscleGroup.CORE -> mutableListOf(ABS to 1.0)
+                muscleGroup == MuscleGroup.LEGS -> mutableListOf(QUADS to 1.0, GLUTES_HAMS to 0.85)
+                muscleGroup == MuscleGroup.BACK -> mutableListOf(LATS to 1.0, UPPER_BACK to 0.80, BICEPS to 0.65)
+                muscleGroup == MuscleGroup.ARMS -> mutableListOf(BICEPS to 0.85, TRICEPS to 0.85)
+                else -> mutableListOf(ABS to 0.8, QUADS to 0.8)
+            }
+
+            // Heavy compound bracing credit for Abs & Core if not already credited
             if (isHeavyCoreCompound(exerciseName) && primary.none { it.first == ABS }) {
-                primary.add(ABS to 0.6)
+                primary.add(ABS to 0.65)
             }
             return primary
         }
@@ -150,6 +243,8 @@ enum class CalorieGoalMode(val label: String, val deltaKcal: Int) {
 
 enum class ThemeMode(val label: String, val swatchHex: Long) {
     BLOOD_RED("Crimson Red", 0xFFFF1E3C),
+    HELLFIRE_DEMON("Hellfire Demon", 0xFFD50000),
+    SOFT_BLUSH("Rose Aesthetic", 0xFFF472B6),
     CYBER_CYAN("Cyber Cyan", 0xFF00F0FF),
     TOXIC_GREEN("Toxic Green", 0xFF00FF66),
     NEON_PURPLE("Royal Purple", 0xFFA855F7),
@@ -211,7 +306,12 @@ data class UserPreferences(
         "Squat",
         "Deadlift"
     ),
-    val profilePinnedAchievements: List<String> = emptyList()
+    val profilePinnedAchievements: List<String> = emptyList(),
+    val templateFolders: List<String> = listOf(
+        "Powerlifting",
+        "Hypertrophy",
+        "Classic Splits"
+    )
 )
 
 data class TemplateExerciseDraft(

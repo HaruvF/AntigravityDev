@@ -26,6 +26,7 @@ import com.antigravity.ironlog.ui.components.CyberDrawerContent
 import com.antigravity.ironlog.ui.components.SidebarTab
 import com.antigravity.ironlog.ui.screens.AchievementsScreen
 import com.antigravity.ironlog.ui.screens.BodyOverviewScreen
+import com.antigravity.ironlog.ui.screens.CoachChatScreen
 import com.antigravity.ironlog.ui.screens.ExercisesScreen
 import com.antigravity.ironlog.ui.screens.HistoryChartsScreen
 import com.antigravity.ironlog.ui.screens.ProfileScreen
@@ -48,6 +49,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val achievements by viewModel.achievements.collectAsStateWithLifecycle()
     val outlierSetIds by viewModel.outlierSetIds.collectAsStateWithLifecycle()
     val overloadSuggestions by viewModel.overloadSuggestions.collectAsStateWithLifecycle()
+    val coachMessages by viewModel.coachMessages.collectAsStateWithLifecycle()
     val healthSteps by viewModel.healthSteps.collectAsStateWithLifecycle()
     val isRefreshingSteps by viewModel.isRefreshingSteps.collectAsStateWithLifecycle()
     val dailyMaintenance by viewModel.dailyMaintenance.collectAsStateWithLifecycle()
@@ -129,6 +131,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             SidebarTab.TEMPLATES -> WorkoutScreen(
                                 activeWorkout = activeWorkout,
                                 templates = templates,
+                                templateFolders = preferences.templateFolders,
                                 exerciseCatalog = exerciseCatalog,
                                 personalRecords = stats.personalRecords,
                                 userBodyWeightKg = latestUserWeightKg,
@@ -137,10 +140,16 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 restTimerState = restTimerState,
                                 totalCompletedWorkouts = stats.totalWorkouts,
                                 weeklyStreak = stats.currentWeeklyStreak,
+                                onOpenCoachChat = { currentTab = SidebarTab.COACH_CHAT },
                                 onStartEmptyWorkout = { viewModel.startEmptyWorkout(it) },
                                 onStartTemplate = { viewModel.startFromTemplate(it) },
-                                onCreateTemplate = { title, sub, exs ->
-                                    viewModel.createCustomTemplate(title, sub, exs)
+                                onCreateTemplate = { title, sub, exs, folder ->
+                                    viewModel.createCustomTemplate(title, sub, exs, folder)
+                                },
+                                onCreateFolder = { viewModel.createTemplateFolder(it) },
+                                onDeleteFolder = { viewModel.deleteTemplateFolder(it) },
+                                onMoveTemplateToFolder = { id, folder ->
+                                    viewModel.moveTemplateToFolder(id, folder)
                                 },
                                 onDeleteTemplate = { viewModel.deleteTemplate(it) },
                                 onRenameWorkout = { viewModel.renameActiveWorkout(it) },
@@ -170,6 +179,22 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onResetRest = { viewModel.restTimerController.reset() },
                                 onSkipRest = { viewModel.restTimerController.skip() },
                                 onStartRestPreset = { viewModel.restTimerController.start(it) }
+                            )
+
+                            SidebarTab.COACH_CHAT -> CoachChatScreen(
+                                messages = coachMessages,
+                                hasActiveWorkout = activeWorkout != null,
+                                onSendMessage = { viewModel.sendCoachMessage(it) },
+                                onClearChat = { viewModel.clearCoachChat() },
+                                onStartBlueprint = { bp ->
+                                    viewModel.startCoachBlueprint(bp)
+                                    if (activeWorkout == null) {
+                                        currentTab = SidebarTab.TEMPLATES
+                                    }
+                                },
+                                onSaveBlueprintAsTemplate = { bp ->
+                                    viewModel.saveCoachBlueprintAsTemplate(bp)
+                                }
                             )
 
                             SidebarTab.HISTORY_CHARTS -> HistoryChartsScreen(

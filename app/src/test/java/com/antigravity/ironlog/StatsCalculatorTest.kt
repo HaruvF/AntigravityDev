@@ -107,4 +107,62 @@ class StatsCalculatorTest {
         assertEquals("01:30", StatsCalculator.formatDuration(90))
         assertEquals("1:05:09", StatsCalculator.formatDuration(3909))
     }
+
+    @Test
+    fun buildLiftProgress_returnsLast30DayBestSetsAndLastYearBestSet() {
+        val today = LocalDate.of(2026, 12, 14)
+        val zone = ZoneOffset.UTC
+        fun dayMs(d: LocalDate) = d.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+
+        // 2 years ago: huge old PR (must NOT count as last-year best!)
+        val wOld = WorkoutWithSets(
+            workout = WorkoutEntity(1, "Old PR", startedAtEpochMs = dayMs(today.minusDays(500)), finishedAtEpochMs = dayMs(today.minusDays(500)) + 3600_000, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(1, 1, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 3, 130.0, isCompleted = true)
+            )
+        )
+        // 6 months ago: best set in the last year (110kg x 5)
+        val w6m = WorkoutWithSets(
+            workout = WorkoutEntity(2, "Summer Push", startedAtEpochMs = dayMs(today.minusDays(180)), finishedAtEpochMs = dayMs(today.minusDays(180)) + 3600_000, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(2, 2, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 8, 90.0, isCompleted = true),
+                ExerciseSetEntity(3, 2, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 2, 5, 110.0, isCompleted = true)
+            )
+        )
+        // 20 days ago: in 30d window (95kg x 6)
+        val w20d = WorkoutWithSets(
+            workout = WorkoutEntity(3, "Push A", startedAtEpochMs = dayMs(today.minusDays(20)), finishedAtEpochMs = dayMs(today.minusDays(20)) + 3600_000, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(4, 3, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 8, 80.0, isCompleted = true),
+                ExerciseSetEntity(5, 3, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 2, 6, 95.0, isCompleted = true)
+            )
+        )
+        // 3 days ago: in 30d window (100kg x 5)
+        val w3d = WorkoutWithSets(
+            workout = WorkoutEntity(4, "Push B", startedAtEpochMs = dayMs(today.minusDays(3)), finishedAtEpochMs = dayMs(today.minusDays(3)) + 3600_000, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(6, 4, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 5, 100.0, isCompleted = true)
+            )
+        )
+
+        val allWorkouts = listOf(w3d, w20d, w6m, wOld)
+        val index = StatsCalculator.buildPerformedLiftsIndex(allWorkouts)
+        assertEquals(1, index.size)
+        assertEquals(4, index.first().sessionCount)
+
+        val progress = StatsCalculator.buildLiftProgress(
+            exerciseName = "Bench Press (Barbell)",
+            completedWorkouts = allWorkouts,
+            today = today,
+            zoneId = zone
+        )
+        assertEquals(4, progress.totalSessionsLogged)
+        assertEquals(2, progress.last30DayPoints.size)
+        assertEquals(95.0, progress.last30DayPoints[0].weightKg, 0.001)
+        assertEquals(100.0, progress.last30DayPoints[1].weightKg, 0.001)
+        // Best set in the last year must be 110kg x 5 (not the 500-day-old 130kg set!)
+        assertEquals(110.0, progress.bestSetLastYear!!.weightKg, 0.001)
+        assertEquals(5, progress.bestSetLastYear!!.reps)
+        assertEquals(130.0, progress.bestSetAllTime!!.weightKg, 0.001)
+    }
 }

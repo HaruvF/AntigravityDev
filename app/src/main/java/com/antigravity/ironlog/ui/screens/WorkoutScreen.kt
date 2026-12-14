@@ -63,6 +63,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -93,6 +99,7 @@ import kotlinx.coroutines.delay
 fun WorkoutScreen(
     activeWorkout: WorkoutWithSets?,
     templates: List<WorkoutTemplateWithExercises>,
+    templateFolders: List<String>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     personalRecords: List<ExercisePersonalRecord>,
     userBodyWeightKg: Double,
@@ -101,9 +108,13 @@ fun WorkoutScreen(
     restTimerState: RestTimerState,
     totalCompletedWorkouts: Int,
     weeklyStreak: Int,
+    onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
-    onCreateTemplate: (String, String, List<TemplateExerciseDraft>) -> Unit,
+    onCreateTemplate: (String, String, List<TemplateExerciseDraft>, String) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onMoveTemplateToFolder: (Long, String) -> Unit,
     onDeleteTemplate: (Long) -> Unit,
     onRenameWorkout: (String) -> Unit,
     onFinishWorkout: () -> Unit,
@@ -126,14 +137,19 @@ fun WorkoutScreen(
     if (activeWorkout == null) {
         WorkoutTemplatesDashboard(
             templates = templates,
+            templateFolders = templateFolders,
             exerciseCatalog = exerciseCatalog,
             overloadSuggestions = overloadSuggestions,
             totalCompletedWorkouts = totalCompletedWorkouts,
             weeklyStreak = weeklyStreak,
             restTimerState = restTimerState,
+            onOpenCoachChat = onOpenCoachChat,
             onStartEmptyWorkout = onStartEmptyWorkout,
             onStartTemplate = onStartTemplate,
             onCreateTemplate = onCreateTemplate,
+            onCreateFolder = onCreateFolder,
+            onDeleteFolder = onDeleteFolder,
+            onMoveTemplateToFolder = onMoveTemplateToFolder,
             onDeleteTemplate = onDeleteTemplate,
             onShowRestTimer = onShowRestTimer,
             onToggleRestPause = onToggleRestPause,
@@ -175,14 +191,19 @@ fun WorkoutScreen(
 @Composable
 private fun WorkoutTemplatesDashboard(
     templates: List<WorkoutTemplateWithExercises>,
+    templateFolders: List<String>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     overloadSuggestions: List<OverloadSuggestion>,
     totalCompletedWorkouts: Int,
     weeklyStreak: Int,
     restTimerState: RestTimerState,
+    onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
-    onCreateTemplate: (String, String, List<TemplateExerciseDraft>) -> Unit,
+    onCreateTemplate: (String, String, List<TemplateExerciseDraft>, String) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onMoveTemplateToFolder: (Long, String) -> Unit,
     onDeleteTemplate: (Long) -> Unit,
     onShowRestTimer: () -> Unit,
     onToggleRestPause: () -> Unit,
@@ -192,25 +213,47 @@ private fun WorkoutTemplatesDashboard(
     onStartRestPreset: (Int) -> Unit
 ) {
     var showCreateTemplateDialog by remember { mutableStateOf(false) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showQuickStartDialog by remember { mutableStateOf(false) }
+    var templateToMove by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
+    val collapsedFolders = remember { mutableStateListOf<String>() }
+
+    // Combine persisted folder names + any folder names present on templates
+    val allFolderNames = remember(templateFolders, templates) {
+        val fromTemplates = templates.map { it.template.folderName.trim() }.filter { it.isNotEmpty() }
+        (templateFolders + fromTemplates).distinct()
+    }
+    val templatesByFolder = remember(templates) {
+        templates.groupBy { it.template.folderName.trim() }
+    }
+    val uncategorized = templatesByFolder[""].orEmpty()
 
     LazyColumn(
         contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
             CyberSectionHeader(
                 title = "Workout Templates",
-                subtitle = "$totalCompletedWorkouts SESSIONS // $weeklyStreak WK STREAK // ${exerciseCatalog.size} EXERCISES",
+                subtitle = "$totalCompletedWorkouts SESSIONS // $weeklyStreak WK STREAK // ${exerciseCatalog.size} LIFTS",
                 accentColor = MaterialTheme.colorScheme.primary,
                 trailing = {
-                    IconButton(onClick = onShowRestTimer) {
-                        Icon(
-                            imageVector = Icons.Rounded.Timer,
-                            contentDescription = "Rest timer",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onOpenCoachChat) {
+                            Icon(
+                                imageVector = Icons.Rounded.Forum,
+                                contentDescription = "Ask Coach",
+                                tint = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                        IconButton(onClick = onShowRestTimer) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = "Rest timer",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             )
@@ -241,7 +284,7 @@ private fun WorkoutTemplatesDashboard(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Custom Session", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Quick Start", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     FilledTonalButton(
                         onClick = { showCreateTemplateDialog = true },
@@ -250,17 +293,24 @@ private fun WorkoutTemplatesDashboard(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("New Template", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Template", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
-        // Progressive Overload Suggestions Card
-        if (overloadSuggestions.isNotEmpty()) {
-            item {
-                CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        // Progressive Overload Suggestions Card + Ask Coach CTA
+        item {
+            CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
@@ -269,11 +319,49 @@ private fun WorkoutTemplatesDashboard(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "OVERLOAD COACH // NEXT SESSION TARGETS",
+                            text = "RPE 11 OVERLOAD COACH",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary
+                            color = MaterialTheme.colorScheme.tertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = onOpenCoachChat,
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Forum,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Ask Coach",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (overloadSuggestions.isEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Log a workout for automatic targets, or tap Ask Coach to build today's session.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
                     Spacer(Modifier.height(10.dp))
                     overloadSuggestions.take(4).forEachIndexed { idx, sug ->
                         if (idx > 0) {
@@ -291,137 +379,188 @@ private fun WorkoutTemplatesDashboard(
                             SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
                             SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = badgeColor.copy(alpha = 0.16f)
-                                    ) {
-                                        Text(
-                                            text = sug.actionType.badge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = badgeColor,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = badgeColor.copy(alpha = 0.16f)
+                                ) {
                                     Text(
-                                        text = sug.exerciseName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
+                                        text = sug.actionType.badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeColor,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
-                                Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = sug.headline,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = badgeColor
-                                )
-                                Text(
-                                    text = sug.rationale,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = sug.exerciseName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = sug.headline,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = badgeColor
+                            )
+                            Text(
+                                text = sug.rationale,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
         }
 
+        // Folders & Routines Header + New Folder Button
         item {
-            Text(
-                text = "ROUTINES (${templates.size})",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "FOLDERS & ROUTINES (${templates.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = { showCreateFolderDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("New Folder", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
         }
 
-        items(templates, key = { it.template.id }) { item ->
-            CyberCard(
-                accentColor = if (item.template.isCustom) {
-                    MaterialTheme.colorScheme.secondary
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-                onClick = { onStartTemplate(item) }
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+        // Render each Folder section (collapsible)
+        allFolderNames.forEach { folderName ->
+            val folderItems = templatesByFolder[folderName].orEmpty()
+            val isCollapsed = folderName in collapsedFolders
+
+            item(key = "folder_$folderName") {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (isCollapsed) collapsedFolders.remove(folderName)
+                            else collapsedFolders.add(folderName)
+                        }
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = item.template.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
-                            if (item.template.isCustom) {
-                                Spacer(Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
-                                ) {
-                                    Text(
-                                        text = "CUSTOM",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-                        if (item.template.subtitle.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = item.template.subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                text = folderName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        val preview = item.exercises
-                            .sortedBy { it.orderIndex }
-                            .joinToString(" • ") { "${it.exerciseName} (${it.defaultSets}×${it.defaultReps})" }
-                        Text(
-                            text = preview.ifEmpty { "Empty template — add exercises during session" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (item.template.isCustom) {
-                            IconButton(
-                                onClick = { onDeleteTemplate(item.template.id) },
-                                modifier = Modifier.size(36.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Delete template",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = "${folderItems.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
                         }
-                        FilledTonalButton(
-                            onClick = { onStartTemplate(item) },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("RUN")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onDeleteFolder(folderName) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Remove folder",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Icon(
+                                imageVector = if (isCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                                contentDescription = if (isCollapsed) "Expand" else "Collapse",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
+            }
+
+            if (!isCollapsed) {
+                if (folderItems.isEmpty()) {
+                    item(key = "empty_$folderName") {
+                        Text(
+                            text = "Empty folder — tap the move icon on any routine to place it here.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
+                } else {
+                    items(folderItems, key = { it.template.id }) { item ->
+                        TemplateRoutineCard(
+                            item = item,
+                            onStart = { onStartTemplate(item) },
+                            onMoveFolder = { templateToMove = item },
+                            onDelete = { onDeleteTemplate(item.template.id) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Uncategorized templates (if any)
+        if (uncategorized.isNotEmpty()) {
+            item(key = "folder_uncategorized") {
+                Text(
+                    text = "UNCATEGORIZED (${uncategorized.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            items(uncategorized, key = { it.template.id }) { item ->
+                TemplateRoutineCard(
+                    item = item,
+                    onStart = { onStartTemplate(item) },
+                    onMoveFolder = { templateToMove = item },
+                    onDelete = { onDeleteTemplate(item.template.id) }
+                )
             }
         }
     }
@@ -452,26 +591,212 @@ private fun WorkoutTemplatesDashboard(
         )
     }
 
+    if (showCreateFolderDialog) {
+        var folderInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateFolderDialog = false },
+            title = { Text("Create Template Folder") },
+            text = {
+                OutlinedTextField(
+                    value = folderInput,
+                    onValueChange = { if (it.length <= 28) folderInput = it },
+                    label = { Text("Folder Name (e.g. Powerlifting)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = folderInput.trim().isNotEmpty(),
+                    onClick = {
+                        onCreateFolder(folderInput.trim())
+                        showCreateFolderDialog = false
+                    }
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    templateToMove?.let { target ->
+        AlertDialog(
+            onDismissRequest = { templateToMove = null },
+            title = { Text("Move \"${target.template.title}\"") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (listOf("") + allFolderNames).forEach { folder ->
+                        val label = folder.ifBlank { "Uncategorized" }
+                        val isCurrent = target.template.folderName.equals(folder, ignoreCase = true)
+                        Surface(
+                            onClick = {
+                                onMoveTemplateToFolder(target.template.id, folder)
+                                templateToMove = null
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Folder,
+                                    contentDescription = null,
+                                    tint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { templateToMove = null }) { Text("Close") }
+            }
+        )
+    }
+
     if (showCreateTemplateDialog) {
         CreateTemplateDialog(
             catalog = exerciseCatalog,
+            folders = allFolderNames,
             onDismiss = { showCreateTemplateDialog = false },
-            onSave = { title, subtitle, exercises ->
+            onSave = { title, subtitle, exercises, folder ->
                 showCreateTemplateDialog = false
-                onCreateTemplate(title, subtitle, exercises)
+                onCreateTemplate(title, subtitle, exercises, folder)
             }
         )
     }
 }
 
 @Composable
+private fun TemplateRoutineCard(
+    item: WorkoutTemplateWithExercises,
+    onStart: () -> Unit,
+    onMoveFolder: () -> Unit,
+    onDelete: () -> Unit
+) {
+    CyberCard(
+        accentColor = if (item.template.isCustom) {
+            MaterialTheme.colorScheme.secondary
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        onClick = onStart
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.template.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (item.template.isCustom) {
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+                        ) {
+                            Text(
+                                text = "CUSTOM",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+                if (item.template.subtitle.isNotBlank()) {
+                    Text(
+                        text = item.template.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                val preview = item.exercises
+                    .sortedBy { it.orderIndex }
+                    .joinToString(" • ") { "${it.exerciseName} (${it.defaultSets}×${it.defaultReps})" }
+                Text(
+                    text = preview.ifEmpty { "Empty template — add exercises during session" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onMoveFolder,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DriveFileMove,
+                        contentDescription = "Move to folder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                if (item.template.isCustom) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete template",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onStart,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("RUN", maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CreateTemplateDialog(
     catalog: List<ExerciseCatalogEntity>,
+    folders: List<String>,
     onDismiss: () -> Unit,
-    onSave: (String, String, List<TemplateExerciseDraft>) -> Unit
+    onSave: (String, String, List<TemplateExerciseDraft>, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var subtitle by remember { mutableStateOf("") }
+    var selectedFolder by remember { mutableStateOf(folders.firstOrNull() ?: "") }
     var exerciseSearch by remember { mutableStateOf("") }
     var customGroup by remember { mutableStateOf(MuscleGroup.FULL_BODY) }
     val selectedExercises = remember { mutableStateListOf<TemplateExerciseDraft>() }
@@ -506,6 +831,33 @@ private fun CreateTemplateDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // Folder picker chips
+                if (folders.isNotEmpty()) {
+                    Text(
+                        text = "FOLDER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        FilterChip(
+                            selected = selectedFolder.isEmpty(),
+                            onClick = { selectedFolder = "" },
+                            label = { Text("None", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                        )
+                        folders.forEach { folder ->
+                            FilterChip(
+                                selected = selectedFolder == folder,
+                                onClick = { selectedFolder = folder },
+                                label = { Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = exerciseSearch,
                     onValueChange = { exerciseSearch = it },
@@ -627,7 +979,7 @@ private fun CreateTemplateDialog(
         confirmButton = {
             Button(
                 enabled = title.isNotBlank(),
-                onClick = { onSave(title.trim(), subtitle.trim(), selectedExercises.toList()) }
+                onClick = { onSave(title.trim(), subtitle.trim(), selectedExercises.toList(), selectedFolder) }
             ) { Text("Save Template") }
         },
         dismissButton = {

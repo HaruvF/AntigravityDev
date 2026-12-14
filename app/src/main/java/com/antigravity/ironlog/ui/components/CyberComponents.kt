@@ -26,7 +26,8 @@ import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
@@ -58,7 +59,8 @@ import com.antigravity.ironlog.R
 enum class SidebarTab(val label: String, val icon: ImageVector) {
     PROFILE("Profile", Icons.Rounded.Person),
     TEMPLATES("Workout Templates", Icons.Rounded.FitnessCenter),
-    HISTORY_CHARTS("History / Charts", Icons.Rounded.Insights),
+    COACH_CHAT("Coach Chat", Icons.Rounded.Forum),
+    HISTORY_CHARTS("History", Icons.Rounded.History),
     BODY_OVERVIEW("Body Overview", Icons.Rounded.AccessibilityNew),
     EXERCISES("Exercises", Icons.AutoMirrored.Rounded.MenuBook),
     ACHIEVEMENTS("Achievements", Icons.Rounded.EmojiEvents),
@@ -249,6 +251,7 @@ fun CyberDrawerContent(
     val primaryTabs = listOf(
         SidebarTab.PROFILE,
         SidebarTab.TEMPLATES,
+        SidebarTab.COACH_CHAT,
         SidebarTab.HISTORY_CHARTS,
         SidebarTab.BODY_OVERVIEW,
         SidebarTab.EXERCISES,
