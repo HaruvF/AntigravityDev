@@ -259,28 +259,35 @@ private fun WorkoutTemplatesDashboard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // Quick actions card (Cyberpunk sharp buttons, clean short labels)
+        // Quick actions card (equal width, identical height, optically centered icon + label)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     CyberButton(
                         onClick = { showQuickStartDialog = true },
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("WORKOUT", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     CyberTonalButton(
                         onClick = { showCreateTemplateDialog = true },
                         accentColor = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("TEMPLATE", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -451,10 +458,11 @@ private fun WorkoutTemplatesDashboard(
                 Spacer(Modifier.width(8.dp))
                 CyberTonalButton(
                     onClick = { showCreateFolderDialog = true },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(38.dp)
                 ) {
-                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text("FOLDER", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
@@ -899,8 +907,13 @@ private fun TemplateRoutineCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val tokens = LocalRpeThemeTokens.current
+            val isPastel = tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP
+            Spacer(Modifier.width(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 IconButton(
                     onClick = onManageExercises,
                     modifier = Modifier.size(30.dp)
@@ -934,11 +947,26 @@ private fun TemplateRoutineCard(
                         modifier = Modifier.size(16.dp)
                     )
                 }
-                CyberTonalButton(
-                    onClick = onStart,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text("RUN", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
+                if (isPastel) {
+                    CyberTonalButton(
+                        onClick = onStart,
+                        shapeOverride = CircleShape,
+                        pastelShadowX = 1.5.dp,
+                        pastelShadowY = 2.5.dp,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Text("RUN", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                } else {
+                    CyberTonalButton(
+                        onClick = onStart,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text("RUN", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
                 }
             }
         }

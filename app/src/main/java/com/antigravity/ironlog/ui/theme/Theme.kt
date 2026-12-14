@@ -2,7 +2,6 @@ package com.antigravity.ironlog.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -35,11 +34,16 @@ object CyberColors {
     val AcidMint = Color(0xFF00FF9D)
     val CrimsonRed = Color(0xFFD90429)
     val BloodGlow = Color(0xFFFF2400)
-    val MoltenOrange = Color(0xFFFF6A00)
+    val MagmaCrimsonHalo = Color(0x73B41400)   // rgba(180, 20, 0, 0.45)
+    val MagmaOrangeGlow = Color(0x99FF5500)    // rgba(255, 85, 0, 0.60)
+    val MoltenOrange = Color(0xFFFF5500)
     val LavaCore = Color(0xFFFFB703)
-    val ForgedSteel = Color(0xFF6B4736)
-    val CharredObsidian = Color(0xFF0A0707)
-    val ScorchedIron = Color(0xFF1C1614)
+    val InsetRimLight = Color(0x38FF8232)      // rgba(255, 130, 50, 0.22)
+    val ForgedSteel = Color(0xFF4A3128)
+    val CharredObsidian = Color(0xFF0A0606)
+    val ScorchedTop = Color(0xFF1C1311)
+    val ScorchedBottom = Color(0xFF0E0908)
+    val ScorchedRecessed = Color(0xFF110B0A)
     val PastelPinkBg = Color(0xFFFFD6EB)
     val PastelCream = Color(0xFFFFF9F2)
     val PastelLavender = Color(0xFFB8A4F7)
@@ -52,80 +56,25 @@ object CyberColors {
 }
 
 /**
- * Rough, hand-forged jagged metal polygons for Abyssal Metal UI —
- * inspired by burned charred obsidian slabs, cracked molten iron, and notched occult plates.
+ * Softened, heat-forged molten iron shapes for Abyssal Metal —
+ * melted organic corners instead of artificial laser-cut zigzags.
+ * (Organic heat-warped irregularity is applied strictly to border Canvas strokes, never text.)
  */
-val JaggedMetalCardShape: Shape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    val c = minOf(w, h, 44f) * 0.28f
-    val jx = (w * 0.008f).coerceIn(2.5f, 6f)
-    val jy = (h * 0.014f).coerceIn(2.2f, 5.5f)
-    moveTo(c * 1.15f, 0f)
-    lineTo(w * 0.24f, 0f)
-    lineTo(w * 0.265f, jy)
-    lineTo(w * 0.29f, 0f)
-    lineTo(w * 0.68f, 0f)
-    lineTo(w * 0.705f, jy * 1.2f)
-    lineTo(w * 0.735f, 0f)
-    lineTo(w - c * 0.45f, 0f)
-    lineTo(w, c * 0.55f)
-    lineTo(w, h * 0.34f)
-    lineTo(w - jx, h * 0.37f)
-    lineTo(w, h * 0.40f)
-    lineTo(w, h - c * 1.15f)
-    lineTo(w - c * 1.15f, h)
-    lineTo(w * 0.62f, h)
-    lineTo(w * 0.595f, h - jy)
-    lineTo(w * 0.57f, h)
-    lineTo(w * 0.22f, h)
-    lineTo(w * 0.195f, h - jy * 1.15f)
-    lineTo(w * 0.17f, h)
-    lineTo(c * 0.45f, h)
-    lineTo(0f, h - c * 0.55f)
-    lineTo(0f, h * 0.64f)
-    lineTo(jx, h * 0.61f)
-    lineTo(0f, h * 0.58f)
-    lineTo(0f, c * 1.15f)
-    close()
-}
+val JaggedMetalCardShape: Shape = RoundedCornerShape(
+    topStart = 11.dp,
+    topEnd = 9.dp,
+    bottomEnd = 12.dp,
+    bottomStart = 8.dp
+)
 
-val JaggedMetalButtonShape: Shape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    val c = minOf(w, h, 36f) * 0.28f
-    val jy = (h * 0.055f).coerceIn(1.8f, 4.2f)
-    moveTo(c * 1.2f, 0f)
-    lineTo(w * 0.44f, 0f)
-    lineTo(w * 0.47f, jy)
-    lineTo(w * 0.50f, 0f)
-    lineTo(w - c * 0.35f, 0f)
-    lineTo(w, c * 0.5f)
-    lineTo(w, h - c * 1.2f)
-    lineTo(w - c * 1.2f, h)
-    lineTo(w * 0.56f, h)
-    lineTo(w * 0.53f, h - jy)
-    lineTo(w * 0.50f, h)
-    lineTo(c * 0.35f, h)
-    lineTo(0f, h - c * 0.5f)
-    lineTo(0f, c * 1.2f)
-    close()
-}
+val JaggedMetalButtonShape: Shape = RoundedCornerShape(
+    topStart = 9.dp,
+    topEnd = 7.dp,
+    bottomEnd = 9.dp,
+    bottomStart = 7.dp
+)
 
-val JaggedMetalChipShape: Shape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    val c = minOf(w, h, 24f) * 0.28f
-    moveTo(c, 0f)
-    lineTo(w - c * 0.4f, 0f)
-    lineTo(w, c * 0.65f)
-    lineTo(w, h - c)
-    lineTo(w - c, h)
-    lineTo(c * 0.4f, h)
-    lineTo(0f, h - c * 0.65f)
-    lineTo(0f, c)
-    close()
-}
+val JaggedMetalChipShape: Shape = RoundedCornerShape(6.dp)
 
 fun logoResForTheme(mode: ThemeMode): Int = when (mode) {
     ThemeMode.CYBERPUNK -> R.drawable.rpe11_logo_cyberpunk
@@ -194,7 +143,7 @@ private val PastelPopTokens = RpeThemeTokens(
     logoResId = R.drawable.rpe11_logo_pastel,
     cardShape = RoundedCornerShape(16.dp),
     buttonShape = RoundedCornerShape(50),
-    chipShape = RoundedCornerShape(12.dp),
+    chipShape = RoundedCornerShape(10.dp),
     navItemShape = RoundedCornerShape(50),
     cardBorderWidth = 2.dp,
     buttonBorderWidth = 2.dp,
@@ -221,11 +170,11 @@ private val AbyssalMetalTokens = RpeThemeTokens(
     buttonShape = JaggedMetalButtonShape,
     chipShape = JaggedMetalChipShape,
     navItemShape = JaggedMetalButtonShape,
-    cardBorderWidth = 2.dp,
-    buttonBorderWidth = 2.dp,
-    hardShadowOffset = 3.dp,
-    hardShadowColor = Color(0xFF470800),
-    defaultCardBorderColor = Color(0xFF6B4736),
+    cardBorderWidth = 1.6.dp,
+    buttonBorderWidth = 1.6.dp,
+    hardShadowOffset = 0.dp, // Abyssal Metal uses soft layered molten halo & deep ambient elevation instead of flat block offset
+    hardShadowColor = Color.Transparent,
+    defaultCardBorderColor = Color(0xFF4A2E24),
     useAccentForCardBorder = false,
     showRetroWindowDots = false,
     showForgedMetalRidge = true,
@@ -235,7 +184,7 @@ private val AbyssalMetalTokens = RpeThemeTokens(
     brandSeparator = " ⛧ ",
     brandSubtitle = "ABYSSAL IRON ⛧ ENTER THE FORGE",
     positiveAccent = Color(0xFFFF7A00),
-    confettiColors = listOf(Color(0xFFFF2400), Color(0xFFFF6A00), Color(0xFFFFB703), Color(0xFFF5EFEA))
+    confettiColors = listOf(Color(0xFFFF2400), Color(0xFFFF5500), Color(0xFFFFB703), Color(0xFFF5EFEA))
 )
 
 val LocalRpeThemeTokens = staticCompositionLocalOf { CyberpunkTokens }
@@ -303,29 +252,29 @@ private val PastelPopColorScheme: ColorScheme = lightColorScheme(
 )
 
 private val AbyssalMetalColorScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFFFF4D00),          // Blazing molten hellfire orange-red
+    primary = Color(0xFFFF5500),          // Molten fiery magma orange
     onPrimary = Color(0xFFFFF6EC),
-    primaryContainer = Color(0xFF4F1104),
+    primaryContainer = Color(0xFF3E1005),
     onPrimaryContainer = Color(0xFFFFD6A5),
-    secondary = Color(0xFFFF9E1B),        // Searing lava-amber flame accent
-    onSecondary = Color(0xFF160702),
-    secondaryContainer = Color(0xFF331408),
+    secondary = Color(0xFFFFB703),        // White-hot amber core
+    onSecondary = Color(0xFF180802),
+    secondaryContainer = Color(0xFF2A1109),
     onSecondaryContainer = Color(0xFFFFDDA8),
-    tertiary = Color(0xFFD90429),         // Arterial blood crimson
+    tertiary = Color(0xFFB41400),         // Deep volcanic crimson
     onTertiary = Color(0xFFFFF6EC),
-    tertiaryContainer = Color(0xFF3B060D),
+    tertiaryContainer = Color(0xFF2E0705),
     onTertiaryContainer = Color(0xFFFFC2C8),
-    background = Color(0xFF0A0707),       // Charred volcanic obsidian
-    onBackground = Color(0xFFF5EFEA),     // Seared warm bone-white
-    surface = Color(0xFF0A0707),
+    background = Color(0xFF0A0606),       // Deep charred volcanic obsidian
+    onBackground = Color(0xFFF5EFEA),     // Crisp warm bone-white
+    surface = Color(0xFF0A0606),
     onSurface = Color(0xFFF5EFEA),
-    surfaceVariant = Color(0xFF171211),   // Scorched basalt
-    onSurfaceVariant = Color(0xFFB8A9A1), // Warm ash-gray
-    surfaceContainerLow = Color(0xFF120D0C),
-    surfaceContainer = Color(0xFF1C1614), // Charred forged iron slab
-    surfaceContainerHigh = Color(0xFF281F1C),
-    outline = Color(0xFF6B4736),          // Scorched forged bronze-iron
-    outlineVariant = Color(0xFF3B2820),
+    surfaceVariant = Color(0xFF140D0B),   // Recessed dark slag
+    onSurfaceVariant = Color(0xFFB4A49C), // Warm ash-gray
+    surfaceContainerLow = Color(0xFF0E0908),
+    surfaceContainer = Color(0xFF160F0D), // Scorched obsidian card interior
+    surfaceContainerHigh = Color(0xFF1F1613),
+    outline = Color(0xFF4E3026),          // Smoldering forged iron border
+    outlineVariant = Color(0xFF2C1B16),
     error = Color(0xFFFF2400),
     onError = Color(0xFFFFFFFF)
 )
@@ -379,11 +328,11 @@ private fun shapesForTokens(tokens: RpeThemeTokens): Shapes = when (tokens.mode)
         extraLarge = RoundedCornerShape(28.dp)
     )
     ThemeMode.ABYSSAL_METAL -> Shapes(
-        extraSmall = CutCornerShape(3.dp),
-        small = CutCornerShape(topStart = 8.dp, topEnd = 2.dp, bottomEnd = 8.dp, bottomStart = 2.dp),
-        medium = CutCornerShape(topStart = 12.dp, topEnd = 3.dp, bottomEnd = 12.dp, bottomStart = 3.dp),
-        large = CutCornerShape(topStart = 14.dp, topEnd = 3.dp, bottomEnd = 14.dp, bottomStart = 3.dp),
-        extraLarge = CutCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
+        extraSmall = RoundedCornerShape(4.dp),
+        small = RoundedCornerShape(7.dp),
+        medium = RoundedCornerShape(10.dp),
+        large = RoundedCornerShape(12.dp),
+        extraLarge = RoundedCornerShape(16.dp)
     )
 }
 

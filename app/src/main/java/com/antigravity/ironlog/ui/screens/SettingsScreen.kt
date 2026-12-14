@@ -379,16 +379,23 @@ fun SettingsScreen(
                                     preferences.themeMode.defaultAnimation == style
                                 val highlighted = isChecked || isThemeDefault
 
+                                val isAbyssal = preferences.themeMode == ThemeMode.ABYSSAL_METAL
                                 Surface(
                                     shape = CyberChipShape,
-                                    color = if (highlighted) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    color = when {
+                                        isAbyssal && highlighted -> Color(0xFF1E110D)
+                                        isAbyssal -> CyberColors.ScorchedRecessed
+                                        highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                     },
                                     border = BorderStroke(
                                         width = if (highlighted) 1.5.dp else 1.dp,
-                                        color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                        color = when {
+                                            isAbyssal && highlighted -> CyberColors.MoltenOrange.copy(alpha = 0.85f)
+                                            isAbyssal -> Color(0xFF2E1B16)
+                                            highlighted -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.outlineVariant
+                                        }
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -461,7 +468,10 @@ fun SettingsScreen(
                                 )
                             },
                             accentColor = CyberColors.GoldTrophy,
-                            modifier = Modifier.fillMaxWidth()
+                            breatheEmber = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
                         ) {
                             Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -869,18 +879,18 @@ private fun ThemePreviewCard(
             swatches = listOf(Color(0xFFFFD6EB), Color(0xFFB8A4F7), Color(0xFFFFF0A6), Color(0xFF4A1936)),
             shape = RoundedCornerShape(16.dp),
             fontFamily = FontFamily.SansSerif,
-            hardShadowDp = 4.dp
+            hardShadowDp = 2.5.dp
         )
         ThemeMode.ABYSSAL_METAL -> ThemePreviewSpec(
-            bg = Color(0xFF0A0707),
-            cardBg = Color(0xFF1C1614),
-            text = Color(0xFFFF6A00),
-            muted = Color(0xFFB8A9A1),
-            border = if (selected) Color(0xFFFF4D00) else Color(0xFF754A36),
-            swatches = listOf(Color(0xFF0A0707), Color(0xFFFF2400), Color(0xFFFF6A00), Color(0xFFFFB703)),
+            bg = Color(0xFF0A0606),
+            cardBg = Color(0xFF1C1311),
+            text = Color(0xFFFF5500),
+            muted = Color(0xFFB4A49C),
+            border = if (selected) Color(0xFFFF5500) else Color(0xFF563429),
+            swatches = listOf(Color(0xFF0E0908), Color(0xFFB41400), Color(0xFFFF5500), Color(0xFFFFB703)),
             shape = JaggedMetalCardShape,
             fontFamily = FontFamily.Serif,
-            hardShadowDp = 3.dp
+            hardShadowDp = 0.dp
         )
     }
 
