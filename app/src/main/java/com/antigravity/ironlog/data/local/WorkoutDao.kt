@@ -75,6 +75,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM exercise_sets WHERE workoutId = :workoutId AND exerciseName = :exerciseName ORDER BY setNumber ASC")
     suspend fun getSetsForExercise(workoutId: Long, exerciseName: String): List<ExerciseSetEntity>
 
+    @Query("UPDATE exercise_sets SET notes = :notes WHERE workoutId = :workoutId AND exerciseName = :exerciseName")
+    suspend fun updateExerciseNotes(workoutId: Long, exerciseName: String, notes: String)
+
     @Query("DELETE FROM workouts")
     suspend fun clearAllWorkouts()
 

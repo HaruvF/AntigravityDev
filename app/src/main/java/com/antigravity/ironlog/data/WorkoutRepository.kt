@@ -276,36 +276,146 @@ class WorkoutRepository(
                 setNumber = nextSetNumber,
                 reps = lastSet?.reps ?: defaultReps,
                 weightKg = lastSet?.weightKg ?: defaultWeightKg,
+                notes = lastSet?.notes.orEmpty(),
                 isCompleted = false
             )
         )
     }
 
+    suspend fun updateExerciseNote(workoutId: Long, exerciseName: String, note: String) {
+        dao.updateExerciseNotes(workoutId, exerciseName, note.trim())
+    }
+
     suspend fun applyOverloadSuggestionToActive(
         workoutId: Long,
-        exerciseName: String,
-        muscleGroup: MuscleGroup,
-        suggestedWeightKg: Double,
-        suggestedReps: Int,
-        addExtraSet: Boolean
+        suggestion: com.antigravity.ironlog.util.OverloadSuggestion
     ) {
-        val existing = dao.getSetsForExercise(workoutId, exerciseName)
-        existing.filter { !it.isCompleted }.forEach { set ->
-            dao.updateSet(set.copy(weightKg = suggestedWeightKg, reps = suggestedReps))
-        }
-        if (addExtraSet || existing.isEmpty()) {
-            val nextSetNumber = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
-            dao.insertSet(
-                ExerciseSetEntity(
-                    workoutId = workoutId,
-                    exerciseName = exerciseName,
-                    muscleGroup = muscleGroup.name,
-                    setNumber = nextSetNumber,
-                    reps = suggestedReps,
-                    weightKg = suggestedWeightKg,
-                    isCompleted = false
-                )
-            )
+        val existing = dao.getSetsForExercise(workoutId, suggestion.exerciseName)
+            .sortedBy { it.setNumber }
+        val pending = existing.filter { !it.isCompleted }
+        val inheritedNote = existing.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
+
+        when (suggestion.actionType) {
+            com.antigravity.ironlog.util.SuggestionActionType.TOP_SET_BACKOFF -> {
+                val backOffWeight = suggestion.backOffWeightKg ?: suggestion.suggestedWeightKg
+                val backOffReps = suggestion.backOffReps ?: (suggestion.suggestedReps + 2)
+
+                if (pending.isNotEmpty()) {
+                    // First pending set gets the heavy top set; all remaining pending sets get the back-off load/reps
+                    pending.forEachIndexed { idx, set ->
+                        val weight = if (idx == 0) suggestion.suggestedWeightKg else backOffWeight
+                        val reps = if (idx == 0) suggestion.suggestedReps else backOffReps
+                        dao.updateSet(set.copy(weightKg = weight, reps = reps))
+                    }
+                    // Ensure there is at least 1 back-off set if only 1 pending set existed
+                    val targetCount = suggestion.suggestedSets.coerceAtLeast(2)
+                    var nextNum = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
+                    val toAdd = (targetCount - existing.size).coerceAtLeast(if (pending.size == 1) 1 else 0)
+                    repeat(toAdd) {
+                        dao.insertSet(
+                            ExerciseSetEntity(
+                                workoutId = workoutId,
+                                exerciseName = suggestion.exerciseName,
+                                muscleGroup = suggestion.muscleGroup.name,
+                                setNumber = nextNum++,
+                                reps = backOffReps,
+                                weightKg = backOffWeight,
+                                notes = inheritedNote,
+                                isCompleted = false
+                            )
+                        )
+                    }
+                } else {
+                    val targetCount = suggestion.suggestedSets.coerceAtLeast(2)
+                    var nextNum = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
+                    for (idx in 0 until targetCount) {
+                        dao.insertSet(
+                            ExerciseSetEntity(
+                                workoutId = workoutId,
+                                exerciseName = suggestion.exerciseName,
+                                muscleGroup = suggestion.muscleGroup.name,
+                                setNumber = nextNum++,
+                                reps = if (idx == 0) suggestion.suggestedReps else backOffReps,
+                                weightKg = if (idx == 0) suggestion.suggestedWeightKg else backOffWeight,
+                                notes = inheritedNote,
+                                isCompleted = false
+                            )
+                        )
+                    }
+                }
+            }
+
+            com.antigravity.ironlog.util.SuggestionActionType.AMRAP_FINISHER -> {
+                val baseReps = suggestion.lastAvgReps.coerceAtLeast(1)
+                if (pending.isNotEmpty()) {
+                    pending.forEachIndexed { idx, set ->
+                        val isLast = idx == pending.lastIndex
+                        dao.updateSet(
+                            set.copy(
+                                weightKg = suggestion.suggestedWeightKg,
+                                reps = if (isLast) suggestion.suggestedReps else baseReps
+                            )
+                        )
+                    }
+                } else {
+                    val nextNum = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
+                    dao.insertSet(
+                        ExerciseSetEntity(
+                            workoutId = workoutId,
+                            exerciseName = suggestion.exerciseName,
+                            muscleGroup = suggestion.muscleGroup.name,
+                            setNumber = nextNum,
+                            reps = suggestion.suggestedReps,
+                            weightKg = suggestion.suggestedWeightKg,
+                            notes = inheritedNote,
+                            isCompleted = false
+                        )
+                    )
+                }
+            }
+
+            com.antigravity.ironlog.util.SuggestionActionType.ADD_SET -> {
+                pending.forEach { set ->
+                    dao.updateSet(set.copy(weightKg = suggestion.suggestedWeightKg, reps = suggestion.suggestedReps))
+                }
+                val targetCount = maxOf(suggestion.suggestedSets, existing.size + if (existing.size < suggestion.suggestedSets) 1 else 0)
+                val missing = (targetCount - existing.size).coerceAtLeast(if (existing.isEmpty()) 1 else 0)
+                var nextNum = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
+                repeat(missing) {
+                    dao.insertSet(
+                        ExerciseSetEntity(
+                            workoutId = workoutId,
+                            exerciseName = suggestion.exerciseName,
+                            muscleGroup = suggestion.muscleGroup.name,
+                            setNumber = nextNum++,
+                            reps = suggestion.suggestedReps,
+                            weightKg = suggestion.suggestedWeightKg,
+                            notes = inheritedNote,
+                            isCompleted = false
+                        )
+                    )
+                }
+            }
+
+            else -> {
+                pending.forEach { set ->
+                    dao.updateSet(set.copy(weightKg = suggestion.suggestedWeightKg, reps = suggestion.suggestedReps))
+                }
+                if (existing.isEmpty()) {
+                    dao.insertSet(
+                        ExerciseSetEntity(
+                            workoutId = workoutId,
+                            exerciseName = suggestion.exerciseName,
+                            muscleGroup = suggestion.muscleGroup.name,
+                            setNumber = 1,
+                            reps = suggestion.suggestedReps,
+                            weightKg = suggestion.suggestedWeightKg,
+                            notes = inheritedNote,
+                            isCompleted = false
+                        )
+                    )
+                }
+            }
         }
     }
 

@@ -29,7 +29,9 @@ data class OverloadSuggestion(
     val suggestedReps: Int,
     val suggestedSets: Int,
     val lastWeightKg: Double,
-    val lastAvgReps: Int
+    val lastAvgReps: Int,
+    val backOffWeightKg: Double? = null,
+    val backOffReps: Int? = null
 )
 
 object ProgressiveOverloadEngine {
@@ -257,7 +259,9 @@ object ProgressiveOverloadEngine {
                         suggestedReps = topReps,
                         suggestedSets = latest.workingSetCount,
                         lastWeightKg = latest.workingWeightKg,
-                        lastAvgReps = latest.workingAvgReps
+                        lastAvgReps = latest.workingAvgReps,
+                        backOffWeightKg = backOffWeight,
+                        backOffReps = topReps + 2
                     )
                 }
 
@@ -389,6 +393,8 @@ object ProgressiveOverloadEngine {
     }
 
     private fun roundToPlateStep(weightKg: Double): Double {
-        return (weightKg * 4.0).roundToInt() / 4.0
+        if (weightKg <= 0.0) return 0.0
+        val step = if (weightKg >= 20.0) 2.5 else 1.25
+        return ((weightKg / step).roundToInt() * step).coerceAtLeast(1.25)
     }
 }

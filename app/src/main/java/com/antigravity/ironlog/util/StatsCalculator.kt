@@ -5,6 +5,7 @@ import com.antigravity.ironlog.data.local.ExerciseSetEntity
 import com.antigravity.ironlog.data.local.WorkoutWithSets
 import com.antigravity.ironlog.data.model.BodyHeatmapRegion
 import com.antigravity.ironlog.data.model.MuscleGroup
+import com.antigravity.ironlog.data.model.PrTimeRange
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -120,12 +121,38 @@ object StatsCalculator {
         return weightKg + conservativeGain
     }
 
+    fun findPersonalRecordFor(
+        exerciseName: String,
+        personalRecords: List<ExercisePersonalRecord>
+    ): ExercisePersonalRecord? {
+        if (personalRecords.isEmpty()) return null
+        personalRecords.firstOrNull { it.exerciseName.equals(exerciseName, ignoreCase = true) }
+            ?.let { return it }
+
+        val targetTokens = ProgressiveOverloadEngine.normalizeExerciseTokens(exerciseName)
+        if (targetTokens.isEmpty()) return null
+
+        personalRecords.firstOrNull {
+            ProgressiveOverloadEngine.normalizeExerciseTokens(it.exerciseName) == targetTokens
+        }?.let { return it }
+
+        val equipmentWords = setOf("barbell", "dumbbell", "cable", "machine", "smith", "kettlebell", "band", "bodyweight")
+        val targetCore = targetTokens - equipmentWords
+        if (targetCore.size >= 2) {
+            personalRecords.firstOrNull { pr ->
+                (ProgressiveOverloadEngine.normalizeExerciseTokens(pr.exerciseName) - equipmentWords) == targetCore
+            }?.let { return it }
+        }
+        return null
+    }
+
     fun calculate(
         completedWorkouts: List<WorkoutWithSets>,
         catalogLookup: Map<String, ExerciseCatalogEntity> = emptyMap(),
         today: LocalDate = LocalDate.now(),
         zoneId: ZoneId = ZoneId.systemDefault(),
-        weeksToShow: Int = 6
+        weeksToShow: Int = 6,
+        prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME
     ): WorkoutStatsSummary {
         val outliers = OutlierFilter.findOutlierSets(completedWorkouts)
         val cleanedWorkouts = if (outliers.isEmpty()) {
@@ -190,7 +217,12 @@ object StatsCalculator {
             }
             .sortedByDescending { it.completedSets }
 
-        // Personal records + last performed session per exercise
+        // Personal records (respecting prTimeRange) + last performed session per exercise
+        val prCutoffEpochMs = if (prTimeRange == PrTimeRange.LAST_YEAR) {
+            today.minusDays(365).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        } else {
+            Long.MIN_VALUE
+        }
         val prList = cleanedWorkouts
             .flatMap { workout ->
                 workout.completedSets.map { set -> set to workout.workout.startedAtEpochMs }
@@ -198,35 +230,40 @@ object StatsCalculator {
             .filter { (set, _) -> set.weightKg > 0.0 && set.reps > 0 }
             .groupBy { (set, _) -> set.exerciseName }
             .mapNotNull { (exerciseName, pairs) ->
-                val bestByWeight = pairs.maxWithOrNull(
+                val windowPairs = if (prTimeRange == PrTimeRange.LAST_YEAR) {
+                    pairs.filter { it.second >= prCutoffEpochMs }
+                } else {
+                    pairs
+                }
+                val bestByWeight = windowPairs.maxWithOrNull(
                     compareBy<Pair<ExerciseSetEntity, Long>> { it.first.weightKg }
                         .thenBy { it.first.reps }
-                ) ?: return@mapNotNull null
+                )
 
                 val catalogEntry = catalogLookup[exerciseName.lowercase(Locale.US)]
                 val formula = selectOneRepMaxFormula(exerciseName, catalogEntry)
-                val best1RM = pairs.maxOf { (set, _) ->
+                val best1RM = windowPairs.maxOfOrNull { (set, _) ->
                     calculateOneRepMaxKg(set.weightKg, set.reps, formula)
-                }
+                } ?: 0.0
 
-                // Most recent session for this exercise (for last-session load recommendations)
+                // Most recent session for this exercise (always from full history for load guidance)
                 val latestTimestamp = pairs.maxOf { it.second }
                 val latestSessionSets = pairs.filter { it.second == latestTimestamp }.map { it.first }
                 val latestTopSet = latestSessionSets.maxWithOrNull(
                     compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
-                ) ?: bestByWeight.first
+                ) ?: return@mapNotNull null
                 val latest1RM = latestSessionSets.maxOf { set ->
                     calculateOneRepMaxKg(set.weightKg, set.reps, formula)
                 }
 
                 ExercisePersonalRecord(
                     exerciseName = exerciseName,
-                    muscleGroup = MuscleGroup.fromNameOrDefault(bestByWeight.first.muscleGroup),
-                    maxWeightKg = bestByWeight.first.weightKg,
-                    repsAtMaxWeight = bestByWeight.first.reps,
+                    muscleGroup = MuscleGroup.fromNameOrDefault((bestByWeight?.first ?: latestTopSet).muscleGroup),
+                    maxWeightKg = bestByWeight?.first?.weightKg ?: 0.0,
+                    repsAtMaxWeight = bestByWeight?.first?.reps ?: 0,
                     estimatedOneRepMaxKg = best1RM,
                     formulaUsed = formula,
-                    achievedAtEpochMs = bestByWeight.second,
+                    achievedAtEpochMs = bestByWeight?.second ?: latestTimestamp,
                     lastWeightKg = latestTopSet.weightKg,
                     lastReps = latestTopSet.reps,
                     lastEstimatedOneRepMaxKg = latest1RM,
@@ -292,8 +329,16 @@ object StatsCalculator {
 
     fun buildPerformedLiftsIndex(
         completedWorkouts: List<WorkoutWithSets>,
-        outlierSetIds: Set<Long> = emptySet()
+        outlierSetIds: Set<Long> = emptySet(),
+        prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME,
+        today: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault()
     ): List<PerformedLiftSummary> {
+        val prCutoffEpochMs = if (prTimeRange == PrTimeRange.LAST_YEAR) {
+            today.minusDays(365).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        } else {
+            Long.MIN_VALUE
+        }
         val grouped = LinkedHashMap<String, MutableList<Pair<ExerciseSetEntity, Long>>>()
         completedWorkouts
             .sortedByDescending { it.workout.startedAtEpochMs }
@@ -313,9 +358,14 @@ object StatsCalculator {
             val lastTop = latestSessionSets.maxWithOrNull(
                 compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
             ) ?: entries.first().first
-            val allTimeBest = entries.map { it.first }.maxWithOrNull(
+            val prWindowEntries = if (prTimeRange == PrTimeRange.LAST_YEAR) {
+                entries.filter { it.second >= prCutoffEpochMs }
+            } else {
+                entries
+            }
+            val bestInWindow = prWindowEntries.map { it.first }.maxWithOrNull(
                 compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
-            ) ?: lastTop
+            )
             val formula = selectOneRepMaxFormula(name)
             PerformedLiftSummary(
                 exerciseName = name,
@@ -323,9 +373,9 @@ object StatsCalculator {
                 sessionCount = sessionCount,
                 lastWeightKg = lastTop.weightKg,
                 lastReps = lastTop.reps,
-                bestWeightKg = allTimeBest.weightKg,
-                bestReps = allTimeBest.reps,
-                bestEstimated1RmKg = calculateOneRepMaxKg(allTimeBest.weightKg, allTimeBest.reps, formula),
+                bestWeightKg = bestInWindow?.weightKg ?: 0.0,
+                bestReps = bestInWindow?.reps ?: 0,
+                bestEstimated1RmKg = bestInWindow?.let { calculateOneRepMaxKg(it.weightKg, it.reps, formula) } ?: 0.0,
                 lastPerformedAtEpochMs = lastEpoch
             )
         }.sortedByDescending { it.lastPerformedAtEpochMs }

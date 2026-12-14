@@ -95,10 +95,15 @@ class IronLogViewModel(
 
     val stats: StateFlow<WorkoutStatsSummary> = combine(
         completedWorkouts,
-        exerciseCatalog
-    ) { workouts, catalog ->
+        exerciseCatalog,
+        preferences
+    ) { workouts, catalog, prefs ->
         val lookup = catalog.associateBy { it.name.lowercase(Locale.US) }
-        StatsCalculator.calculate(workouts, catalogLookup = lookup)
+        StatsCalculator.calculate(
+            completedWorkouts = workouts,
+            catalogLookup = lookup,
+            prTimeRange = prefs.prTimeRange
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -550,14 +555,31 @@ class IronLogViewModel(
         viewModelScope.launch {
             repository.applyOverloadSuggestionToActive(
                 workoutId = workoutId,
-                exerciseName = suggestion.exerciseName,
-                muscleGroup = suggestion.muscleGroup,
-                suggestedWeightKg = suggestion.suggestedWeightKg,
-                suggestedReps = suggestion.suggestedReps,
-                addExtraSet = suggestion.actionType == SuggestionActionType.ADD_SET
+                suggestion = suggestion
             )
-            _snackbarMessages.emit("Locked in target for ${suggestion.exerciseName}")
+            val msg = when (suggestion.actionType) {
+                SuggestionActionType.TOP_SET_BACKOFF ->
+                    "Applied top set + back-offs for ${suggestion.exerciseName}"
+                SuggestionActionType.AMRAP_FINISHER ->
+                    "Applied straight sets + final AMRAP for ${suggestion.exerciseName}"
+                SuggestionActionType.ADD_SET ->
+                    "Applied target & added working set for ${suggestion.exerciseName}"
+                else ->
+                    "Locked in target for ${suggestion.exerciseName}"
+            }
+            _snackbarMessages.emit(msg)
         }
+    }
+
+    fun updateExerciseNote(exerciseName: String, note: String) {
+        val workoutId = activeWorkout.value?.workout?.id ?: return
+        viewModelScope.launch {
+            repository.updateExerciseNote(workoutId, exerciseName, note)
+        }
+    }
+
+    fun startRestTimerAtSet(setId: Long) {
+        restTimerController.start(preferences.value.defaultRestSeconds, anchorSetId = setId)
     }
 
     fun addSetForExercise(exerciseName: String, muscleGroup: MuscleGroup) {
@@ -585,7 +607,7 @@ class IronLogViewModel(
                 )
             )
             if (newCompleted && preferences.value.autoStartRestTimer) {
-                restTimerController.start(preferences.value.defaultRestSeconds)
+                restTimerController.start(preferences.value.defaultRestSeconds, anchorSetId = set.id)
             }
         }
     }
@@ -671,6 +693,13 @@ class IronLogViewModel(
 
     fun setAutoStartRestTimer(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setAutoStartRestTimer(enabled) }
+    }
+
+    fun setPrTimeRange(range: com.antigravity.ironlog.data.model.PrTimeRange) {
+        viewModelScope.launch {
+            preferencesRepository.setPrTimeRange(range)
+            _snackbarMessages.emit("Strength records set to ${range.label}")
+        }
     }
 
     suspend fun buildJsonExport(): String = repository.exportJson()

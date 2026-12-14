@@ -14,6 +14,7 @@ data class RestTimerState(
     val remainingSeconds: Int = 0,
     val isRunning: Boolean = false,
     val isVisible: Boolean = false,
+    val anchorSetId: Long? = null,
     val finishedPulse: Long = 0L
 ) {
     val progress: Float
@@ -33,14 +34,16 @@ class RestTimerController(
 
     private var tickerJob: Job? = null
 
-    fun start(seconds: Int) {
+    fun start(seconds: Int, anchorSetId: Long? = null) {
         val clamped = seconds.coerceIn(5, 600)
+        val resolvedAnchor = anchorSetId ?: _state.value.anchorSetId
         tickerJob?.cancel()
         _state.value = RestTimerState(
             totalSeconds = clamped,
             remainingSeconds = clamped,
             isRunning = true,
-            isVisible = true
+            isVisible = true,
+            anchorSetId = resolvedAnchor
         )
         launchTicker()
     }
@@ -48,7 +51,7 @@ class RestTimerController(
     fun togglePause() {
         val current = _state.value
         if (current.remainingSeconds <= 0) {
-            start(current.totalSeconds)
+            start(current.totalSeconds, current.anchorSetId)
             return
         }
         if (current.isRunning) {
@@ -78,8 +81,8 @@ class RestTimerController(
     }
 
     fun reset() {
-        val total = _state.value.totalSeconds
-        start(total)
+        val current = _state.value
+        start(current.totalSeconds, current.anchorSetId)
     }
 
     fun skip() {
@@ -88,18 +91,21 @@ class RestTimerController(
             it.copy(
                 remainingSeconds = 0,
                 isRunning = false,
-                isVisible = false
+                isVisible = false,
+                anchorSetId = null
             )
         }
     }
 
-    fun showPresetPanel(defaultSeconds: Int) {
+    fun showPresetPanel(defaultSeconds: Int, anchorSetId: Long? = null) {
         _state.update {
-            if (it.isRunning) it.copy(isVisible = true)
+            val resolvedAnchor = anchorSetId ?: it.anchorSetId
+            if (it.isRunning) it.copy(isVisible = true, anchorSetId = resolvedAnchor)
             else it.copy(
                 totalSeconds = defaultSeconds,
                 remainingSeconds = defaultSeconds,
-                isVisible = true
+                isVisible = true,
+                anchorSetId = resolvedAnchor
             )
         }
     }

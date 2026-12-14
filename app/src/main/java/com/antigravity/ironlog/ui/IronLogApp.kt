@@ -162,6 +162,9 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                     viewModel.addCustomExerciseAndInsert(name, group)
                                 },
                                 onApplyOverloadSuggestion = { viewModel.applyOverloadSuggestion(it) },
+                                onUpdateExerciseNote = { name, note ->
+                                    viewModel.updateExerciseNote(name, note)
+                                },
                                 onAddSet = { name, group ->
                                     viewModel.addSetForExercise(name, group)
                                 },
@@ -172,7 +175,13 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onDeleteSet = { viewModel.deleteSet(it) },
                                 onRemoveExercise = { viewModel.removeExercise(it) },
                                 onShowRestTimer = {
-                                    viewModel.restTimerController.showPresetPanel(preferences.defaultRestSeconds)
+                                    val anchorId = activeWorkout?.sets
+                                        ?.lastOrNull { it.isCompleted }?.id
+                                        ?: activeWorkout?.sets?.firstOrNull()?.id
+                                    viewModel.restTimerController.start(preferences.defaultRestSeconds, anchorSetId = anchorId)
+                                },
+                                onStartRestAtSet = { setId ->
+                                    viewModel.startRestTimerAtSet(setId)
                                 },
                                 onToggleRestPause = { viewModel.restTimerController.togglePause() },
                                 onAdjustRest = { viewModel.restTimerController.adjustSeconds(it) },
@@ -202,6 +211,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 outlierSetIds = outlierSetIds,
                                 stats = stats,
                                 weightUnit = preferences.weightUnit,
+                                prTimeRange = preferences.prTimeRange,
                                 onRepeatWorkout = { session ->
                                     viewModel.repeatWorkout(session)
                                     if (activeWorkout == null) {
@@ -277,6 +287,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onSetWeightUnit = { viewModel.setWeightUnit(it) },
                                 onSetDefaultRestSeconds = { viewModel.setDefaultRestSeconds(it) },
                                 onSetAutoStartRest = { viewModel.setAutoStartRestTimer(it) },
+                                onSetPrTimeRange = { viewModel.setPrTimeRange(it) },
                                 onSyncOnlineExercises = { viewModel.syncOnlineExerciseDatabase() },
                                 onImportCsv = { viewModel.importCsvWorkouts(it) },
                                 onBuildJsonExport = { viewModel.buildJsonExport() },

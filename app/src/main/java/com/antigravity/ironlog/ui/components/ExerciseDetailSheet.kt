@@ -135,12 +135,14 @@ fun ExerciseDetailBottomSheet(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary
                     )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "ALL-TIME BEST: ${weightUnit.format(userPr.maxWeightKg)} × ${userPr.repsAtMaxWeight}  •  ${userPr.formulaUsed.label} 1RM: ${weightUnit.format(userPr.estimatedOneRepMaxKg)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (userPr.maxWeightKg > 0.0) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "BEST RECORD: ${weightUnit.format(userPr.maxWeightKg)} × ${userPr.repsAtMaxWeight}  •  ${userPr.formulaUsed.label} 1RM: ${weightUnit.format(userPr.estimatedOneRepMaxKg)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 

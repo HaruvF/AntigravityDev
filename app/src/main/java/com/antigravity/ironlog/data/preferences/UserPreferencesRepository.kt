@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.antigravity.ironlog.data.model.CalorieGoalMode
+import com.antigravity.ironlog.data.model.PrTimeRange
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
@@ -25,6 +26,7 @@ class UserPreferencesRepository(private val context: Context) {
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
         val AUTO_START_REST_TIMER = booleanPreferencesKey("auto_start_rest_timer")
+        val PR_TIME_RANGE = stringPreferencesKey("pr_time_range")
         val MANUAL_STEPS_TODAY = intPreferencesKey("manual_steps_today")
         val CALORIE_GOAL_MODE = stringPreferencesKey("calorie_goal_mode")
         val CUSTOM_CALORIE_DELTA = intPreferencesKey("custom_calorie_delta")
@@ -64,6 +66,7 @@ class UserPreferencesRepository(private val context: Context) {
             weightUnit = WeightUnit.fromName(prefs[Keys.WEIGHT_UNIT]),
             defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
             autoStartRestTimer = prefs[Keys.AUTO_START_REST_TIMER] ?: true,
+            prTimeRange = PrTimeRange.fromName(prefs[Keys.PR_TIME_RANGE]),
             manualStepsToday = prefs[Keys.MANUAL_STEPS_TODAY] ?: 6500,
             calorieGoalMode = CalorieGoalMode.fromName(prefs[Keys.CALORIE_GOAL_MODE]),
             customCalorieDelta = if (useCustom) prefs[Keys.CUSTOM_CALORIE_DELTA] else null,
@@ -93,6 +96,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAutoStartRestTimer(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_START_REST_TIMER] = enabled }
+    }
+
+    suspend fun setPrTimeRange(range: PrTimeRange) {
+        context.dataStore.edit { it[Keys.PR_TIME_RANGE] = range.name }
     }
 
     suspend fun setManualStepsToday(steps: Int) {

@@ -62,9 +62,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
@@ -85,6 +86,8 @@ import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberSectionHeader
 import com.antigravity.ironlog.ui.components.ExerciseDetailBottomSheet
+import com.antigravity.ironlog.ui.components.InlineRestDivider
+import com.antigravity.ironlog.ui.components.InlineRestTimerBar
 import com.antigravity.ironlog.ui.components.RestTimerBanner
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.util.ExercisePersonalRecord
@@ -122,12 +125,14 @@ fun WorkoutScreen(
     onAddExercise: (String, MuscleGroup) -> Unit,
     onAddCustomExercise: (String, MuscleGroup) -> Unit,
     onApplyOverloadSuggestion: (OverloadSuggestion) -> Unit,
+    onUpdateExerciseNote: (String, String) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: (String) -> Unit,
     onShowRestTimer: () -> Unit,
+    onStartRestAtSet: (Long) -> Unit,
     onToggleRestPause: () -> Unit,
     onAdjustRest: (Int) -> Unit,
     onResetRest: () -> Unit,
@@ -166,6 +171,7 @@ fun WorkoutScreen(
             userBodyWeightKg = userBodyWeightKg,
             overloadSuggestions = overloadSuggestions,
             weightUnit = preferences.weightUnit,
+            defaultRestSeconds = preferences.defaultRestSeconds,
             restTimerState = restTimerState,
             onRenameWorkout = onRenameWorkout,
             onFinishWorkout = onFinishWorkout,
@@ -173,17 +179,17 @@ fun WorkoutScreen(
             onAddExercise = onAddExercise,
             onAddCustomExercise = onAddCustomExercise,
             onApplyOverloadSuggestion = onApplyOverloadSuggestion,
+            onUpdateExerciseNote = onUpdateExerciseNote,
             onAddSet = onAddSet,
             onUpdateSet = onUpdateSet,
             onToggleSetCompleted = onToggleSetCompleted,
             onDeleteSet = onDeleteSet,
             onRemoveExercise = onRemoveExercise,
             onShowRestTimer = onShowRestTimer,
+            onStartRestAtSet = onStartRestAtSet,
             onToggleRestPause = onToggleRestPause,
             onAdjustRest = onAdjustRest,
-            onResetRest = onResetRest,
-            onSkipRest = onSkipRest,
-            onStartRestPreset = onStartRestPreset
+            onSkipRest = onSkipRest
         )
     }
 }
@@ -756,7 +762,7 @@ private fun TemplateRoutineCard(
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.DriveFileMove,
+                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
                         contentDescription = "Move to folder",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(17.dp)
@@ -997,6 +1003,7 @@ private fun ActiveWorkoutContent(
     userBodyWeightKg: Double,
     overloadSuggestions: List<OverloadSuggestion>,
     weightUnit: WeightUnit,
+    defaultRestSeconds: Int,
     restTimerState: RestTimerState,
     onRenameWorkout: (String) -> Unit,
     onFinishWorkout: () -> Unit,
@@ -1004,17 +1011,17 @@ private fun ActiveWorkoutContent(
     onAddExercise: (String, MuscleGroup) -> Unit,
     onAddCustomExercise: (String, MuscleGroup) -> Unit,
     onApplyOverloadSuggestion: (OverloadSuggestion) -> Unit,
+    onUpdateExerciseNote: (String, String) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: (String) -> Unit,
     onShowRestTimer: () -> Unit,
+    onStartRestAtSet: (Long) -> Unit,
     onToggleRestPause: () -> Unit,
     onAdjustRest: (Int) -> Unit,
-    onResetRest: () -> Unit,
-    onSkipRest: () -> Unit,
-    onStartRestPreset: (Int) -> Unit
+    onSkipRest: () -> Unit
 ) {
     var elapsedSeconds by remember(activeWorkout.workout.id) {
         mutableLongStateOf(
@@ -1040,9 +1047,6 @@ private fun ActiveWorkoutContent(
     val catalogByName = remember(exerciseCatalog) {
         exerciseCatalog.associateBy { it.name.lowercase() }
     }
-    val prByName = remember(personalRecords) {
-        personalRecords.associateBy { it.exerciseName.lowercase() }
-    }
 
     val groupedExercises = remember(activeWorkout.sets) {
         activeWorkout.sets
@@ -1053,6 +1057,20 @@ private fun ActiveWorkoutContent(
                 val group = MuscleGroup.fromNameOrDefault(sorted.first().muscleGroup)
                 Triple(name, group, sorted)
             }
+    }
+
+    val effectiveRestAnchorSetId = remember(restTimerState.isVisible, restTimerState.anchorSetId, activeWorkout.sets) {
+        if (!restTimerState.isVisible) {
+            null
+        } else {
+            val anchor = restTimerState.anchorSetId
+            if (anchor != null && activeWorkout.sets.any { it.id == anchor }) {
+                anchor
+            } else {
+                activeWorkout.sets.lastOrNull { it.isCompleted }?.id
+                    ?: activeWorkout.sets.firstOrNull()?.id
+            }
+        }
     }
 
     LazyColumn(
@@ -1090,7 +1108,7 @@ private fun ActiveWorkoutContent(
                     IconButton(onClick = onShowRestTimer) {
                         Icon(
                             imageVector = Icons.Rounded.Timer,
-                            contentDescription = "Rest timer",
+                            contentDescription = "Start rest timer",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -1148,17 +1166,6 @@ private fun ActiveWorkoutContent(
             }
         }
 
-        item {
-            RestTimerBanner(
-                state = restTimerState,
-                onTogglePause = onToggleRestPause,
-                onAdjust = onAdjustRest,
-                onReset = onResetRest,
-                onSkip = onSkipRest,
-                onStartPreset = onStartRestPreset
-            )
-        }
-
         if (groupedExercises.isEmpty()) {
             item {
                 CyberCard(accentColor = MaterialTheme.colorScheme.outline) {
@@ -1194,6 +1201,9 @@ private fun ActiveWorkoutContent(
                     muscleGroup = muscleGroup,
                     sets = sets,
                     weightUnit = weightUnit,
+                    defaultRestSeconds = defaultRestSeconds,
+                    restTimerState = restTimerState,
+                    activeRestAnchorSetId = effectiveRestAnchorSetId,
                     suggestion = suggestion,
                     onInspectExercise = {
                         inspectedExercise = catalogByName[exerciseName.lowercase()]
@@ -1210,11 +1220,16 @@ private fun ActiveWorkoutContent(
                             onApplyOverloadSuggestion(suggestion.copy(exerciseName = exerciseName))
                         }
                     },
+                    onUpdateNote = { note -> onUpdateExerciseNote(exerciseName, note) },
                     onAddSet = { onAddSet(exerciseName, muscleGroup) },
                     onUpdateSet = onUpdateSet,
                     onToggleCompleted = onToggleSetCompleted,
                     onDeleteSet = onDeleteSet,
-                    onRemoveExercise = { onRemoveExercise(exerciseName) }
+                    onRemoveExercise = { onRemoveExercise(exerciseName) },
+                    onStartRestAtSet = onStartRestAtSet,
+                    onToggleRestPause = onToggleRestPause,
+                    onAdjustRest = onAdjustRest,
+                    onSkipRest = onSkipRest
                 )
             }
         }
@@ -1236,10 +1251,7 @@ private fun ActiveWorkoutContent(
     }
 
     inspectedExercise?.let { ex ->
-        val matchedPr = prByName[ex.name.lowercase()] ?: run {
-            val tokens = ProgressiveOverloadEngine.normalizeExerciseTokens(ex.name)
-            personalRecords.firstOrNull { ProgressiveOverloadEngine.normalizeExerciseTokens(it.exerciseName) == tokens }
-        }
+        val matchedPr = StatsCalculator.findPersonalRecordFor(ex.name, personalRecords)
         ExerciseDetailBottomSheet(
             exercise = ex,
             userBodyWeightKg = userBodyWeightKg,
@@ -1369,16 +1381,28 @@ private fun ExerciseCard(
     muscleGroup: MuscleGroup,
     sets: List<ExerciseSetEntity>,
     weightUnit: WeightUnit,
+    defaultRestSeconds: Int,
+    restTimerState: RestTimerState,
+    activeRestAnchorSetId: Long?,
     suggestion: OverloadSuggestion?,
     onInspectExercise: () -> Unit,
     onApplySuggestion: () -> Unit,
+    onUpdateNote: (String) -> Unit,
     onAddSet: () -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
     onToggleCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
-    onRemoveExercise: () -> Unit
+    onRemoveExercise: () -> Unit,
+    onStartRestAtSet: (Long) -> Unit,
+    onToggleRestPause: () -> Unit,
+    onAdjustRest: (Int) -> Unit,
+    onSkipRest: () -> Unit
 ) {
     val badgeColor = Color(muscleGroup.accentHex)
+    val currentNote = remember(sets) {
+        sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
+    }
+    var showNoteDialog by remember { mutableStateOf(false) }
 
     CyberCard(accentColor = badgeColor) {
         Row(
@@ -1424,6 +1448,21 @@ private fun ExerciseCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
+                    onClick = { showNoteDialog = true },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EditNote,
+                        contentDescription = "Exercise note",
+                        tint = if (currentNote.isNotBlank()) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
                     onClick = onInspectExercise,
                     modifier = Modifier.size(34.dp)
                 ) {
@@ -1443,6 +1482,36 @@ private fun ExerciseCard(
                         contentDescription = "Remove exercise",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+
+        if (currentNote.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                onClick = { showNoteDialog = true },
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EditNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = currentNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1577,7 +1646,7 @@ private fun ExerciseCard(
 
         Spacer(Modifier.height(6.dp))
 
-        sets.forEach { set ->
+        sets.forEachIndexed { idx, set ->
             SetEditorRow(
                 set = set,
                 weightUnit = weightUnit,
@@ -1585,7 +1654,21 @@ private fun ExerciseCard(
                 onToggleCompleted = { onToggleCompleted(set) },
                 onDelete = { onDeleteSet(set) }
             )
-            Spacer(Modifier.height(6.dp))
+            if (restTimerState.isVisible && activeRestAnchorSetId == set.id) {
+                InlineRestTimerBar(
+                    state = restTimerState,
+                    onTogglePause = onToggleRestPause,
+                    onAdjust = onAdjustRest,
+                    onSkip = onSkipRest
+                )
+            } else if (idx < sets.lastIndex) {
+                InlineRestDivider(
+                    defaultRestSeconds = defaultRestSeconds,
+                    onClick = { onStartRestAtSet(set.id) }
+                )
+            } else {
+                Spacer(Modifier.height(4.dp))
+            }
         }
 
         TextButton(
@@ -1596,6 +1679,41 @@ private fun ExerciseCard(
             Spacer(Modifier.width(4.dp))
             Text("ADD SET")
         }
+    }
+
+    if (showNoteDialog) {
+        var noteInput by remember(currentNote) { mutableStateOf(currentNote) }
+        AlertDialog(
+            onDismissRequest = { showNoteDialog = false },
+            title = { Text("$exerciseName Note") },
+            text = {
+                OutlinedTextField(
+                    value = noteInput,
+                    onValueChange = { noteInput = it },
+                    label = { Text("Cues, seat pin, grip, pain, tempo...") },
+                    minLines = 2,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onUpdateNote(noteInput)
+                    showNoteDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    if (currentNote.isNotBlank()) {
+                        TextButton(onClick = {
+                            onUpdateNote("")
+                            showNoteDialog = false
+                        }) { Text("Clear") }
+                    }
+                    TextButton(onClick = { showNoteDialog = false }) { Text("Cancel") }
+                }
+            }
+        )
     }
 }
 

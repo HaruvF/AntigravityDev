@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.antigravity.ironlog.data.model.PrTimeRange
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
@@ -66,6 +67,7 @@ fun SettingsScreen(
     onSetWeightUnit: (WeightUnit) -> Unit,
     onSetDefaultRestSeconds: (Int) -> Unit,
     onSetAutoStartRest: (Boolean) -> Unit,
+    onSetPrTimeRange: (PrTimeRange) -> Unit,
     onSyncOnlineExercises: () -> Unit,
     onImportCsv: (String) -> Unit,
     onBuildJsonExport: suspend () -> String,
@@ -284,6 +286,36 @@ fun SettingsScreen(
                         checked = preferences.autoStartRestTimer,
                         onCheckedChange = onSetAutoStartRest
                     )
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Text(
+                    text = "PR / STRENGTH RECORDS WINDOW",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Choose how far back Profile & History pull your best lift records",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PrTimeRange.entries.forEach { range ->
+                        FilterChip(
+                            selected = preferences.prTimeRange == range,
+                            onClick = { onSetPrTimeRange(range) },
+                            label = { Text(range.label, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

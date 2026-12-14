@@ -291,12 +291,23 @@ enum class WeightUnit(val symbol: String, val kgToUnitFactor: Double) {
     }
 }
 
+enum class PrTimeRange(val label: String, val shortLabel: String) {
+    LAST_YEAR("Last 12 Months", "Last Year"),
+    ALL_TIME("All Time", "All Time");
+
+    companion object {
+        fun fromName(raw: String?): PrTimeRange =
+            entries.firstOrNull { it.name == raw } ?: ALL_TIME
+    }
+}
+
 data class UserPreferences(
     val athleteName: String = "RPE 11 ATHLETE",
     val themeMode: ThemeMode = ThemeMode.BLOOD_RED,
     val weightUnit: WeightUnit = WeightUnit.KG,
     val defaultRestSeconds: Int = 90,
     val autoStartRestTimer: Boolean = true,
+    val prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME,
     val manualStepsToday: Int = 6500,
     val calorieGoalMode: CalorieGoalMode = CalorieGoalMode.MAINTENANCE,
     val customCalorieDelta: Int? = null,

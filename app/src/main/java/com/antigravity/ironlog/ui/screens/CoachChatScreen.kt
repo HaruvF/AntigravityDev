@@ -88,23 +88,6 @@ fun CoachChatScreen(
             }
         )
 
-        Spacer(Modifier.height(8.dp))
-
-        // Quick topic chips
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-        ) {
-            CoachChatEngine.defaultPrompts.forEach { prompt ->
-                SuggestionChip(
-                    onClick = { onSendMessage(prompt) },
-                    label = { Text(prompt, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                )
-            }
-        }
-
         Spacer(Modifier.height(6.dp))
 
         LazyColumn(
@@ -118,6 +101,7 @@ fun CoachChatScreen(
             items(messages, key = { it.id }) { msg ->
                 CoachMessageBubble(
                     message = msg,
+                    isLatest = msg.id == messages.lastOrNull()?.id,
                     hasActiveWorkout = hasActiveWorkout,
                     onQuickReply = onSendMessage,
                     onStartBlueprint = onStartBlueprint,
@@ -161,6 +145,7 @@ fun CoachChatScreen(
 @Composable
 private fun CoachMessageBubble(
     message: CoachChatMessage,
+    isLatest: Boolean,
     hasActiveWorkout: Boolean,
     onQuickReply: (String) -> Unit,
     onStartBlueprint: (CoachWorkoutBlueprint) -> Unit,
@@ -264,7 +249,7 @@ private fun CoachMessageBubble(
             }
         }
 
-        if (!isUser && message.quickReplies.isNotEmpty()) {
+        if (isLatest && !isUser && message.quickReplies.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

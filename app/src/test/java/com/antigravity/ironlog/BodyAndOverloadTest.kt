@@ -438,4 +438,52 @@ class BodyAndOverloadTest {
         val missedReply = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Which muscles did I miss this week?", ctx)
         assertNotNull(missedReply.workoutBlueprint)
     }
+
+    @Test
+    fun prTimeRange_filtersLastYearVsAllTime_andGuidanceAnchorsToHistory() {
+        val now = System.currentTimeMillis()
+        val twoYearsAgo = now - 730L * 24L * 3600L * 1000L
+        val lastWeek = now - 7L * 24L * 3600L * 1000L
+
+        val oldWorkout = WorkoutWithSets(
+            workout = WorkoutEntity(id = 1, name = "Old Peak", startedAtEpochMs = twoYearsAgo, finishedAtEpochMs = twoYearsAgo + 3600_000L, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(1, 1, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 5, 120.0, isCompleted = true)
+            )
+        )
+        val recentWorkout = WorkoutWithSets(
+            workout = WorkoutEntity(id = 2, name = "Recent Bench", startedAtEpochMs = lastWeek, finishedAtEpochMs = lastWeek + 3600_000L, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(2, 2, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 6, 100.0, isCompleted = true)
+            )
+        )
+
+        val allTimeStats = StatsCalculator.calculate(
+            completedWorkouts = listOf(oldWorkout, recentWorkout),
+            prTimeRange = com.antigravity.ironlog.data.model.PrTimeRange.ALL_TIME
+        )
+        val lastYearStats = StatsCalculator.calculate(
+            completedWorkouts = listOf(oldWorkout, recentWorkout),
+            prTimeRange = com.antigravity.ironlog.data.model.PrTimeRange.LAST_YEAR
+        )
+
+        val allTimePr = StatsCalculator.findPersonalRecordFor("Barbell Bench Press", allTimeStats.personalRecords)
+        val lastYearPr = StatsCalculator.findPersonalRecordFor("Barbell Bench Press", lastYearStats.personalRecords)
+        assertNotNull(allTimePr)
+        assertNotNull(lastYearPr)
+        assertEquals(120.0, allTimePr!!.maxWeightKg, 0.001)
+        assertEquals(100.0, lastYearPr!!.maxWeightKg, 0.001)
+
+        // Guidance must honor history (last session 100 kg x 6) so heavy suggested load is >= 100 kg
+        val benchCatalog = ExerciseCatalogEntity(
+            name = "Barbell Bench Press",
+            muscleGroup = MuscleGroup.CHEST.name,
+            equipment = "barbell",
+            isCompound = true
+        )
+        val guide = ExerciseGuidanceEngine.buildGuidance(benchCatalog, 80.0, lastYearPr, WeightUnit.KG)
+        assertEquals("85 kg", guide.lightLoadLabel)
+        assertEquals("102.5 kg", guide.heavyLoadLabel)
+        assertTrue(guide.loadAdvice.contains("Last: 100 kg × 6"))
+    }
 }

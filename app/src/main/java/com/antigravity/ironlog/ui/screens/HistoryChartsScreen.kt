@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antigravity.ironlog.data.local.WorkoutEntity
 import com.antigravity.ironlog.data.local.WorkoutWithSets
+import com.antigravity.ironlog.data.model.PrTimeRange
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberSectionHeader
@@ -101,6 +102,7 @@ fun HistoryChartsScreen(
     outlierSetIds: Set<Long>,
     stats: WorkoutStatsSummary,
     weightUnit: WeightUnit,
+    prTimeRange: PrTimeRange,
     onRepeatWorkout: (WorkoutWithSets) -> Unit,
     onSaveAsTemplate: (WorkoutWithSets) -> Unit,
     onDeleteWorkout: (WorkoutEntity) -> Unit,
@@ -137,8 +139,8 @@ fun HistoryChartsScreen(
         }
     }
 
-    val performedLifts = remember(workouts, outlierSetIds) {
-        StatsCalculator.buildPerformedLiftsIndex(workouts, outlierSetIds)
+    val performedLifts = remember(workouts, outlierSetIds, prTimeRange) {
+        StatsCalculator.buildPerformedLiftsIndex(workouts, outlierSetIds, prTimeRange = prTimeRange)
     }
 
     val filteredPerformedLifts = remember(performedLifts, liftSearchQuery) {
@@ -455,10 +457,10 @@ fun HistoryChartsScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(horizontalAlignment = Alignment.End) {
-                                        val bestLabel = if (lift.bestWeightKg > 0.0) {
-                                            "${weightUnit.format(lift.bestWeightKg)} × ${lift.bestReps}"
-                                        } else {
-                                            "${lift.bestReps} reps"
+                                        val bestLabel = when {
+                                            lift.bestWeightKg > 0.0 -> "${weightUnit.format(lift.bestWeightKg)} × ${lift.bestReps}"
+                                            lift.bestReps > 0 -> "${lift.bestReps} reps"
+                                            else -> "No ${prTimeRange.shortLabel.lowercase()} PR"
                                         }
                                         Text(
                                             text = bestLabel,
@@ -543,6 +545,7 @@ fun HistoryChartsScreen(
         LiftProgressBottomSheet(
             progress = progress,
             weightUnit = weightUnit,
+            prTimeRange = prTimeRange,
             onDismiss = { selectedLiftName = null }
         )
     }
@@ -573,6 +576,7 @@ fun HistoryChartsScreen(
 private fun LiftProgressBottomSheet(
     progress: LiftProgressSummary,
     weightUnit: WeightUnit,
+    prTimeRange: PrTimeRange,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -604,7 +608,7 @@ private fun LiftProgressBottomSheet(
                 )
             }
 
-            // 1. Best Set in the Last Year
+            // 1. Best Set (respects PR timeframe setting: Last 12 Months vs All Time)
             CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -615,18 +619,22 @@ private fun LiftProgressBottomSheet(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "BEST SET // LAST 12 MONTHS",
+                        text = "BEST SET // ${prTimeRange.label.uppercase()}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                val bestYear = progress.bestSetLastYear
-                if (bestYear != null) {
-                    val bestSetLabel = if (bestYear.isWeighted) {
-                        "${weightUnit.format(bestYear.weightKg)} × ${bestYear.reps} reps"
+                val bestInWindow = if (prTimeRange == PrTimeRange.LAST_YEAR) {
+                    progress.bestSetLastYear
+                } else {
+                    progress.bestSetAllTime
+                }
+                if (bestInWindow != null) {
+                    val bestSetLabel = if (bestInWindow.isWeighted) {
+                        "${weightUnit.format(bestInWindow.weightKg)} × ${bestInWindow.reps} reps"
                     } else {
-                        "Bodyweight × ${bestYear.reps} reps"
+                        "Bodyweight × ${bestInWindow.reps} reps"
                     }
                     Row(
                         verticalAlignment = Alignment.Bottom,
@@ -642,12 +650,12 @@ private fun LiftProgressBottomSheet(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Performed on ${dayFmt.format(bestYear.date)}",
+                                text = "Performed on ${dayFmt.format(bestInWindow.date)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (bestYear.isWeighted && bestYear.estimatedOneRepMaxKg > 0.0) {
+                        if (bestInWindow.isWeighted && bestInWindow.estimatedOneRepMaxKg > 0.0) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -657,7 +665,7 @@ private fun LiftProgressBottomSheet(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = weightUnit.format(bestYear.estimatedOneRepMaxKg),
+                                        text = weightUnit.format(bestInWindow.estimatedOneRepMaxKg),
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.labelMedium,
@@ -674,22 +682,24 @@ private fun LiftProgressBottomSheet(
                     }
                 } else {
                     Text(
-                        text = "No completed sets logged in the last 365 days.",
+                        text = "No completed sets logged in ${prTimeRange.label.lowercase()}.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    progress.bestSetAllTime?.let { allTime ->
-                        Spacer(Modifier.height(4.dp))
-                        val label = if (allTime.isWeighted) {
-                            "${weightUnit.format(allTime.weightKg)} × ${allTime.reps}"
-                        } else {
-                            "BW × ${allTime.reps}"
+                    if (prTimeRange == PrTimeRange.LAST_YEAR) {
+                        progress.bestSetAllTime?.let { allTime ->
+                            Spacer(Modifier.height(4.dp))
+                            val label = if (allTime.isWeighted) {
+                                "${weightUnit.format(allTime.weightKg)} × ${allTime.reps}"
+                            } else {
+                                "BW × ${allTime.reps}"
+                            }
+                            Text(
+                                text = "Older all-time best: $label (${dayFmt.format(allTime.date)})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
-                        Text(
-                            text = "Older all-time best: $label (${dayFmt.format(allTime.date)})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
                     }
                 }
             }
@@ -897,6 +907,15 @@ private fun HistorySessionCard(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    val exerciseNote = sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
+                    if (exerciseNote.isNotBlank()) {
+                        Text(
+                            text = "Note: $exerciseNote",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                        )
+                    }
                     sets.sortedBy { it.setNumber }.forEach { s ->
                         val isOutlier = s.id in outlierSetIds
                         val detail = when {

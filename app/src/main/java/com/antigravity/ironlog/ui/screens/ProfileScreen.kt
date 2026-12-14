@@ -109,12 +109,13 @@ fun ProfileScreen(
     val currentHeightCm = latestBio?.heightCm
     val currentBfPct = latestBio?.estimatedBodyFatPct
 
-    // Resolve each pinned lift query to the user's highest clean PR (matching exact or partial name like "Bench Press")
+    // Resolve each pinned lift query to the user's highest clean PR in the selected PR window
     val showcasedLifts = remember(pinnedLiftNames, personalRecords) {
+        val activePrs = personalRecords.filter { it.maxWeightKg > 0.0 }
         pinnedLiftNames.take(3).map { query ->
             val q = query.lowercase()
-            val exact = personalRecords.firstOrNull { it.exerciseName.equals(query, ignoreCase = true) }
-            val matched = exact ?: personalRecords
+            val exact = activePrs.firstOrNull { it.exerciseName.equals(query, ignoreCase = true) }
+            val matched = exact ?: activePrs
                 .filter { pr ->
                     val n = pr.exerciseName.lowercase()
                     when (q) {

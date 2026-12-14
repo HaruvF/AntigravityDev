@@ -162,7 +162,9 @@ fun ExercisesScreen(
         items(filtered.take(120), key = { it.id }) { exercise ->
             val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
             val accent = Color(group.accentHex)
-            val pr = prByName[exercise.name.lowercase()]
+            val pr = remember(exercise.name, personalRecords) {
+                com.antigravity.ironlog.util.StatsCalculator.findPersonalRecordFor(exercise.name, personalRecords)
+            }
             val guidance = remember(exercise.id, userBodyWeightKg, pr, weightUnit) {
                 ExerciseGuidanceEngine.buildGuidance(exercise, userBodyWeightKg, pr, weightUnit)
             }
@@ -222,7 +224,7 @@ fun ExercisesScreen(
     // Exercise Intel Modal Sheet (with Da Vinci Muscle Activation Map + Cues)
     inspectedExercise?.let { exercise ->
         val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
-        val pr = prByName[exercise.name.lowercase()]
+        val pr = com.antigravity.ironlog.util.StatsCalculator.findPersonalRecordFor(exercise.name, personalRecords)
         com.antigravity.ironlog.ui.components.ExerciseDetailBottomSheet(
             exercise = exercise,
             userBodyWeightKg = userBodyWeightKg,

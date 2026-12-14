@@ -63,26 +63,36 @@ object ExerciseGuidanceEngine {
             ExerciseLoadTier.ISOLATION -> if (isLateralOrCore) "10–15 reps" else "8–12 reps"
         }
 
+        val lastWeight = userPr?.lastWeightKg ?: 0.0
+        val lastReps = userPr?.lastReps ?: 0
         val lastSession1Rm = userPr?.lastEstimatedOneRepMaxKg
-        val (lightKg, heavyKg, basisNote) = if (userPr != null && lastSession1Rm != null && lastSession1Rm > 0.0) {
-            val lastRef = "${weightUnit.format(userPr.lastWeightKg)} × ${userPr.lastReps}"
-            when (tier) {
-                ExerciseLoadTier.HEAVY_COMPOUND -> Triple(
-                    roundPlate(lastSession1Rm * 0.72),
-                    roundPlate(lastSession1Rm * 0.88),
-                    "Based on your last session ($lastRef • est. 1RM ${weightUnit.format(lastSession1Rm)})"
-                )
-                ExerciseLoadTier.MODERATE_COMPOUND -> Triple(
-                    roundPlate(lastSession1Rm * 0.65),
-                    roundPlate(lastSession1Rm * 0.80),
-                    "Based on your last session ($lastRef • est. 1RM ${weightUnit.format(lastSession1Rm)})"
-                )
-                ExerciseLoadTier.ISOLATION -> Triple(
-                    roundPlate(lastSession1Rm * 0.58),
-                    roundPlate(lastSession1Rm * 0.72),
-                    "Controlled hypertrophy load from your last session ($lastRef)"
-                )
+        val (lightKg, heavyKg, basisNote) = if (userPr != null && lastWeight > 0.0 && lastReps > 0) {
+            val lastRef = "${weightUnit.format(lastWeight)} × $lastReps"
+            val step = plateStep(lastWeight)
+            val (rawLight, rawHeavy, note) = when (tier) {
+                ExerciseLoadTier.HEAVY_COMPOUND -> {
+                    val heavy = if (lastReps >= 6) roundPlate(lastWeight + step) else roundPlate(lastWeight)
+                    val light = roundPlate(lastWeight * 0.85)
+                    Triple(light, heavy, "Based on your last session ($lastRef • est. 1RM ${weightUnit.format(lastSession1Rm ?: lastWeight)})")
+                }
+                ExerciseLoadTier.MODERATE_COMPOUND -> {
+                    val heavy = if (lastReps >= 9) roundPlate(lastWeight + step) else roundPlate(lastWeight)
+                    val light = roundPlate(lastWeight * 0.85)
+                    Triple(light, heavy, "Based on your last session ($lastRef • est. 1RM ${weightUnit.format(lastSession1Rm ?: lastWeight)})")
+                }
+                ExerciseLoadTier.ISOLATION -> {
+                    val heavy = if (lastReps >= 12) roundPlate(lastWeight + step) else roundPlate(lastWeight)
+                    val light = roundPlate(lastWeight * 0.82)
+                    Triple(light, heavy, "Controlled hypertrophy load from your last session ($lastRef)")
+                }
             }
+            val safeHeavy = maxOf(rawHeavy, roundPlate(lastWeight))
+            val safeLight = if (rawLight >= safeHeavy) {
+                (safeHeavy - step).coerceAtLeast(1.25)
+            } else {
+                rawLight
+            }
+            Triple(safeLight, safeHeavy, note)
         } else {
             val bw = userBodyWeightKg.coerceIn(45.0, 140.0)
             val isBodyweightOnly = exercise.equipment.lowercase() in setOf("body only", "bodyweight", "none")
@@ -112,8 +122,8 @@ object ExerciseGuidanceEngine {
         val lightLabel = if (lightKg <= 0.0) "Bodyweight" else weightUnit.format(lightKg)
         val heavyLabel = if (heavyKg <= 0.0) "Weighted" else weightUnit.format(heavyKg)
 
-        val shortBasis = if (userPr != null && lastSession1Rm != null && lastSession1Rm > 0.0) {
-            "Last: ${weightUnit.format(userPr.lastWeightKg)} × ${userPr.lastReps}"
+        val shortBasis = if (userPr != null && lastWeight > 0.0 && lastReps > 0) {
+            "Last: ${weightUnit.format(lastWeight)} × $lastReps"
         } else {
             basisNote
         }
@@ -274,7 +284,11 @@ object ExerciseGuidanceEngine {
         return listOf(coreCue, groupCue, "Leave 1–2 reps in reserve with clean form.")
     }
 
+    private fun plateStep(kg: Double): Double = if (kg >= 20.0) 2.5 else 1.25
+
     private fun roundPlate(kg: Double): Double {
-        return ((kg / 2.5).roundToInt() * 2.5).coerceAtLeast(2.5)
+        if (kg <= 0.0) return 0.0
+        val step = plateStep(kg)
+        return ((kg / step).roundToInt() * step).coerceAtLeast(1.25)
     }
 }
