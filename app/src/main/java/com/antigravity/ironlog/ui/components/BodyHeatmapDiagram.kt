@@ -407,6 +407,206 @@ private fun HeatLegendDot(label: String, color: Color) {
 }
 
 /**
+ * Computes per-region muscle activation intensity (0.0..1.0) for a single exercise,
+ * combining primary target regions, secondary muscles from the exercise DB, and
+ * heavy compound Abs & Core bracing credit.
+ */
+fun computeExerciseActivationMap(
+    exerciseName: String,
+    primaryMuscle: String = "",
+    secondaryMuscles: String = "",
+    muscleGroup: MuscleGroup = MuscleGroup.inferFromExerciseName(exerciseName)
+): Map<BodyHeatmapRegion, Float> {
+    val map = LinkedHashMap<BodyHeatmapRegion, Float>()
+    val weighted = BodyHeatmapRegion.classifyWeighted(exerciseName, primaryMuscle, muscleGroup)
+    weighted.forEach { (region, weight) ->
+        val pct = weight.toFloat().coerceIn(0.25f, 1.0f)
+        map[region] = maxOf(map[region] ?: 0f, pct)
+    }
+
+    // Parse secondary muscles comma-separated list (e.g. "Shoulders, Triceps")
+    secondaryMuscles.split(",")
+        .map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .forEach { sec ->
+            val secRegions = when {
+                sec.contains("chest") -> listOf(BodyHeatmapRegion.CHEST)
+                sec.contains("shoulder") -> listOf(BodyHeatmapRegion.SHOULDERS)
+                sec.contains("bicep") || sec.contains("forearm") -> listOf(BodyHeatmapRegion.BICEPS)
+                sec.contains("tricep") -> listOf(BodyHeatmapRegion.TRICEPS)
+                sec.contains("trap") || sec.contains("neck") -> listOf(BodyHeatmapRegion.UPPER_BACK)
+                sec.contains("lat") || sec.contains("middle back") || sec.contains("lower back") ->
+                    listOf(BodyHeatmapRegion.LATS)
+                sec.contains("quad") -> listOf(BodyHeatmapRegion.QUADS)
+                sec.contains("hamstring") || sec.contains("glute") -> listOf(BodyHeatmapRegion.GLUTES_HAMS)
+                sec.contains("calf") || sec.contains("calves") -> listOf(BodyHeatmapRegion.CALVES)
+                sec.contains("abdom") || sec.contains("core") -> listOf(BodyHeatmapRegion.ABS)
+                else -> emptyList()
+            }
+            secRegions.forEach { r ->
+                map[r] = maxOf(map[r] ?: 0f, 0.50f)
+            }
+        }
+    return map
+}
+
+/**
+ * Compact Da Vinci Vitruvian muscle activation visual for a single exercise,
+ * showing Primary (80-100%) vs Secondary/Stabilizer (40-75%) muscle activation.
+ */
+@Composable
+fun ExerciseMuscleActivationVisual(
+    exerciseName: String,
+    primaryMuscle: String,
+    secondaryMuscles: String,
+    muscleGroup: MuscleGroup,
+    modifier: Modifier = Modifier
+) {
+    val activationMap = remember(exerciseName, primaryMuscle, secondaryMuscles, muscleGroup) {
+        computeExerciseActivationMap(exerciseName, primaryMuscle, secondaryMuscles, muscleGroup)
+    }
+    val sortedActivations = remember(activationMap) {
+        activationMap.entries.sortedByDescending { it.value }
+    }
+
+    val primaryAccent = MaterialTheme.colorScheme.primary
+    val secondaryAccent = MaterialTheme.colorScheme.secondary
+    val tertiaryAccent = MaterialTheme.colorScheme.tertiary
+    val dimFill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.30f)
+    val sketchLine = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+    val geometryLine = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "FRONT",
+                style = MaterialTheme.typography.labelSmall,
+                color = primaryAccent,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "BACK",
+                style = MaterialTheme.typography.labelSmall,
+                color = secondaryAccent,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+        ) {
+            val halfW = size.width / 2f
+            val h = size.height
+            val dummyBoxes = mutableListOf<HitBox>()
+
+            fun fillFor(region: BodyHeatmapRegion): Color {
+                val level = activationMap[region] ?: 0f
+                return when {
+                    level <= 0f -> dimFill
+                    level >= 0.85f -> primaryAccent.copy(alpha = 0.92f)
+                    level >= 0.55f -> secondaryAccent.copy(alpha = 0.72f)
+                    else -> tertiaryAccent.copy(alpha = 0.52f)
+                }
+            }
+
+            drawVitruvianFigure(
+                centerX = halfW * 0.5f,
+                figureHeight = h,
+                isFront = true,
+                sketchLine = sketchLine,
+                geometryLine = geometryLine,
+                selectedRegion = null,
+                selectedStroke = tertiaryAccent,
+                fillColorFor = ::fillFor,
+                hitBoxes = dummyBoxes
+            )
+            drawVitruvianFigure(
+                centerX = halfW * 1.5f,
+                figureHeight = h,
+                isFront = false,
+                sketchLine = sketchLine,
+                geometryLine = geometryLine,
+                selectedRegion = null,
+                selectedStroke = tertiaryAccent,
+                fillColorFor = ::fillFor,
+                hitBoxes = dummyBoxes
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            HeatLegendDot("Primary", primaryAccent)
+            HeatLegendDot("Synergist", secondaryAccent.copy(alpha = 0.8f))
+            HeatLegendDot("Stabilizer", tertiaryAccent.copy(alpha = 0.7f))
+        }
+
+        if (sortedActivations.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                sortedActivations.forEach { (region, level) ->
+                    val pct = (level * 100f).toInt()
+                    val role = when {
+                        level >= 0.85f -> "Primary"
+                        level >= 0.55f -> "Synergist"
+                        else -> "Stabilizer"
+                    }
+                    val barColor = when {
+                        level >= 0.85f -> primaryAccent
+                        level >= 0.55f -> secondaryAccent
+                        else -> tertiaryAccent
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "${region.displayName} ($role)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = barColor
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(level.coerceIn(0.05f, 1f))
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(barColor)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Draws a Da Vinci Vitruvian-style anatomical figure with fine geometric circle/square guides
  * and smooth curved anatomical contours.
  */

@@ -173,4 +173,56 @@ class BodyAndOverloadTest {
         assertEquals(82.5, bench.suggestedWeightKg, 0.001)
         assertTrue(bench.headline.contains("Next workout you're hitting", ignoreCase = true))
     }
+
+    @Test
+    fun dailyMaintenance_recalculatesImmediatelyWhenWeightChangesWithBfPercent() {
+        val bfPct = 15.0
+        val at75 = BodyMetricsCalculator.calculateDailyMaintenance(
+            weightKg = 75.0,
+            heightCm = 178.0,
+            age = 28,
+            isFemale = false,
+            leanBodyMassKg = 75.0 * (1.0 - bfPct / 100.0),
+            stepsToday = 8000,
+            completedWorkouts = emptyList(),
+            catalogLookup = emptyMap()
+        )
+        val at85 = BodyMetricsCalculator.calculateDailyMaintenance(
+            weightKg = 85.0,
+            heightCm = 178.0,
+            age = 28,
+            isFemale = false,
+            leanBodyMassKg = 85.0 * (1.0 - bfPct / 100.0),
+            stepsToday = 8000,
+            completedWorkouts = emptyList(),
+            catalogLookup = emptyMap()
+        )
+        assertTrue(
+            "Higher weight must raise daily maintenance (${at85.totalMaintenanceKcal} vs ${at75.totalMaintenanceKcal})",
+            at85.totalMaintenanceKcal > at75.totalMaintenanceKcal + 150
+        )
+    }
+
+    @Test
+    fun exerciseActivationMap_identifiesPrimarySecondaryAndCompoundCore() {
+        val benchMap = com.antigravity.ironlog.ui.components.computeExerciseActivationMap(
+            exerciseName = "Barbell Bench Press",
+            primaryMuscle = "Chest",
+            secondaryMuscles = "Shoulders, Triceps",
+            muscleGroup = MuscleGroup.CHEST
+        )
+        assertEquals(1.0f, benchMap[BodyHeatmapRegion.CHEST] ?: 0f, 0.01f)
+        assertTrue((benchMap[BodyHeatmapRegion.TRICEPS] ?: 0f) >= 0.5f)
+        assertTrue((benchMap[BodyHeatmapRegion.SHOULDERS] ?: 0f) >= 0.5f)
+
+        val squatMap = com.antigravity.ironlog.ui.components.computeExerciseActivationMap(
+            exerciseName = "Squat (Barbell)",
+            primaryMuscle = "Quadriceps",
+            secondaryMuscles = "Calves, Glutes, Hamstrings",
+            muscleGroup = MuscleGroup.LEGS
+        )
+        assertEquals(1.0f, squatMap[BodyHeatmapRegion.QUADS] ?: 0f, 0.01f)
+        assertTrue((squatMap[BodyHeatmapRegion.GLUTES_HAMS] ?: 0f) >= 0.5f)
+        assertTrue((squatMap[BodyHeatmapRegion.ABS] ?: 0f) >= 0.5f)
+    }
 }

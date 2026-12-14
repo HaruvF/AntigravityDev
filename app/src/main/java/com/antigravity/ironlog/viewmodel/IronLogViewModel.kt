@@ -136,6 +136,9 @@ class IronLogViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _isRefreshingSteps = MutableStateFlow(false)
+    val isRefreshingSteps: StateFlow<Boolean> = _isRefreshingSteps.asStateFlow()
+
     val dailyMaintenance: StateFlow<DailyMaintenanceSummary> = combine(
         bodyMeasurements,
         weightLogs,
@@ -143,12 +146,26 @@ class IronLogViewModel(
         preferences,
         completedWorkouts
     ) { measurements, wLogs, health, prefs, workouts ->
-        val latest = measurements.firstOrNull()
-        val weightKg = wLogs.firstOrNull()?.weightKg ?: latest?.weightKg ?: 75.0
-        val heightCm = latest?.heightCm ?: 178.0
-        val age = latest?.age ?: 28
-        val isFemale = latest?.isFemale ?: false
-        val lbm = latest?.leanBodyMassKg
+        val latestBio = measurements.firstOrNull()
+        val latestWeightLog = wLogs.firstOrNull()
+        val weightKg = when {
+            latestWeightLog != null && latestBio != null ->
+                if (latestWeightLog.recordedAtEpochMs >= latestBio.recordedAtEpochMs) {
+                    latestWeightLog.weightKg
+                } else {
+                    latestBio.weightKg
+                }
+            latestWeightLog != null -> latestWeightLog.weightKg
+            latestBio != null -> latestBio.weightKg
+            else -> 75.0
+        }
+        val heightCm = latestBio?.heightCm ?: 178.0
+        val age = latestBio?.age ?: 28
+        val isFemale = latestBio?.isFemale ?: false
+        // Dynamically scale Lean Body Mass with the latest reported weight so BMR & TDEE update immediately!
+        val effectiveLbm = latestBio?.estimatedBodyFatPct?.let { bf ->
+            weightKg * (1.0 - bf.coerceIn(3.0, 60.0) / 100.0)
+        }
         val stepsToday = health.syncedStepsToday?.takeIf { it > 0 } ?: prefs.manualStepsToday
         val lookup = exerciseCatalog.value.associateBy { it.name.lowercase(Locale.US) }
 
@@ -157,7 +174,7 @@ class IronLogViewModel(
             heightCm = heightCm,
             age = age,
             isFemale = isFemale,
-            leanBodyMassKg = lbm,
+            leanBodyMassKg = effectiveLbm,
             stepsToday = stepsToday,
             completedWorkouts = workouts,
             catalogLookup = lookup,
@@ -195,13 +212,25 @@ class IronLogViewModel(
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
-            refreshHealthSteps()
+            refreshHealthSteps(showFeedback = false)
         }
     }
 
-    fun refreshHealthSteps() {
+    fun refreshHealthSteps(showFeedback: Boolean = false) {
         viewModelScope.launch {
-            _healthSteps.value = healthConnectManager.fetchTodaySteps()
+            _isRefreshingSteps.value = true
+            val snapshot = healthConnectManager.fetchTodaySteps()
+            _healthSteps.value = snapshot
+            _isRefreshingSteps.value = false
+            if (showFeedback) {
+                val msg = when {
+                    snapshot.syncedStepsToday != null && snapshot.syncedStepsToday > 0 ->
+                        "Synced %,d steps from %s".format(snapshot.syncedStepsToday, snapshot.sourceLabel)
+                    !snapshot.diagnosticMessage.isNullOrBlank() -> snapshot.diagnosticMessage
+                    else -> "Steps refreshed"
+                }
+                _snackbarMessages.tryEmit(msg)
+            }
         }
     }
 

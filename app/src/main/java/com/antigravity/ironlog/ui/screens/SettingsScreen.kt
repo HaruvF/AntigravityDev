@@ -248,14 +248,15 @@ fun SettingsScreen(
                 Spacer(Modifier.height(6.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 ) {
                     listOf(30 to "30s", 60 to "1m", 90 to "90s", 120 to "2m", 180 to "3m").forEach { (sec, label) ->
                         FilterChip(
                             selected = preferences.defaultRestSeconds == sec,
                             onClick = { onSetDefaultRestSeconds(sec) },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                         )
                     }
                 }

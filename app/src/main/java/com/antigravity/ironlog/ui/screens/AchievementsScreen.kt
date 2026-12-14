@@ -161,14 +161,15 @@ fun AchievementsScreen(
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 ) {
                     (2..7).forEach { days ->
                         FilterChip(
                             selected = overview.weeklyGoalTarget == days,
                             onClick = { onSetWeeklyGoal(days) },
-                            label = { Text("${days}d", style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text("${days} days", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                         )
                     }
                 }

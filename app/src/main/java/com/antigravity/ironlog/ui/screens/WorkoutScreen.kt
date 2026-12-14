@@ -62,6 +62,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,8 +78,10 @@ import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberSectionHeader
+import com.antigravity.ironlog.ui.components.ExerciseDetailBottomSheet
 import com.antigravity.ironlog.ui.components.RestTimerBanner
 import com.antigravity.ironlog.ui.theme.CyberColors
+import com.antigravity.ironlog.util.ExercisePersonalRecord
 import com.antigravity.ironlog.util.OverloadSuggestion
 import com.antigravity.ironlog.util.StatsCalculator
 import com.antigravity.ironlog.util.SuggestionActionType
@@ -89,6 +93,8 @@ fun WorkoutScreen(
     activeWorkout: WorkoutWithSets?,
     templates: List<WorkoutTemplateWithExercises>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
+    personalRecords: List<ExercisePersonalRecord>,
+    userBodyWeightKg: Double,
     overloadSuggestions: List<OverloadSuggestion>,
     preferences: UserPreferences,
     restTimerState: RestTimerState,
@@ -139,6 +145,8 @@ fun WorkoutScreen(
         ActiveWorkoutContent(
             activeWorkout = activeWorkout,
             exerciseCatalog = exerciseCatalog,
+            personalRecords = personalRecords,
+            userBodyWeightKg = userBodyWeightKg,
             overloadSuggestions = overloadSuggestions,
             weightUnit = preferences.weightUnit,
             restTimerState = restTimerState,
@@ -629,6 +637,8 @@ private fun CreateTemplateDialog(
 private fun ActiveWorkoutContent(
     activeWorkout: WorkoutWithSets,
     exerciseCatalog: List<ExerciseCatalogEntity>,
+    personalRecords: List<ExercisePersonalRecord>,
+    userBodyWeightKg: Double,
     overloadSuggestions: List<OverloadSuggestion>,
     weightUnit: WeightUnit,
     restTimerState: RestTimerState,
@@ -666,10 +676,17 @@ private fun ActiveWorkoutContent(
     }
 
     var showExerciseSheet by remember { mutableStateOf(false) }
+    var inspectedExercise by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
 
+    val catalogByName = remember(exerciseCatalog) {
+        exerciseCatalog.associateBy { it.name.lowercase() }
+    }
+    val prByName = remember(personalRecords) {
+        personalRecords.associateBy { it.exerciseName.lowercase() }
+    }
     val suggestionByExercise = remember(overloadSuggestions) {
         overloadSuggestions.associateBy { it.exerciseName.lowercase() }
     }
@@ -823,6 +840,16 @@ private fun ActiveWorkoutContent(
                     sets = sets,
                     weightUnit = weightUnit,
                     suggestion = suggestion,
+                    onInspectExercise = {
+                        inspectedExercise = catalogByName[exerciseName.lowercase()]
+                            ?: ExerciseCatalogEntity(
+                                name = exerciseName,
+                                muscleGroup = muscleGroup.name,
+                                primaryMuscle = muscleGroup.displayName,
+                                equipment = "custom",
+                                isCompound = muscleGroup in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST)
+                            )
+                    },
                     onApplySuggestion = {
                         if (suggestion != null) onApplyOverloadSuggestion(suggestion)
                     },
@@ -845,10 +872,21 @@ private fun ActiveWorkoutContent(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Add Exercise (${exerciseCatalog.size} DB + Custom)")
+                Text("Add Exercise (${exerciseCatalog.size} DB + Custom)", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    inspectedExercise?.let { ex ->
+        ExerciseDetailBottomSheet(
+            exercise = ex,
+            userBodyWeightKg = userBodyWeightKg,
+            userPr = prByName[ex.name.lowercase()],
+            weightUnit = weightUnit,
+            showAddToWorkoutButton = false,
+            onDismiss = { inspectedExercise = null }
+        )
     }
 
     if (showExerciseSheet) {
@@ -971,6 +1009,7 @@ private fun ExerciseCard(
     sets: List<ExerciseSetEntity>,
     weightUnit: WeightUnit,
     suggestion: OverloadSuggestion?,
+    onInspectExercise: () -> Unit,
     onApplySuggestion: () -> Unit,
     onAddSet: () -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
@@ -986,31 +1025,65 @@ private fun ExerciseCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onInspectExercise)
+            ) {
                 Text(
                     text = exerciseName,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(3.dp))
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = badgeColor.copy(alpha = 0.16f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeColor.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = muscleGroup.displayName.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                     Text(
-                        text = muscleGroup.displayName.uppercase(),
+                        text = "Tap for cues & muscles",
                         style = MaterialTheme.typography.labelSmall,
-                        color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
             }
-            IconButton(onClick = onRemoveExercise) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Remove exercise",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onInspectExercise,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = "Exercise cues & muscle activation",
+                        tint = badgeColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onRemoveExercise,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Remove exercise",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
 
@@ -1032,7 +1105,7 @@ private fun ExerciseCard(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.TrendingUp,
+                            imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(16.dp)
@@ -1045,7 +1118,7 @@ private fun ExerciseCard(
                         )
                     }
                     TextButton(onClick = onApplySuggestion) {
-                        Text("APPLY", style = MaterialTheme.typography.labelSmall)
+                        Text("APPLY", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             }

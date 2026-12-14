@@ -6,11 +6,15 @@ import android.os.Build
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.Period
 import java.time.ZoneId
 import kotlin.math.max
 
@@ -69,12 +73,11 @@ class HealthConnectManager(private val context: Context) {
     }
 
     /**
-     * Reads today's step count from Health Connect with explicit Samsung Health support:
-     * 1. Queries Health Connect's system-aggregated StepsRecord.COUNT_TOTAL.
-     * 2. Also queries raw StepsRecord entries across all pages and groups by dataOrigin package.
-     *    Samsung Health (com.sec.android.app.shealth) writes step chunks that Health Connect's
-     *    default aggregator can under-report or drop if app priority isn't set; reading raw
-     *    Samsung Health records and deduplicating overlapping watch/phone windows fixes sync.
+     * Pulls today's daily steps from Health Connect using three complementary queries so Samsung Health
+     * and every Android 14+/15+/16+ Health Connect provider work reliably:
+     * 1. LocalDateTime day-bucketed aggregateGroupByPeriod(Period.ofDays(1)) [today 00:00 -> tomorrow 00:00]
+     * 2. Instant-bounded aggregate(StepsRecord.COUNT_TOTAL) [today 00:00 -> tomorrow 00:00]
+     * 3. Paginated raw readRecords(StepsRecord) grouped by dataOrigin (with Samsung Health overlap dedup)
      */
     suspend fun fetchTodaySteps(): HealthStepsSnapshot {
         val samsungInstalled = isSamsungHealthInstalled()
@@ -101,65 +104,101 @@ class HealthConnectManager(private val context: Context) {
                 return HealthStepsSnapshot(
                     status = HealthConnectStatus.AVAILABLE_NEEDS_PERMISSION,
                     samsungHealthInstalled = samsungInstalled,
-                    diagnosticMessage = "Grant Steps permission to read Samsung Health / Health Connect"
+                    diagnosticMessage = "Tap Grant Access or Refresh to allow reading Steps from Health Connect"
                 )
             }
 
             val zone = ZoneId.systemDefault()
-            val startOfDay = LocalDate.now(zone).atStartOfDay(zone).toInstant()
-            val now = Instant.now()
-            val range = TimeRangeFilter.between(startOfDay, now)
+            val today = LocalDate.now(zone)
+            val localStart = LocalDateTime.of(today, LocalTime.MIDNIGHT)
+            val localEnd = LocalDateTime.of(today.plusDays(1), LocalTime.MIDNIGHT)
+            val instantStart = today.atStartOfDay(zone).toInstant()
+            val instantEnd = today.plusDays(1).atStartOfDay(zone).toInstant()
 
-            // 1. Standard Health Connect aggregate
-            val aggregatedSteps = runCatching {
+            // Query 1: Local-day Period aggregate (official HC recommendation for daily steps)
+            val periodSteps = runCatching {
+                val buckets = client.aggregateGroupByPeriod(
+                    AggregateGroupByPeriodRequest(
+                        metrics = setOf(StepsRecord.COUNT_TOTAL),
+                        timeRangeFilter = TimeRangeFilter.between(localStart, localEnd),
+                        timeRangeSlicer = Period.ofDays(1)
+                    )
+                )
+                buckets.sumOf { it.result[StepsRecord.COUNT_TOTAL] ?: 0L }.toInt()
+            }.getOrDefault(0)
+
+            // Query 2: Instant aggregate across full local day
+            val instantAggSteps = runCatching {
                 val agg = client.aggregate(
                     AggregateRequest(
                         metrics = setOf(StepsRecord.COUNT_TOTAL),
-                        timeRangeFilter = range
+                        timeRangeFilter = TimeRangeFilter.between(instantStart, instantEnd)
                     )
                 )
                 (agg[StepsRecord.COUNT_TOTAL] ?: 0L).toInt()
             }.getOrDefault(0)
 
-            // 2. Paginated raw StepsRecord read (specifically catches Samsung Health data origin)
+            // Query 3: Raw paginated StepsRecords across full local day (catches Samsung Health even if priority drops it)
             val rawRecords = mutableListOf<StepsRecord>()
-            var pageToken: String? = null
-            do {
-                val response = client.readRecords(
-                    ReadRecordsRequest(
-                        recordType = StepsRecord::class,
-                        timeRangeFilter = range,
-                        pageToken = pageToken
+            runCatching {
+                var pageToken: String? = null
+                do {
+                    val response = client.readRecords(
+                        ReadRecordsRequest(
+                            recordType = StepsRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(instantStart, instantEnd),
+                            pageToken = pageToken
+                        )
                     )
-                )
-                rawRecords.addAll(response.records)
-                pageToken = response.pageToken
-            } while (pageToken != null && rawRecords.size < 2000)
+                    rawRecords.addAll(response.records)
+                    pageToken = response.pageToken
+                } while (pageToken != null && rawRecords.size < 2000)
+            }
 
             val byOrigin = rawRecords.groupBy { it.metadata.dataOrigin.packageName }
             val samsungRecords = byOrigin[SAMSUNG_HEALTH_PACKAGE].orEmpty()
             val samsungSteps = deduplicatedStepSum(samsungRecords)
-
-            // Best single origin total (if another tracker like Google Fit / Fitbit wrote steps)
             val bestOriginEntry = byOrigin.entries
                 .map { (pkg, recs) -> pkg to deduplicatedStepSum(recs) }
                 .maxByOrNull { it.second }
 
-            val finalSteps = max(aggregatedSteps, max(samsungSteps, bestOriginEntry?.second ?: 0))
+            val aggregatedBest = max(periodSteps, instantAggSteps)
+            val finalSteps = max(aggregatedBest, max(samsungSteps, bestOriginEntry?.second ?: 0))
 
-            val sourceLabel = when {
-                samsungSteps > 0 && samsungSteps >= aggregatedSteps -> "Samsung Health"
-                aggregatedSteps > 0 && samsungRecords.isNotEmpty() -> "Samsung Health via Health Connect"
-                aggregatedSteps > 0 -> "Health Connect"
-                bestOriginEntry != null && bestOriginEntry.second > 0 ->
-                    friendlyOriginName(bestOriginEntry.first)
-                else -> "Health Connect (0 steps synced yet)"
+            // If today is 0, check recent 7-day presence so we can give actionable diagnostics
+            var recentDaysSteps = 0
+            if (finalSteps == 0) {
+                recentDaysSteps = runCatching {
+                    val weekAgg = client.aggregate(
+                        AggregateRequest(
+                            metrics = setOf(StepsRecord.COUNT_TOTAL),
+                            timeRangeFilter = TimeRangeFilter.between(
+                                today.minusDays(7).atStartOfDay(zone).toInstant(),
+                                instantEnd
+                            )
+                        )
+                    )
+                    (weekAgg[StepsRecord.COUNT_TOTAL] ?: 0L).toInt()
+                }.getOrDefault(0)
             }
 
-            val hint = if (finalSteps == 0 && samsungInstalled) {
-                "0 steps from Samsung Health yet — open Samsung Health → Settings → Health Connect → Allow Steps, then pull to refresh."
-            } else {
-                null
+            val sourceLabel = when {
+                samsungSteps > 0 && samsungSteps >= aggregatedBest -> "Samsung Health"
+                aggregatedBest > 0 && samsungRecords.isNotEmpty() -> "Samsung Health (HC)"
+                aggregatedBest > 0 -> "Health Connect"
+                bestOriginEntry != null && bestOriginEntry.second > 0 ->
+                    friendlyOriginName(bestOriginEntry.first)
+                else -> "Health Connect (0 today)"
+            }
+
+            val hint = when {
+                finalSteps > 0 -> null
+                recentDaysSteps > 0 && samsungInstalled ->
+                    "Connected (%,d steps in last 7d), but Samsung Health hasn't pushed today's steps yet. Open Samsung Health & pull down to sync.".format(recentDaysSteps)
+                samsungInstalled ->
+                    "0 steps in Health Connect. Open Samsung Health → Settings → Health Connect → App permissions → Samsung Health → Allow ALL (read & write Steps)."
+                else ->
+                    "Health Connect connected, but no app has written steps for today yet."
             }
 
             HealthStepsSnapshot(
@@ -180,10 +219,6 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
-    /**
-     * Samsung Health can write overlapping records from phone + Galaxy Watch.
-     * Deduplicates exact/overlapping time windows by keeping the higher-count record per overlapping cluster.
-     */
     private fun deduplicatedStepSum(records: List<StepsRecord>): Int {
         if (records.isEmpty()) return 0
         val sorted = records.sortedWith(
@@ -198,7 +233,6 @@ class HealthConnectManager(private val context: Context) {
                 currentEnd = rec.endTime
                 clusterMax = rec.count
             } else if (rec.startTime.isBefore(currentEnd)) {
-                // Overlapping window (e.g. phone + watch recording same interval): take max count
                 clusterMax = max(clusterMax, rec.count)
                 if (rec.endTime.isAfter(currentEnd)) {
                     currentEnd = rec.endTime

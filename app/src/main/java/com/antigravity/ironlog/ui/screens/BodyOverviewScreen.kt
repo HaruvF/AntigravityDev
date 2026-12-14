@@ -90,11 +90,12 @@ fun BodyOverviewScreen(
     exerciseCatalog: List<ExerciseCatalogEntity>,
     weightUnit: WeightUnit,
     healthSteps: HealthStepsSnapshot,
+    isRefreshingSteps: Boolean,
     manualStepsToday: Int,
     dailyMaintenance: DailyMaintenanceSummary,
     goalPhaseWeeksAdhered: Int,
     healthConnectManager: HealthConnectManager,
-    onRefreshHealthSteps: () -> Unit,
+    onRefreshHealthSteps: (showFeedback: Boolean) -> Unit,
     onSetManualSteps: (Int) -> Unit,
     onSelectCalorieGoalMode: (CalorieGoalMode) -> Unit,
     onSetCustomCalorieDelta: (Int) -> Unit,
@@ -118,7 +119,7 @@ fun BodyOverviewScreen(
     val latestWeightKg = weightLogs.firstOrNull()?.weightKg ?: latest?.weightKg
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        onRefreshHealthSteps()
+        onRefreshHealthSteps(false)
     }
 
     var quickWeightInput by remember(latestWeightKg, weightUnit) {
@@ -161,7 +162,7 @@ fun BodyOverviewScreen(
         } else {
             onNotify("Steps permission not granted — open HC Settings to enable")
         }
-        onRefreshHealthSteps()
+        onRefreshHealthSteps(true)
     }
 
     val parsedWeightKg = (weightText.toDoubleOrNull() ?: 0.0).let { weightUnit.toKg(it) }
@@ -491,13 +492,24 @@ fun BodyOverviewScreen(
 
         // 4. Health Connect + Samsung Health Steps Integration Card
         item {
+            val triggerRefreshOrPermission: () -> Unit = {
+                if (healthSteps.status == HealthConnectStatus.AVAILABLE_NEEDS_PERMISSION) {
+                    healthPermissionLauncher.launch(healthPermissions)
+                } else {
+                    onRefreshHealthSteps(true)
+                }
+            }
+
             CyberCard(accentColor = CyberColors.AcidMint) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
                             contentDescription = null,
@@ -508,16 +520,29 @@ fun BodyOverviewScreen(
                         Text(
                             text = "HEALTH CONNECT // STEPS",
                             style = MaterialTheme.typography.labelLarge,
-                            color = CyberColors.AcidMint
+                            color = CyberColors.AcidMint,
+                            maxLines = 1
                         )
                     }
-                    IconButton(onClick = onRefreshHealthSteps, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Sync steps",
-                            tint = CyberColors.AcidMint,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    IconButton(
+                        enabled = !isRefreshingSteps,
+                        onClick = triggerRefreshOrPermission,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        if (isRefreshingSteps) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                color = CyberColors.AcidMint,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh daily steps",
+                                tint = CyberColors.AcidMint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -539,25 +564,29 @@ fun BodyOverviewScreen(
                         Text(
                             text = "SOURCE: ${healthSteps.sourceLabel.uppercase()}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = CyberColors.AcidMint
+                            color = CyberColors.AcidMint,
+                            maxLines = 1
                         )
                     }
+
+                    Spacer(Modifier.width(8.dp))
 
                     if (healthSteps.status == HealthConnectStatus.AVAILABLE_NEEDS_PERMISSION) {
                         Button(
                             onClick = { healthPermissionLauncher.launch(healthPermissions) },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Grant Access")
+                            Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Allow", maxLines = 1)
                         }
                     } else {
                         FilledTonalButton(
-                            onClick = onRefreshHealthSteps,
+                            enabled = !isRefreshingSteps,
+                            onClick = triggerRefreshOrPermission,
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Sync Now")
+                            Text(if (isRefreshingSteps) "..." else "Sync", maxLines = 1)
                         }
                     }
                 }
@@ -590,7 +619,7 @@ fun BodyOverviewScreen(
                     ) {
                         Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("HC Settings", style = MaterialTheme.typography.labelSmall)
+                        Text("HC Settings", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
 
                     if (healthSteps.samsungHealthInstalled) {
@@ -608,7 +637,7 @@ fun BodyOverviewScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Samsung Health", style = MaterialTheme.typography.labelSmall)
+                            Text("S. Health", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }

@@ -219,144 +219,19 @@ fun ExercisesScreen(
         }
     }
 
-    // Exercise Intel Modal Sheet
+    // Exercise Intel Modal Sheet (with Da Vinci Muscle Activation Map + Cues)
     inspectedExercise?.let { exercise ->
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
-        val accent = Color(group.accentHex)
         val pr = prByName[exercise.name.lowercase()]
-        val guidance = remember(exercise.id, userBodyWeightKg, pr, weightUnit) {
-            ExerciseGuidanceEngine.buildGuidance(exercise, userBodyWeightKg, pr, weightUnit)
-        }
-
-        ModalBottomSheet(
-            onDismissRequest = { inspectedExercise = null },
-            sheetState = sheetState
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = exercise.name,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${guidance.tier.label.uppercase()} // ${exercise.equipment.uppercase()} // ${exercise.metValue} MET",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accent
-                        )
-                    }
-                }
-
-                // Muscles Used
-                CyberCard(accentColor = accent) {
-                    Text(
-                        text = "MUSCLES TARGETED",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accent
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Primary: ${exercise.primaryMuscle.ifBlank { group.displayName }}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (exercise.secondaryMuscles.isNotBlank()) {
-                        Text(
-                            text = "Secondary: ${exercise.secondaryMuscles}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // Suggested Rep Range & Light/Heavy Load
-                val tierColor = when (guidance.tier) {
-                    ExerciseLoadTier.HEAVY_COMPOUND -> MaterialTheme.colorScheme.secondary
-                    ExerciseLoadTier.MODERATE_COMPOUND -> MaterialTheme.colorScheme.primary
-                    ExerciseLoadTier.ISOLATION -> CyberColors.AcidMint
-                }
-                CyberCard(accentColor = tierColor) {
-                    Text(
-                        text = "SUGGESTED LOAD & REP RANGE",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = tierColor
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        LoadBox("REP RANGE", guidance.repRangeLabel, tierColor, Modifier.weight(1f))
-                        LoadBox("LIGHT / WARM", guidance.lightLoadLabel, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                        LoadBox("HEAVY / TOP", guidance.heavyLoadLabel, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = guidance.loadAdvice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (pr != null) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-                        Text(
-                            text = "YOUR BEST: ${weightUnit.format(pr.maxWeightKg)} × ${pr.repsAtMaxWeight}  •  Est. 1RM (${pr.formulaUsed.label}): ${weightUnit.format(pr.estimatedOneRepMaxKg)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                // Form Cues & Instructions
-                CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
-                    Text(
-                        text = "FORM CUES & EXECUTION",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    guidance.defaultCues.forEachIndexed { idx, step ->
-                        Text(
-                            text = "${idx + 1}. $step",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(vertical = 3.dp)
-                        )
-                    }
-                }
-
-                if (hasActiveWorkout) {
-                    Button(
-                        onClick = {
-                            onAddExerciseToActiveWorkout(exercise.name, group)
-                            inspectedExercise = null
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.FitnessCenter, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Add to Active Workout")
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
-            }
-        }
+        com.antigravity.ironlog.ui.components.ExerciseDetailBottomSheet(
+            exercise = exercise,
+            userBodyWeightKg = userBodyWeightKg,
+            userPr = pr,
+            weightUnit = weightUnit,
+            showAddToWorkoutButton = hasActiveWorkout,
+            onAddToWorkout = { onAddExerciseToActiveWorkout(exercise.name, group) },
+            onDismiss = { inspectedExercise = null }
+        )
     }
 
     if (showCustomDialog) {

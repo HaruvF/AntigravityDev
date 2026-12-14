@@ -49,9 +49,14 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val outlierSetIds by viewModel.outlierSetIds.collectAsStateWithLifecycle()
     val overloadSuggestions by viewModel.overloadSuggestions.collectAsStateWithLifecycle()
     val healthSteps by viewModel.healthSteps.collectAsStateWithLifecycle()
+    val isRefreshingSteps by viewModel.isRefreshingSteps.collectAsStateWithLifecycle()
     val dailyMaintenance by viewModel.dailyMaintenance.collectAsStateWithLifecycle()
     val restTimerState by viewModel.restTimerState.collectAsStateWithLifecycle()
     val isSyncingDb by viewModel.isSyncingDb.collectAsStateWithLifecycle()
+
+    val latestUserWeightKg = weightLogs.firstOrNull()?.weightKg
+        ?: bodyMeasurements.firstOrNull()?.weightKg
+        ?: 78.0
 
     var currentTab by rememberSaveable { mutableStateOf(SidebarTab.TEMPLATES) }
     var pendingInspectExercise by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
@@ -122,6 +127,8 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 activeWorkout = activeWorkout,
                                 templates = templates,
                                 exerciseCatalog = exerciseCatalog,
+                                personalRecords = stats.personalRecords,
+                                userBodyWeightKg = latestUserWeightKg,
                                 overloadSuggestions = overloadSuggestions,
                                 preferences = preferences,
                                 restTimerState = restTimerState,
@@ -187,11 +194,12 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 exerciseCatalog = exerciseCatalog,
                                 weightUnit = preferences.weightUnit,
                                 healthSteps = healthSteps,
+                                isRefreshingSteps = isRefreshingSteps,
                                 manualStepsToday = preferences.manualStepsToday,
                                 dailyMaintenance = dailyMaintenance,
                                 goalPhaseWeeksAdhered = achievements.goalPhaseWeeksAdhered,
                                 healthConnectManager = viewModel.healthConnectManager,
-                                onRefreshHealthSteps = { viewModel.refreshHealthSteps() },
+                                onRefreshHealthSteps = { showFeedback -> viewModel.refreshHealthSteps(showFeedback) },
                                 onSetManualSteps = { viewModel.setManualStepsToday(it) },
                                 onSelectCalorieGoalMode = { viewModel.setCalorieGoalMode(it) },
                                 onSetCustomCalorieDelta = { viewModel.setCustomCalorieDelta(it) },
