@@ -2,6 +2,7 @@ package com.antigravity.ironlog.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,20 +26,21 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -48,10 +49,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,11 +72,18 @@ import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.local.WeightLogEntity
 import com.antigravity.ironlog.data.model.CalorieGoalMode
 import com.antigravity.ironlog.data.model.WeightUnit
+import com.antigravity.ironlog.ui.components.CyberButton
+import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
-import com.antigravity.ironlog.ui.components.CyberSectionHeader
+import com.antigravity.ironlog.ui.components.CyberChipShape
+import com.antigravity.ironlog.ui.components.CyberOutlinedButton
+import com.antigravity.ironlog.ui.components.CyberTonalButton
+import com.antigravity.ironlog.ui.components.MetricTrendLineChart
+import com.antigravity.ironlog.ui.components.MetricTrendPoint
 import com.antigravity.ironlog.ui.components.WeeklyBodyHeatmapCard
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.util.AchievementsEngine
+import com.antigravity.ironlog.util.AchievementsOverview
 import com.antigravity.ironlog.util.BodyMetricsCalculator
 import com.antigravity.ironlog.util.DailyMaintenanceSummary
 import com.antigravity.ironlog.util.WeeklyMuscleRecord
@@ -90,14 +100,15 @@ fun BodyOverviewScreen(
     weightLogs: List<WeightLogEntity>,
     weeklyMuscleRecords: List<WeeklyMuscleRecord>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
+    achievements: AchievementsOverview,
     weightUnit: WeightUnit,
     calorieGoalMode: CalorieGoalMode,
     healthSteps: HealthStepsSnapshot,
     isRefreshingSteps: Boolean,
     manualStepsToday: Int,
     dailyMaintenance: DailyMaintenanceSummary,
-    goalPhaseWeeksAdhered: Int,
     healthConnectManager: HealthConnectManager,
+    onSetWeeklyGoal: (Int) -> Unit,
     onRefreshHealthSteps: (showFeedback: Boolean) -> Unit,
     onSetManualSteps: (Int) -> Unit,
     onSelectCalorieGoalMode: (CalorieGoalMode) -> Unit,
@@ -138,6 +149,9 @@ fun BodyOverviewScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         onRefreshHealthSteps(false)
     }
+
+    var weightHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var bfHistoryExpanded by rememberSaveable { mutableStateOf(false) }
 
     var quickWeightInput by remember(latestWeightKg, weightUnit) {
         mutableStateOf(
@@ -210,20 +224,19 @@ fun BodyOverviewScreen(
     val activeSteps = healthSteps.syncedStepsToday?.takeIf { it > 0 } ?: manualStepsToday
     val dateFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US) }
 
+    val weightChartPoints = remember(weightLogs, weightUnit) {
+        weightLogs.map { MetricTrendPoint(it.recordedAtEpochMs, weightUnit.fromKg(it.weightKg)) }
+    }
+    val bfChartPoints = remember(measurements) {
+        measurements.map { MetricTrendPoint(it.recordedAtEpochMs, it.estimatedBodyFatPct) }
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item {
-            CyberSectionHeader(
-                title = "Body Overview",
-                subtitle = "VITRUVIAN HEATMAP // WEIGHT TRACKER // BF ESTIMATE",
-                accentColor = MaterialTheme.colorScheme.secondary
-            )
-        }
-
-        // 1. Da Vinci Vitruvian Body Heatmap + Weekly History Switcher
+        // 1. Muscle Heatmap
         item {
             WeeklyBodyHeatmapCard(
                 weeklyRecords = weeklyMuscleRecords,
@@ -232,194 +245,78 @@ fun BodyOverviewScreen(
             )
         }
 
-        // 2. Quick Daily / Weekly Weight Check-In Card + Cutting / Maintaining / Bulking Goal Status
+        // 2. Weekly Workout Goal (moved from Achievements, right below Muscle Heatmap)
         item {
-            CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+            CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Scale,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "WEIGHT LOG",
+                            text = "WEEKLY WORKOUT GOAL",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            maxLines = 1
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Streak: ${achievements.consecutiveGoalWeeks} wk • Cut/Bulk on-goal: ${achievements.goalPhaseWeeksAdhered} wk",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        text = "$goalPhaseWeeksAdhered WK STREAK",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = CyberColors.AcidMint,
-                        maxLines = 1
+                        text = "${achievements.workoutsThisWeek}/${achievements.weeklyGoalTarget}",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 24.sp,
+                        color = if (achievements.workoutsThisWeek >= achievements.weeklyGoalTarget) {
+                            CyberColors.AcidMint
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     )
                 }
 
                 Spacer(Modifier.height(8.dp))
 
-                // Cutting / Maintaining / Bulking goal selector right on the Weight Log
+                LinearProgressIndicator(
+                    progress = {
+                        (achievements.workoutsThisWeek.toFloat() / achievements.weeklyGoalTarget.coerceAtLeast(1))
+                            .coerceIn(0f, 1f)
+                    },
+                    color = if (achievements.workoutsThisWeek >= achievements.weeklyGoalTarget) {
+                        CyberColors.AcidMint
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                )
+
+                Spacer(Modifier.height(8.dp))
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                 ) {
-                    FilterChip(
-                        selected = calorieGoalMode.isCut,
-                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.CUT) },
-                        label = { Text("Cutting", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    )
-                    FilterChip(
-                        selected = !calorieGoalMode.isCut && !calorieGoalMode.isBulk,
-                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.MAINTENANCE) },
-                        label = { Text("Maintaining", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    )
-                    FilterChip(
-                        selected = calorieGoalMode.isBulk,
-                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.BULK) },
-                        label = { Text("Bulking", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                    )
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                // Live On-Goal / Off-Goal Status Banner
-                val statusColor = when (weightGoalEval.status) {
-                    WeightGoalStatus.ON_GOAL -> CyberColors.AcidMint
-                    WeightGoalStatus.OFF_GOAL -> MaterialTheme.colorScheme.secondary
-                    WeightGoalStatus.NEED_DATA -> MaterialTheme.colorScheme.primary
-                }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = statusColor.copy(alpha = 0.14f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = weightGoalEval.headline,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = statusColor,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = statusColor.copy(alpha = 0.22f)
-                            ) {
-                                Text(
-                                    text = weightGoalEval.status.badge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = statusColor,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = weightGoalEval.detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    (2..7).forEach { days ->
+                        FilterChip(
+                            selected = achievements.weeklyGoalTarget == days,
+                            onClick = { onSetWeeklyGoal(days) },
+                            label = { Text("$days days", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                         )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = quickWeightInput,
-                        onValueChange = { quickWeightInput = it.filter { c -> c.isDigit() || c == '.' } },
-                        label = { Text("Weight (${weightUnit.symbol})") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = quickWeightNote,
-                        onValueChange = { quickWeightNote = it },
-                        label = { Text("Note (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.2f)
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                Button(
-                    enabled = (quickWeightInput.toDoubleOrNull() ?: 0.0) > 20.0,
-                    onClick = {
-                        val parsed = quickWeightInput.toDoubleOrNull() ?: return@Button
-                        onLogQuickWeight(parsed, quickWeightNote)
-                        quickWeightNote = ""
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Report Weight")
-                }
-
-                if (weightLogs.isNotEmpty()) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                    weightLogs.take(4).forEach { w ->
-                        val d = dateFormatter.format(
-                            Instant.ofEpochMilli(w.recordedAtEpochMs).atZone(ZoneId.systemDefault())
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "${weightUnit.format(w.weightKg)} • $d${if (w.note.isNotBlank()) " (${w.note})" else ""}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { onDeleteWeightLog(w.id) },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Delete weight log",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
 
-        // 3. Daily Maintenance & Selectable Cut / Bulk Target Card
+        // 3. Daily Calorie Target
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Row(
@@ -473,7 +370,7 @@ fun BodyOverviewScreen(
                     }
                     val deltaSign = if (dailyMaintenance.selectedCalorieDelta >= 0) "+" else ""
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CyberChipShape,
                         color = when {
                             dailyMaintenance.selectedCalorieDelta < 0 -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
                             dailyMaintenance.selectedCalorieDelta > 0 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f)
@@ -581,7 +478,7 @@ fun BodyOverviewScreen(
             }
         }
 
-        // 4. Health Connect + Samsung Health Steps Integration Card
+        // 4. Health Connect / Steps
         item {
             val triggerRefreshOrPermission: () -> Unit = {
                 if (healthSteps.status == HealthConnectStatus.AVAILABLE_NEEDS_PERMISSION) {
@@ -621,7 +518,7 @@ fun BodyOverviewScreen(
                         modifier = Modifier.size(34.dp)
                     ) {
                         if (isRefreshingSteps) {
-                            androidx.compose.material3.CircularProgressIndicator(
+                            CircularProgressIndicator(
                                 color = CyberColors.AcidMint,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
@@ -663,21 +560,18 @@ fun BodyOverviewScreen(
                     Spacer(Modifier.width(8.dp))
 
                     if (healthSteps.status == HealthConnectStatus.AVAILABLE_NEEDS_PERMISSION) {
-                        Button(
-                            onClick = { healthPermissionLauncher.launch(healthPermissions) },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
+                        CyberButton(onClick = { healthPermissionLauncher.launch(healthPermissions) }) {
                             Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Allow", maxLines = 1)
+                            Text("ALLOW", maxLines = 1)
                         }
                     } else {
-                        FilledTonalButton(
+                        CyberTonalButton(
                             enabled = !isRefreshingSteps,
                             onClick = triggerRefreshOrPermission,
-                            shape = RoundedCornerShape(10.dp)
+                            accentColor = CyberColors.AcidMint
                         ) {
-                            Text(if (isRefreshingSteps) "..." else "Sync", maxLines = 1)
+                            Text(if (isRefreshingSteps) "..." else "SYNC", maxLines = 1)
                         }
                     }
                 }
@@ -697,7 +591,7 @@ fun BodyOverviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedButton(
+                    CyberOutlinedButton(
                         onClick = {
                             runCatching {
                                 context.startActivity(healthConnectManager.createHealthConnectSettingsIntent())
@@ -705,16 +599,16 @@ fun BodyOverviewScreen(
                                 onNotify("Health Connect Settings unavailable on this device")
                             }
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        accentColor = CyberColors.AcidMint,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("HC Settings", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text("HC SETTINGS", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
 
                     if (healthSteps.samsungHealthInstalled) {
-                        OutlinedButton(
+                        CyberOutlinedButton(
                             onClick = {
                                 val intent = healthConnectManager.createSamsungHealthIntent()
                                 if (intent != null) {
@@ -723,12 +617,12 @@ fun BodyOverviewScreen(
                                     onNotify("Samsung Health not installed")
                                 }
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            accentColor = CyberColors.AcidMint,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("S. Health", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text("S. HEALTH", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }
@@ -749,7 +643,225 @@ fun BodyOverviewScreen(
             }
         }
 
-        // 5. BF Estimate Card (clean label: simply "BF ESTIMATE")
+        // 5. Weight Log (with Graph + History Collapsed by Default)
+        item {
+            CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Scale,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "WEIGHT LOG",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = "${achievements.goalPhaseWeeksAdhered} WK STREAK",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyberColors.AcidMint,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Cutting / Maintaining / Bulking goal selector
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    FilterChip(
+                        selected = calorieGoalMode.isCut,
+                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.CUT) },
+                        label = { Text("Cutting", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = !calorieGoalMode.isCut && !calorieGoalMode.isBulk,
+                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.MAINTENANCE) },
+                        label = { Text("Maintaining", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = calorieGoalMode.isBulk,
+                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.BULK) },
+                        label = { Text("Bulking", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // Live On-Goal / Off-Goal Status Banner
+                val statusColor = when (weightGoalEval.status) {
+                    WeightGoalStatus.ON_GOAL -> CyberColors.AcidMint
+                    WeightGoalStatus.OFF_GOAL -> MaterialTheme.colorScheme.secondary
+                    WeightGoalStatus.NEED_DATA -> MaterialTheme.colorScheme.primary
+                }
+                Surface(
+                    shape = CyberButtonShape,
+                    color = statusColor.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = weightGoalEval.headline,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = CyberChipShape,
+                                color = statusColor.copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = weightGoalEval.status.badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = weightGoalEval.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Weight Trend Graph
+                Spacer(Modifier.height(10.dp))
+                MetricTrendLineChart(
+                    points = weightChartPoints,
+                    unitSuffix = weightUnit.symbol,
+                    accentColor = MaterialTheme.colorScheme.tertiary,
+                    emptyText = "Log weigh-ins to plot your weight trend graph."
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = quickWeightInput,
+                        onValueChange = { quickWeightInput = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Weight (${weightUnit.symbol})") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = quickWeightNote,
+                        onValueChange = { quickWeightNote = it },
+                        label = { Text("Note (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.2f)
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                CyberButton(
+                    enabled = (quickWeightInput.toDoubleOrNull() ?: 0.0) > 20.0,
+                    onClick = {
+                        val parsed = quickWeightInput.toDoubleOrNull() ?: return@CyberButton
+                        onLogQuickWeight(parsed, quickWeightNote)
+                        quickWeightNote = ""
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("REPORT WEIGHT")
+                }
+
+                // Collapsible Weight History (collapsed by default)
+                if (weightLogs.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { weightHistoryExpanded = !weightHistoryExpanded }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "WEIGHT HISTORY (${weightLogs.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                        Icon(
+                            imageVector = if (weightHistoryExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (weightHistoryExpanded) "Collapse weight history" else "Expand weight history",
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                    if (weightHistoryExpanded) {
+                        Spacer(Modifier.height(4.dp))
+                        weightLogs.take(15).forEach { w ->
+                            val d = dateFormatter.format(
+                                Instant.ofEpochMilli(w.recordedAtEpochMs).atZone(ZoneId.systemDefault())
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${weightUnit.format(w.weightKg)} • $d${if (w.note.isNotBlank()) " (${w.note})" else ""}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { onDeleteWeightLog(w.id) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete weight log",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. BF Estimate (with Graph + History Collapsed by Default)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -766,6 +878,15 @@ fun BodyOverviewScreen(
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
+
+                // BF% Trend Graph
+                Spacer(Modifier.height(8.dp))
+                MetricTrendLineChart(
+                    points = bfChartPoints,
+                    unitSuffix = "%",
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    emptyText = "Save BF check-ins to plot your body fat trend graph."
+                )
 
                 Spacer(Modifier.height(10.dp))
 
@@ -853,7 +974,7 @@ fun BodyOverviewScreen(
 
                 if (liveEstimate != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CyberButtonShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -902,7 +1023,7 @@ fun BodyOverviewScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                Button(
+                CyberButton(
                     enabled = liveEstimate != null,
                     onClick = {
                         onSaveMeasurement(
@@ -915,52 +1036,75 @@ fun BodyOverviewScreen(
                             isFemale
                         )
                     },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Save BF Estimate")
+                    Text("SAVE BF ESTIMATE")
                 }
-            }
-        }
 
-        if (measurements.isNotEmpty()) {
-            item {
-                Text(
-                    text = "BF ESTIMATE HISTORY",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            items(measurements.take(10), key = { it.id }) { m ->
-                val formattedDate = dateFormatter.format(
-                    Instant.ofEpochMilli(m.recordedAtEpochMs).atZone(ZoneId.systemDefault())
-                )
-                CyberCard(accentColor = MaterialTheme.colorScheme.outline) {
+                // Collapsible BF Estimate History (collapsed by default)
+                if (measurements.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { bfHistoryExpanded = !bfHistoryExpanded }
+                            .padding(vertical = 4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${weightUnit.format(m.weightKg)} • ${m.estimatedBodyFatPct}% BF",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                        Text(
+                            text = "BF ESTIMATE HISTORY (${measurements.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Icon(
+                            imageVector = if (bfHistoryExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (bfHistoryExpanded) "Collapse BF history" else "Expand BF history",
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    if (bfHistoryExpanded) {
+                        Spacer(Modifier.height(4.dp))
+                        measurements.take(15).forEach { m ->
+                            val formattedDate = dateFormatter.format(
+                                Instant.ofEpochMilli(m.recordedAtEpochMs).atZone(ZoneId.systemDefault())
                             )
-                            Text(
-                                text = "$formattedDate • Waist ${m.waistCm}cm / Neck ${m.neckCm}cm • LBM ${weightUnit.format(m.leanBodyMassKg)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { onDeleteMeasurement(m.id) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Delete measurement",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${m.estimatedBodyFatPct}% BF • ${weightUnit.format(m.weightKg)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "$formattedDate • W ${m.waistCm}cm / N ${m.neckCm}cm • LBM ${weightUnit.format(m.leanBodyMassKg)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteMeasurement(m.id) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Delete measurement",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -973,11 +1117,11 @@ fun BodyOverviewScreen(
 private fun EnergyPill(
     label: String,
     value: String,
-    color: androidx.compose.ui.graphics.Color,
+    color: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = CyberButtonShape,
         color = color.copy(alpha = 0.12f),
         modifier = modifier
     ) {

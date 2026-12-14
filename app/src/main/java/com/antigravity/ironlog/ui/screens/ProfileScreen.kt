@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -36,6 +37,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -63,7 +66,7 @@ import com.antigravity.ironlog.data.local.WeightLogEntity
 import com.antigravity.ironlog.data.model.CalorieGoalMode
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberCard
-import com.antigravity.ironlog.ui.components.CyberSectionHeader
+import com.antigravity.ironlog.ui.components.CyberChipShape
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.util.AchievementItem
 import com.antigravity.ironlog.util.AchievementsOverview
@@ -83,10 +86,12 @@ fun ProfileScreen(
     weightUnit: WeightUnit,
     calorieGoalMode: CalorieGoalMode,
     totalWorkouts: Int,
+    rpe11ModeEnabled: Boolean,
     onUpdateAthleteName: (String) -> Unit,
     onUpdateManualBodyFat: (Double) -> Unit,
     onUpdatePinnedLifts: (List<String>) -> Unit,
-    onUpdatePinnedAchievements: (List<String>) -> Unit
+    onUpdatePinnedAchievements: (List<String>) -> Unit,
+    onToggleRpe11Mode: (Boolean) -> Unit
 ) {
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showEditBfDialog by remember { mutableStateOf(false) }
@@ -152,14 +157,6 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item {
-            CyberSectionHeader(
-                title = "Profile",
-                subtitle = "ATHLETE DOSSIER // $totalWorkouts SESSIONS // ${calorieGoalMode.label.uppercase()}",
-                accentColor = MaterialTheme.colorScheme.primary
-            )
-        }
-
         // 1. Athlete Hero Banner with RPE 11 Skull Logo, Editable Name & Trophy Counts
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
@@ -510,6 +507,91 @@ fun ProfileScreen(
                                     .clip(RoundedCornerShape(3.dp))
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // 5. Unlockable RPE 11 MODE (greyed out until >= 1 Platinum Trophy earned!)
+        item {
+            val isUnlocked = achievements.platinumCount >= 1
+            val isActive = isUnlocked && rpe11ModeEnabled
+            val modeAccent = when {
+                isActive -> Color(0xFFFF1E3C)
+                isUnlocked -> CyberColors.PlatinumTrophy
+                else -> MaterialTheme.colorScheme.outline
+            }
+            Box(modifier = Modifier.alpha(if (isUnlocked) 1f else 0.56f)) {
+                CyberCard(accentColor = modeAccent) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = CyberChipShape,
+                                color = modeAccent.copy(alpha = 0.18f),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isUnlocked) Icons.Rounded.Whatshot else Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = modeAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "RPE 11 MODE",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 15.sp,
+                                        color = modeAccent,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        shape = CyberChipShape,
+                                        color = modeAccent.copy(alpha = 0.20f)
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                isActive -> "ACTIVE"
+                                                isUnlocked -> "UNLOCKED"
+                                                else -> "LOCKED"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = modeAccent,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = when {
+                                        isActive -> "Failure every set • Max aggression • Drop sets & partials enabled"
+                                        isUnlocked -> "Platinum unlocked! Engage to push every set to absolute failure."
+                                        else -> "Earn at least 1 Platinum trophy to unlock extreme failure coaching."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = isActive,
+                            enabled = isUnlocked,
+                            onCheckedChange = { onToggleRpe11Mode(it) }
+                        )
                     }
                 }
             }

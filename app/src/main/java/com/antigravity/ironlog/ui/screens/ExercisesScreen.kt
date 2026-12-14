@@ -53,8 +53,8 @@ import androidx.compose.ui.unit.dp
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.model.MuscleGroup
 import com.antigravity.ironlog.data.model.WeightUnit
+import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
-import com.antigravity.ironlog.ui.components.CyberSectionHeader
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.util.ExerciseGuidanceEngine
 import com.antigravity.ironlog.util.ExerciseLoadTier
@@ -108,33 +108,29 @@ fun ExercisesScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            CyberSectionHeader(
-                title = "Exercises",
-                subtitle = "${catalog.size} MOVEMENTS // CUES, MUSCLES & LOAD GUIDANCE",
-                accentColor = MaterialTheme.colorScheme.primary,
-                trailing = {
-                    FilledTonalButton(
-                        onClick = { showCustomDialog = true },
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Custom", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            )
-        }
-
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = { Text("Search exercise, muscle, or equipment...") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
-            )
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    placeholder = { Text("Search ${catalog.size} lifts...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    singleLine = true,
+                    shape = CyberButtonShape,
+                    modifier = Modifier.weight(1f)
+                )
+                FilledTonalButton(
+                    onClick = { showCustomDialog = true },
+                    shape = CyberButtonShape,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add custom exercise", modifier = Modifier.size(22.dp))
+                }
+            }
         }
 
         item {

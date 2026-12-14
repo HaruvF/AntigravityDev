@@ -15,7 +15,8 @@ enum class SuggestionActionType(val badge: String) {
     ADD_SET("ADD SET"),
     TEMPO_PAUSE("PAUSE / TEMPO"),
     AMRAP_FINISHER("AMRAP FINISH"),
-    DELOAD_CHECK("LOCK IN")
+    DELOAD_CHECK("LOCK IN"),
+    RPE11_FAILURE("RPE 11 // FAILURE")
 }
 
 data class OverloadSuggestion(
@@ -31,7 +32,9 @@ data class OverloadSuggestion(
     val lastWeightKg: Double,
     val lastAvgReps: Int,
     val backOffWeightKg: Double? = null,
-    val backOffReps: Int? = null
+    val backOffReps: Int? = null,
+    val isRpe11Mode: Boolean = false,
+    val priorityScore: Int = 50
 )
 
 object ProgressiveOverloadEngine {
@@ -57,7 +60,8 @@ object ProgressiveOverloadEngine {
 
     /**
      * Finds the last-session overload suggestion for an active exercise using exact match first,
-     * then order-independent token matching so template/catalog names match imported workout history.
+     * then canonical deduplicator / order-independent token matching so template/catalog names
+     * match imported workout history seamlessly.
      */
     fun findSuggestionFor(
         exerciseName: String,
@@ -67,14 +71,18 @@ object ProgressiveOverloadEngine {
         suggestions.firstOrNull { it.exerciseName.equals(exerciseName, ignoreCase = true) }
             ?.let { return it }
 
+        val targetCanonical = ExerciseDeduplicator.canonicalKey(exerciseName)
+        if (targetCanonical.isNotEmpty()) {
+            suggestions.firstOrNull { ExerciseDeduplicator.canonicalKey(it.exerciseName) == targetCanonical }
+                ?.let { return it }
+        }
+
         val targetTokens = normalizeExerciseTokens(exerciseName)
         if (targetTokens.isEmpty()) return null
 
-        // Exact token-set match (e.g. "Barbell Bench Press" <-> "Bench Press (Barbell)")
         suggestions.firstOrNull { normalizeExerciseTokens(it.exerciseName) == targetTokens }
             ?.let { return it }
 
-        // Fallback: core name without generic equipment words if >= 2 tokens match cleanly
         val equipmentWords = setOf("barbell", "dumbbell", "cable", "machine", "smith", "kettlebell", "band", "bodyweight")
         val targetCore = targetTokens - equipmentWords
         if (targetCore.size >= 2) {
@@ -87,26 +95,34 @@ object ProgressiveOverloadEngine {
     }
 
     /**
-     * Aggressive RPE 11 progressive overload coach with rich training & voice variations.
-     * Always bases next weight, reps, sets, or intensity technique strictly on the LAST time
-     * you performed the exercise (never on an older all-time personal best).
+     * Smart progressive overload coach.
+     * - Anchors next target weight/reps strictly on the LAST time you performed the exercise
+     *   (never on an older all-time PR).
+     * - Uses recent multi-session history (up to last 3 sessions) to detect plateaus/stalls,
+     *   within-session fatigue drop-offs, and >14-day layoffs so recommendations are genuinely smart.
+     * - When [rpe11Mode] is active (unlocked at >= 1 Platinum trophy), cranks intensity to
+     *   maximum — pushing every working set to true failure / beyond-failure techniques.
      */
     fun generateSuggestions(
         completedWorkouts: List<WorkoutWithSets>,
         catalogLookup: Map<String, ExerciseCatalogEntity> = emptyMap(),
         weightUnit: WeightUnit = WeightUnit.KG,
-        limit: Int = Int.MAX_VALUE
+        limit: Int = Int.MAX_VALUE,
+        rpe11Mode: Boolean = false,
+        nowEpochMs: Long = System.currentTimeMillis()
     ): List<OverloadSuggestion> {
-        data class LastExerciseSession(
+        data class ExerciseSessionSnapshot(
             val startedAt: Long,
             val muscleGroup: MuscleGroup,
             val workingWeightKg: Double,
             val workingAvgReps: Int,
             val workingMaxReps: Int,
-            val workingSetCount: Int
+            val workingMinReps: Int,
+            val workingSetCount: Int,
+            val avgRpe: Double?
         )
 
-        val latestByExercise = LinkedHashMap<String, LastExerciseSession>()
+        val historyByExercise = LinkedHashMap<String, MutableList<ExerciseSessionSnapshot>>()
 
         OutlierFilter.cleanWorkouts(completedWorkouts)
             .sortedByDescending { it.workout.startedAtEpochMs }
@@ -115,11 +131,10 @@ object ProgressiveOverloadEngine {
                     .filter { it.reps > 0 }
                     .groupBy { it.exerciseName }
                     .forEach { (exerciseName, sets) ->
-                        // Keep ONLY the most recent completed session for this exercise
-                        if (latestByExercise.containsKey(exerciseName)) return@forEach
+                        val bucket = historyByExercise.getOrPut(exerciseName) { mutableListOf() }
+                        if (bucket.size >= 3) return@forEach // Keep up to last 3 sessions for smart trend detection
 
                         val topWeight = sets.maxOf { it.weightKg }
-                        // Focus on working sets at/near the session's top load so warmups don't skew reps
                         val workingSets = if (topWeight > 0.0) {
                             sets.filter { it.weightKg >= topWeight * 0.90 }.ifEmpty { sets }
                         } else {
@@ -127,35 +142,89 @@ object ProgressiveOverloadEngine {
                         }
                         val avgReps = workingSets.map { it.reps }.average().roundToInt().coerceAtLeast(1)
                         val maxReps = workingSets.maxOf { it.reps }
+                        val minReps = workingSets.minOf { it.reps }
+                        val rpes = workingSets.mapNotNull { it.rpe }
+                        val avgRpe = if (rpes.isNotEmpty()) rpes.average() else null
                         val group = MuscleGroup.fromNameOrDefault(sets.first().muscleGroup)
 
-                        latestByExercise[exerciseName] = LastExerciseSession(
-                            startedAt = workout.workout.startedAtEpochMs,
-                            muscleGroup = group,
-                            workingWeightKg = topWeight,
-                            workingAvgReps = avgReps,
-                            workingMaxReps = maxReps,
-                            workingSetCount = workingSets.size
+                        bucket.add(
+                            ExerciseSessionSnapshot(
+                                startedAt = workout.workout.startedAtEpochMs,
+                                muscleGroup = group,
+                                workingWeightKg = topWeight,
+                                workingAvgReps = avgReps,
+                                workingMaxReps = maxReps,
+                                workingMinReps = minReps,
+                                workingSetCount = workingSets.size,
+                                avgRpe = avgRpe
+                            )
                         )
                     }
             }
 
         val suggestions = mutableListOf<OverloadSuggestion>()
 
-        for ((exerciseName, latest) in latestByExercise) {
+        for ((exerciseName, sessions) in historyByExercise) {
+            val latest = sessions.first()
+            val prev = sessions.getOrNull(1)
             val catalogEntry = catalogLookup[exerciseName.lowercase(Locale.US)]
+            val lowerName = exerciseName.lowercase(Locale.US)
             val isCompound = catalogEntry?.isCompound ?: (
                 latest.muscleGroup in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST)
                 )
-            val incrementKg = if (isCompound && latest.workingWeightKg >= 20.0) 2.5 else 1.25
+            val isHeavyLower = isCompound && (
+                lowerName.contains("squat") || lowerName.contains("deadlift") || lowerName.contains("leg press")
+                )
+
+            val baseIncrementKg = when {
+                isCompound && latest.workingWeightKg >= 20.0 -> 2.5
+                else -> 1.25
+            }
             val weightUpRepThreshold = if (isCompound) 8 else 10
-            val seed = abs(exerciseName.lowercase(Locale.US).hashCode() xor (latest.startedAt / 1000L).toInt())
+            val seed = abs(lowerName.hashCode() xor (latest.startedAt / 1000L).toInt())
 
             val lastWeightStr = weightUnit.format(latest.workingWeightKg)
             val lastSummary = if (latest.workingWeightKg == 0.0) {
                 "Last: BW × ${latest.workingAvgReps} (${latest.workingSetCount} sets)"
             } else {
                 "Last: $lastWeightStr × ${latest.workingAvgReps} (${latest.workingSetCount} sets)"
+            }
+
+            // Smart trend signals from last 2 sessions + intra-session rep spread
+            val isStalled = prev != null &&
+                abs(latest.workingWeightKg - prev.workingWeightKg) <= 0.5 &&
+                latest.workingAvgReps <= prev.workingAvgReps &&
+                latest.workingWeightKg > 0.0
+            val hadHighFatigueDrop = latest.workingSetCount >= 3 &&
+                latest.workingMaxReps >= 6 &&
+                (latest.workingMaxReps - latest.workingMinReps) >= 4
+            val daysSinceLast = ((nowEpochMs - latest.startedAt) / 86_400_000L).coerceAtLeast(0L)
+            val isLongLayoff = daysSinceLast in 18L..365L && latest.workingWeightKg > 0.0
+            val easyRpe = latest.avgRpe != null && latest.avgRpe <= 7.0
+
+            val basePriority = (if (isCompound) 70 else 45) +
+                (if (isStalled) 20 else 0) +
+                (if (latest.workingAvgReps >= weightUpRepThreshold) 15 else 0)
+
+            // === RPE 11 MODE: ALL-OUT FAILURE PROTOCOL ===
+            if (rpe11Mode) {
+                val rpe11Sug = buildRpe11Suggestion(
+                    exerciseName = exerciseName,
+                    muscleGroup = latest.muscleGroup,
+                    isCompound = isCompound,
+                    isHeavyLower = isHeavyLower,
+                    workingWeightKg = latest.workingWeightKg,
+                    workingAvgReps = latest.workingAvgReps,
+                    workingMaxReps = latest.workingMaxReps,
+                    workingSetCount = latest.workingSetCount,
+                    lastWeightStr = lastWeightStr,
+                    lastSummary = lastSummary,
+                    weightUnit = weightUnit,
+                    seed = seed,
+                    priority = basePriority + 25
+                )
+                suggestions.add(rpe11Sug)
+                continue
             }
 
             val suggestion = when {
@@ -165,9 +234,9 @@ object ProgressiveOverloadEngine {
                     val (headline, rationale) = pickVariant(
                         seed,
                         listOf(
-                            "Next workout you're hitting $targetReps reps × ${latest.workingSetCount} sets." to
+                            "Hit $targetReps strict reps × ${latest.workingSetCount} sets." to
                                 "$lastSummary. Push past the burn and claim +2 clean reps.",
-                            "Own $targetReps strict reps per set — zero kipping." to
+                            "Own $targetReps controlled reps per set — zero kipping." to
                                 "$lastSummary. Full lockout, slow lowering, beat last session by +2.",
                             "Attack $targetReps reps every set until gravity quits." to
                                 "$lastSummary. Add +2 reps or strap on weight once you clear 15."
@@ -184,34 +253,99 @@ object ProgressiveOverloadEngine {
                         suggestedReps = targetReps,
                         suggestedSets = latest.workingSetCount,
                         lastWeightKg = 0.0,
-                        lastAvgReps = latest.workingAvgReps
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority
                     )
                 }
 
-                // 2. Cleared rep ceiling -> Load Up heavier plates!
+                // 2. Smart Layoff Re-Entry (> 18 days off on this lift) -> lock in load cleanly
+                isLongLayoff && latest.workingAvgReps < weightUpRepThreshold -> {
+                    OverloadSuggestion(
+                        exerciseName = exerciseName,
+                        muscleGroup = latest.muscleGroup,
+                        actionType = SuggestionActionType.DELOAD_CHECK,
+                        headline = "Re-groove $lastWeightStr × ${latest.workingAvgReps} crisp reps (${daysSinceLast}d gap).",
+                        rationale = "$lastSummary. Been $daysSinceLast days — match your load with sharp technique, then push up next session.",
+                        lastSummary = lastSummary,
+                        suggestedWeightKg = latest.workingWeightKg,
+                        suggestedReps = latest.workingAvgReps,
+                        suggestedSets = latest.workingSetCount,
+                        lastWeightKg = latest.workingWeightKg,
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority + 5
+                    )
+                }
+
+                // 3. Smart Plateau Breaker (stalled 2+ consecutive sessions at same weight/reps)
+                isStalled && isCompound && latest.workingWeightKg >= 40.0 && latest.workingSetCount >= 3 -> {
+                    val topWeight = roundToPlateStep(latest.workingWeightKg + baseIncrementKg)
+                    val backOffWeight = roundToPlateStep(latest.workingWeightKg * 0.90)
+                    val topReps = (latest.workingAvgReps - 1).coerceAtLeast(3)
+                    val backOffReps = latest.workingAvgReps + 1
+                    val topStr = weightUnit.format(topWeight)
+                    val backOffStr = weightUnit.format(backOffWeight)
+                    OverloadSuggestion(
+                        exerciseName = exerciseName,
+                        muscleGroup = latest.muscleGroup,
+                        actionType = SuggestionActionType.TOP_SET_BACKOFF,
+                        headline = "Plateau breaker: 1 heavy top set $topStr × $topReps, then back off to $backOffStr × $backOffReps.",
+                        rationale = "$lastSummary (flat 2 sessions). Over-reach on set 1 to spark adaptation, then accumulate clean volume.",
+                        lastSummary = lastSummary,
+                        suggestedWeightKg = topWeight,
+                        suggestedReps = topReps,
+                        suggestedSets = latest.workingSetCount,
+                        lastWeightKg = latest.workingWeightKg,
+                        lastAvgReps = latest.workingAvgReps,
+                        backOffWeightKg = backOffWeight,
+                        backOffReps = backOffReps,
+                        priorityScore = basePriority + 20
+                    )
+                }
+
+                isStalled && !isCompound -> {
+                    val targetReps = latest.workingAvgReps + 2
+                    OverloadSuggestion(
+                        exerciseName = exerciseName,
+                        muscleGroup = latest.muscleGroup,
+                        actionType = SuggestionActionType.AMRAP_FINISHER,
+                        headline = "Stall breaker: match $lastWeightStr, then push final set to $targetReps+ AMRAP.",
+                        rationale = "$lastSummary (flat 2 sessions). Take the last set all the way to failure with 2-sec eccentrics to force growth.",
+                        lastSummary = lastSummary,
+                        suggestedWeightKg = latest.workingWeightKg,
+                        suggestedReps = targetReps,
+                        suggestedSets = latest.workingSetCount,
+                        lastWeightKg = latest.workingWeightKg,
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority + 15
+                    )
+                }
+
+                // 4. Cleared rep ceiling OR low RPE -> Load Up heavier plates!
                 latest.workingAvgReps >= weightUpRepThreshold ||
-                    (latest.workingMaxReps >= weightUpRepThreshold + 2 && latest.workingSetCount >= 3) -> {
-                    val nextWeight = roundToPlateStep(latest.workingWeightKg + incrementKg)
+                    (latest.workingMaxReps >= weightUpRepThreshold + 2 && latest.workingSetCount >= 3) ||
+                    (easyRpe && latest.workingAvgReps >= weightUpRepThreshold - 2) -> {
+                    val nextWeight = roundToPlateStep(latest.workingWeightKg + baseIncrementKg)
                     val targetReps = if (isCompound) {
                         (latest.workingAvgReps - 2).coerceIn(5, 8)
                     } else {
                         (latest.workingAvgReps - 2).coerceIn(8, 12)
                     }
                     val nextStr = weightUnit.format(nextWeight)
-                    val incStr = weightUnit.format(incrementKg)
+                    val incStr = weightUnit.format(baseIncrementKg)
+                    val rpeHint = if (easyRpe) " (last RPE %.1f had reps in reserve)".format(latest.avgRpe) else ""
                     val (headline, rationale) = pickVariant(
                         seed,
                         listOf(
                             "Next workout you're hitting $nextStr × $targetReps. No excuses." to
-                                "$lastSummary. You outgrew $lastWeightStr — slap +$incStr on and move it.",
+                                "$lastSummary$rpeHint. You outgrew $lastWeightStr — slap +$incStr on and move it.",
                             "Load $nextStr and bury $targetReps clean reps." to
-                                "$lastSummary. Time to graduate weight — add +$incStr and command every rep.",
+                                "$lastSummary$rpeHint. Time to graduate weight — add +$incStr and command every rep.",
                             "Step up to $nextStr × $targetReps — earn the new floor." to
-                                "$lastSummary. You owned the rep cap; bump +$incStr and build strength.",
+                                "$lastSummary$rpeHint. You owned the rep cap; bump +$incStr and build strength.",
                             "Throw +$incStr on the bar: $nextStr × $targetReps today." to
-                                "$lastSummary. Stay tight on the eccentric and explode out of the bottom.",
+                                "$lastSummary$rpeHint. Stay tight on the eccentric and explode out of the bottom.",
                             "Upgrade to $nextStr for $targetReps savage reps." to
-                                "$lastSummary. Last session was too light — make $nextStr your new normal."
+                                "$lastSummary$rpeHint. Last session was too light — make $nextStr your new normal."
                         )
                     )
                     OverloadSuggestion(
@@ -225,14 +359,34 @@ object ProgressiveOverloadEngine {
                         suggestedReps = targetReps,
                         suggestedSets = latest.workingSetCount,
                         lastWeightKg = latest.workingWeightKg,
-                        lastAvgReps = latest.workingAvgReps
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority + 15
                     )
                 }
 
-                // 3. Heavy compound in strength zone (3-5 reps, 3+ sets, >= 50 kg) -> Top Set + Back-Off variation!
+                // 5. High fatigue drop-off across sets last session -> consolidate reps + rest longer
+                hadHighFatigueDrop -> {
+                    val targetReps = (latest.workingAvgReps + 1).coerceAtMost(latest.workingMaxReps)
+                    OverloadSuggestion(
+                        exerciseName = exerciseName,
+                        muscleGroup = latest.muscleGroup,
+                        actionType = SuggestionActionType.DELOAD_CHECK,
+                        headline = "Consolidate $lastWeightStr × $targetReps across all ${latest.workingSetCount} sets (+30s rest).",
+                        rationale = "$lastSummary (reps dropped ${latest.workingMaxReps}→${latest.workingMinReps}). Add 30s rest so every set stays strong before loading up.",
+                        lastSummary = lastSummary,
+                        suggestedWeightKg = latest.workingWeightKg,
+                        suggestedReps = targetReps,
+                        suggestedSets = latest.workingSetCount,
+                        lastWeightKg = latest.workingWeightKg,
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority + 8
+                    )
+                }
+
+                // 6. Heavy compound in strength zone (3-5 reps, 3+ sets, >= 50 kg) -> Top Set + Back-Off wave
                 isCompound && latest.workingWeightKg >= 50.0 && latest.workingSetCount >= 3 &&
                     latest.workingAvgReps in 3..5 && seed % 2 == 0 -> {
-                    val topWeight = roundToPlateStep(latest.workingWeightKg + incrementKg)
+                    val topWeight = roundToPlateStep(latest.workingWeightKg + baseIncrementKg)
                     val backOffWeight = roundToPlateStep(latest.workingWeightKg * 0.90)
                     val topReps = latest.workingAvgReps
                     val topStr = weightUnit.format(topWeight)
@@ -261,11 +415,12 @@ object ProgressiveOverloadEngine {
                         lastWeightKg = latest.workingWeightKg,
                         lastAvgReps = latest.workingAvgReps,
                         backOffWeightKg = backOffWeight,
-                        backOffReps = topReps + 2
+                        backOffReps = topReps + 2,
+                        priorityScore = basePriority + 12
                     )
                 }
 
-                // 4. Low working volume (1-2 working sets) -> Add a full working set!
+                // 7. Low working volume (1-2 working sets) -> Add a full working set!
                 latest.workingSetCount <= 2 -> {
                     val nextSets = latest.workingSetCount + 1
                     val (headline, rationale) = pickVariant(
@@ -290,11 +445,12 @@ object ProgressiveOverloadEngine {
                         suggestedReps = latest.workingAvgReps,
                         suggestedSets = nextSets,
                         lastWeightKg = latest.workingWeightKg,
-                        lastAvgReps = latest.workingAvgReps
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority
                     )
                 }
 
-                // 5. Isolation with 4+ working sets at 8-9 reps -> AMRAP Finisher variation!
+                // 8. Isolation with 4+ working sets at 8-9 reps -> AMRAP Finisher variation!
                 !isCompound && latest.workingSetCount >= 4 && latest.workingAvgReps in 8..9 -> {
                     val targetReps = latest.workingAvgReps + 2
                     val (headline, rationale) = pickVariant(
@@ -303,7 +459,7 @@ object ProgressiveOverloadEngine {
                             "Match $lastWeightStr × ${latest.workingAvgReps}, then take the final set to $targetReps+ AMRAP." to
                                 "$lastSummary. Empty the tank on set #${latest.workingSetCount} — earn the weight jump.",
                             "Hold $lastWeightStr and blow past $targetReps reps on your finisher set." to
-                                "$lastSummary. Strict control early, full RPE 11 squeeze on the final set."
+                                "$lastSummary. Strict control early, full RPE 10 squeeze on the final set."
                         )
                     )
                     OverloadSuggestion(
@@ -317,11 +473,12 @@ object ProgressiveOverloadEngine {
                         suggestedReps = targetReps,
                         suggestedSets = latest.workingSetCount,
                         lastWeightKg = latest.workingWeightKg,
-                        lastAvgReps = latest.workingAvgReps
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority
                     )
                 }
 
-                // 6. Pause / Tempo overload variation on select 3+ set lifts (mid-rep range)
+                // 9. Pause / Tempo overload variation on select 3+ set isolations
                 !isCompound && latest.workingSetCount >= 3 && latest.workingAvgReps in 6..8 && seed % 3 == 0 -> {
                     val nextReps = latest.workingAvgReps + 1
                     val (headline, rationale) = pickVariant(
@@ -344,11 +501,12 @@ object ProgressiveOverloadEngine {
                         suggestedReps = nextReps,
                         suggestedSets = latest.workingSetCount,
                         lastWeightKg = latest.workingWeightKg,
-                        lastAvgReps = latest.workingAvgReps
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority
                     )
                 }
 
-                // 7. Default: Beat last session by +1 rep at the same working weight
+                // 10. Default: Beat last session by +1 rep at the same working weight
                 else -> {
                     val nextReps = latest.workingAvgReps + 1
                     val (headline, rationale) = pickVariant(
@@ -377,7 +535,8 @@ object ProgressiveOverloadEngine {
                         suggestedReps = nextReps,
                         suggestedSets = latest.workingSetCount,
                         lastWeightKg = latest.workingWeightKg,
-                        lastAvgReps = latest.workingAvgReps
+                        lastAvgReps = latest.workingAvgReps,
+                        priorityScore = basePriority
                     )
                 }
             }
@@ -386,6 +545,95 @@ object ProgressiveOverloadEngine {
         }
 
         return suggestions.take(limit)
+    }
+
+    /**
+     * Unlocked Platinum-tier RPE 11 MODE: ruthless failure-every-set overload targets.
+     */
+    private fun buildRpe11Suggestion(
+        exerciseName: String,
+        muscleGroup: MuscleGroup,
+        isCompound: Boolean,
+        isHeavyLower: Boolean,
+        workingWeightKg: Double,
+        workingAvgReps: Int,
+        workingMaxReps: Int,
+        workingSetCount: Int,
+        lastWeightStr: String,
+        lastSummary: String,
+        weightUnit: WeightUnit,
+        seed: Int,
+        priority: Int
+    ): OverloadSuggestion {
+        if (workingWeightKg == 0.0) {
+            val targetReps = workingAvgReps + 3
+            return OverloadSuggestion(
+                exerciseName = exerciseName,
+                muscleGroup = muscleGroup,
+                actionType = SuggestionActionType.RPE11_FAILURE,
+                headline = "RPE 11: $targetReps+ reps to TRUE FAILURE every set + 3 forced partials.",
+                rationale = "$lastSummary. Don't stop when it burns — stop when the muscle physically locks out.",
+                lastSummary = lastSummary,
+                suggestedWeightKg = 0.0,
+                suggestedReps = targetReps,
+                suggestedSets = workingSetCount.coerceAtLeast(3),
+                lastWeightKg = 0.0,
+                lastAvgReps = workingAvgReps,
+                isRpe11Mode = true,
+                priorityScore = priority
+            )
+        }
+
+        val aggressiveJump = when {
+            isHeavyLower && workingWeightKg >= 80.0 -> 5.0
+            isCompound -> 2.5
+            workingWeightKg >= 20.0 -> 2.5
+            else -> 1.25
+        }
+        val shouldBumpWeight = workingAvgReps >= (if (isCompound) 5 else 8) || workingMaxReps >= 8
+        val targetWeight = if (shouldBumpWeight) {
+            roundToPlateStep(workingWeightKg + aggressiveJump)
+        } else {
+            workingWeightKg
+        }
+        val targetReps = if (shouldBumpWeight) {
+            workingAvgReps.coerceAtLeast(if (isCompound) 4 else 8)
+        } else {
+            workingAvgReps + 2
+        }
+        val dropWeight = roundToPlateStep((targetWeight * 0.75).coerceAtLeast(1.25))
+        val targetStr = weightUnit.format(targetWeight)
+        val dropStr = weightUnit.format(dropWeight)
+
+        val (headline, rationale) = pickVariant(
+            seed,
+            listOf(
+                "RPE 11: Load $targetStr × $targetReps+ — take EVERY set to absolute failure." to
+                    "$lastSummary. Zero reps in reserve. On your final set, rest-pause 15s and squeeze 3 more.",
+                "RPE 11: Attack $targetStr × $targetReps+ to mechanical failure, then drop to $dropStr to burn out." to
+                    "$lastSummary. Go war-mode on every set — fight through the sticking point until you can't move it.",
+                "RPE 11: Crush $targetStr × $targetReps+ EVERY SET to failure + lengthened partials." to
+                    "$lastSummary. Leave the gym empty. Full intensity, full stretch, zero mercy."
+            )
+        )
+
+        return OverloadSuggestion(
+            exerciseName = exerciseName,
+            muscleGroup = muscleGroup,
+            actionType = SuggestionActionType.RPE11_FAILURE,
+            headline = headline,
+            rationale = rationale,
+            lastSummary = lastSummary,
+            suggestedWeightKg = targetWeight,
+            suggestedReps = targetReps,
+            suggestedSets = workingSetCount.coerceAtLeast(3),
+            lastWeightKg = workingWeightKg,
+            lastAvgReps = workingAvgReps,
+            backOffWeightKg = dropWeight,
+            backOffReps = targetReps + 4,
+            isRpe11Mode = true,
+            priorityScore = priority
+        )
     }
 
     private fun <T> pickVariant(seed: Int, options: List<T>): T {

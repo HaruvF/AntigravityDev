@@ -15,9 +15,11 @@ import com.antigravity.ironlog.data.local.WorkoutTemplateEntity
 import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
 import com.antigravity.ironlog.data.local.WorkoutWithSets
 import com.antigravity.ironlog.data.model.MuscleGroup
+import com.antigravity.ironlog.data.model.SampleWorkoutPack
 import com.antigravity.ironlog.data.model.TemplateExerciseDraft
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.util.BodyMetricsCalculator
+import com.antigravity.ironlog.util.ExerciseDeduplicator
 import kotlinx.coroutines.flow.Flow
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -43,32 +45,89 @@ class WorkoutRepository(
         }
         dao.normalizeImportedEquipment()
         seedDefaultTemplatesIfMissing()
+        deduplicateExerciseDatabase()
+    }
+
+    /**
+     * Merges any duplicate exercises across the catalog, workout history, and templates
+     * (e.g. "Deadlift (Barbell)" -> "Barbell Deadlift", "Squats - With Bands" -> "Squat with Bands")
+     * without losing any logged sets or templates.
+     */
+    suspend fun deduplicateExerciseDatabase() {
+        val catalog = dao.getExerciseCatalogOnce()
+        if (catalog.isEmpty()) return
+
+        // 1. Merge duplicate rows inside exercise_catalog
+        val dupGroups = ExerciseDeduplicator.findDuplicateGroups(catalog)
+        for ((winner, duplicates) in dupGroups) {
+            for (dup in duplicates) {
+                if (!dup.name.equals(winner.name, ignoreCase = true)) {
+                    dao.renameExerciseInSets(dup.name, winner.name)
+                    dao.renameExerciseInTemplates(dup.name, winner.name)
+                }
+                dao.deleteCatalogExerciseById(dup.id)
+            }
+        }
+
+        // 2. Canonicalize any remaining set or template exercise names against the cleaned catalog
+        val cleanedCatalog = if (dupGroups.isNotEmpty()) dao.getExerciseCatalogOnce() else catalog
+        for (rawName in dao.getDistinctSetExerciseNames()) {
+            val canonical = ExerciseDeduplicator.resolveCanonicalName(rawName, cleanedCatalog)
+            if (canonical != rawName) {
+                dao.renameExerciseInSets(rawName, canonical)
+            }
+        }
+        for (rawName in dao.getDistinctTemplateExerciseNames()) {
+            val canonical = ExerciseDeduplicator.resolveCanonicalName(rawName, cleanedCatalog)
+            if (canonical != rawName) {
+                dao.renameExerciseInTemplates(rawName, canonical)
+            }
+        }
     }
 
     suspend fun syncExerciseDatabaseFromInternet(): Result<Int> {
         return ExerciseDbLoader.fetchOnlineExercises().map { fetched ->
             if (fetched.isNotEmpty()) {
-                dao.insertCatalogExercises(fetched)
+                val existing = dao.getExerciseCatalogOnce()
+                val existingKeys = existing.map { ExerciseDeduplicator.canonicalKey(it.name) }.toHashSet()
+                val uniqueFetched = mutableListOf<ExerciseCatalogEntity>()
+                for (item in fetched) {
+                    val key = ExerciseDeduplicator.canonicalKey(item.name)
+                    if (key.isNotEmpty() && existingKeys.add(key)) {
+                        uniqueFetched.add(item)
+                    }
+                }
+                if (uniqueFetched.isNotEmpty()) {
+                    dao.insertCatalogExercises(uniqueFetched)
+                }
+                deduplicateExerciseDatabase()
+                uniqueFetched.size
+            } else {
+                0
             }
-            fetched.size
         }
     }
 
     suspend fun addCustomExercise(name: String, muscleGroup: MuscleGroup) {
         val trimmed = name.trim()
-        if (trimmed.isNotEmpty()) {
-            dao.upsertCatalogExercise(
-                ExerciseCatalogEntity(
-                    name = trimmed,
-                    muscleGroup = muscleGroup.name,
-                    equipment = "custom",
-                    category = "strength",
-                    metValue = BodyMetricsCalculator.inferExerciseMet(trimmed, muscleGroup),
-                    isCompound = muscleGroup in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST),
-                    isCustom = true
-                )
-            )
+        if (trimmed.isEmpty()) return
+        val existingCatalog = dao.getExerciseCatalogOnce()
+        val resolved = ExerciseDeduplicator.resolveCanonicalName(trimmed, existingCatalog)
+        // If an equivalent exercise already exists in the catalog, don't create a duplicate
+        if (existingCatalog.any { it.name.equals(resolved, ignoreCase = true) }) {
+            return
         }
+        dao.upsertCatalogExercise(
+            ExerciseCatalogEntity(
+                name = trimmed,
+                muscleGroup = muscleGroup.name,
+                equipment = "custom",
+                category = "strength",
+                metValue = BodyMetricsCalculator.inferExerciseMet(trimmed, muscleGroup),
+                isCompound = muscleGroup in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST),
+                isCustom = true
+            )
+        )
     }
 
     suspend fun createCustomTemplate(
@@ -126,7 +185,7 @@ class WorkoutRepository(
             )
         )
         val sets = buildList {
-            exercises.forEach { ex ->
+            exercises.forEachIndexed { exIdx, ex ->
                 for (setNum in 1..ex.defaultSets.coerceIn(1, 10)) {
                     add(
                         ExerciseSetEntity(
@@ -136,6 +195,7 @@ class WorkoutRepository(
                             setNumber = setNum,
                             reps = ex.defaultReps,
                             weightKg = ex.defaultWeightKg,
+                            exerciseOrder = exIdx,
                             isCompleted = false
                         )
                     )
@@ -150,6 +210,10 @@ class WorkoutRepository(
 
     suspend fun deleteTemplate(templateId: Long) {
         dao.deleteTemplateById(templateId)
+    }
+
+    suspend fun deleteTemplateExercise(exerciseId: Long) {
+        dao.deleteTemplateExerciseById(exerciseId)
     }
 
     suspend fun startEmptyWorkout(name: String = "Quick Session"): Long {
@@ -170,7 +234,7 @@ class WorkoutRepository(
             )
         )
         val sets = buildList {
-            template.exercises.sortedBy { it.orderIndex }.forEach { ex ->
+            template.exercises.sortedBy { it.orderIndex }.forEachIndexed { exIdx, ex ->
                 for (setNum in 1..ex.defaultSets) {
                     add(
                         ExerciseSetEntity(
@@ -180,6 +244,7 @@ class WorkoutRepository(
                             setNumber = setNum,
                             reps = ex.defaultReps,
                             weightKg = ex.defaultWeightKg,
+                            exerciseOrder = exIdx,
                             isCompleted = false
                         )
                     )
@@ -200,6 +265,11 @@ class WorkoutRepository(
                 startedAtEpochMs = now
             )
         )
+        val orderByName = source.sets
+            .groupBy { it.exerciseName }
+            .keys
+            .withIndex()
+            .associate { it.value to it.index }
         val copiedSets = source.sets.map { s ->
             ExerciseSetEntity(
                 workoutId = workoutId,
@@ -209,6 +279,8 @@ class WorkoutRepository(
                 reps = s.reps,
                 weightKg = s.weightKg,
                 durationSeconds = s.durationSeconds,
+                notes = s.notes,
+                exerciseOrder = orderByName[s.exerciseName] ?: s.exerciseOrder,
                 isCompleted = false,
                 completedAtEpochMs = null
             )
@@ -268,6 +340,13 @@ class WorkoutRepository(
         val existing = dao.getSetsForExercise(workoutId, exerciseName)
         val nextSetNumber = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
         val lastSet = existing.lastOrNull()
+        val order = if (lastSet != null) {
+            lastSet.exerciseOrder
+        } else {
+            val allSets = dao.getSetsForWorkout(workoutId)
+            val distinctCount = allSets.map { it.exerciseName }.distinct().size
+            maxOf((allSets.maxOfOrNull { it.exerciseOrder } ?: -1) + 1, distinctCount)
+        }
         dao.insertSet(
             ExerciseSetEntity(
                 workoutId = workoutId,
@@ -277,9 +356,38 @@ class WorkoutRepository(
                 reps = lastSet?.reps ?: defaultReps,
                 weightKg = lastSet?.weightKg ?: defaultWeightKg,
                 notes = lastSet?.notes.orEmpty(),
+                exerciseOrder = order,
                 isCompleted = false
             )
         )
+    }
+
+    suspend fun moveExerciseInWorkout(workoutId: Long, exerciseName: String, delta: Int) {
+        val allSets = dao.getSetsForWorkout(workoutId)
+        val orderedNames = allSets
+            .groupBy { it.exerciseName }
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<String, List<ExerciseSetEntity>>> { entry ->
+                    entry.value.minOf { it.exerciseOrder }
+                }.thenBy { entry ->
+                    entry.value.minOf { it.id }
+                }
+            )
+            .map { it.key }
+            .toMutableList()
+
+        val currentIdx = orderedNames.indexOf(exerciseName)
+        if (currentIdx == -1) return
+        val targetIdx = (currentIdx + delta).coerceIn(0, orderedNames.lastIndex)
+        if (targetIdx == currentIdx) return
+
+        val moved = orderedNames.removeAt(currentIdx)
+        orderedNames.add(targetIdx, moved)
+
+        orderedNames.forEachIndexed { idx, name ->
+            dao.updateExerciseOrder(workoutId, name, idx)
+        }
     }
 
     suspend fun updateExerciseNote(workoutId: Long, exerciseName: String, note: String) {
@@ -294,6 +402,7 @@ class WorkoutRepository(
             .sortedBy { it.setNumber }
         val pending = existing.filter { !it.isCompleted }
         val inheritedNote = existing.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
+        val inheritedOrder = existing.firstOrNull()?.exerciseOrder ?: 0
 
         when (suggestion.actionType) {
             com.antigravity.ironlog.util.SuggestionActionType.TOP_SET_BACKOFF -> {
@@ -321,6 +430,7 @@ class WorkoutRepository(
                                 reps = backOffReps,
                                 weightKg = backOffWeight,
                                 notes = inheritedNote,
+                                exerciseOrder = inheritedOrder,
                                 isCompleted = false
                             )
                         )
@@ -338,6 +448,7 @@ class WorkoutRepository(
                                 reps = if (idx == 0) suggestion.suggestedReps else backOffReps,
                                 weightKg = if (idx == 0) suggestion.suggestedWeightKg else backOffWeight,
                                 notes = inheritedNote,
+                                exerciseOrder = inheritedOrder,
                                 isCompleted = false
                             )
                         )
@@ -472,25 +583,39 @@ class WorkoutRepository(
     }
 
     suspend fun importWorkoutCsv(rawCsv: String): Result<Pair<Int, Int>> {
-        val catalog = dao.getExerciseCatalogOnce()
-            .associateBy { it.name.lowercase(Locale.US) }
+        val catalogList = dao.getExerciseCatalogOnce()
+        val catalog = catalogList.associateBy { it.name.lowercase(Locale.US) }
 
         return CsvWorkoutImporter.parse(rawCsv, catalogLookup = catalog).map { parsed ->
             val existingTimestamps = dao.getAllWorkoutStartTimestamps().toHashSet()
-            val newWorkouts = parsed.workouts.filter {
-                it.workout.startedAtEpochMs !in existingTimestamps
-            }
-            // Add any exercises discovered in CSV into the local catalog
-            val newCatalogItems = parsed.discoveredExercises.map { (name, group) ->
-                ExerciseCatalogEntity(
-                    name = name,
-                    muscleGroup = group.name,
-                    equipment = "imported",
-                    category = if (group == MuscleGroup.CARDIO) "cardio" else "strength",
-                    metValue = BodyMetricsCalculator.inferExerciseMet(name, group),
-                    isCompound = group in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST),
-                    isCustom = false
-                )
+            val newWorkouts = parsed.workouts
+                .filter { it.workout.startedAtEpochMs !in existingTimestamps }
+                .map { w ->
+                    w.copy(
+                        sets = w.sets.map { s ->
+                            val canonical = ExerciseDeduplicator.resolveCanonicalName(s.exerciseName, catalogList)
+                            if (canonical != s.exerciseName) s.copy(exerciseName = canonical) else s
+                        }
+                    )
+                }
+
+            val existingKeys = catalogList.map { ExerciseDeduplicator.canonicalKey(it.name) }.toHashSet()
+            val newCatalogItems = parsed.discoveredExercises.mapNotNull { (rawName, group) ->
+                val canonical = ExerciseDeduplicator.resolveCanonicalName(rawName, catalogList)
+                val key = ExerciseDeduplicator.canonicalKey(canonical)
+                if (key.isEmpty() || !existingKeys.add(key)) {
+                    null
+                } else {
+                    ExerciseCatalogEntity(
+                        name = canonical,
+                        muscleGroup = group.name,
+                        equipment = "imported",
+                        category = if (group == MuscleGroup.CARDIO) "cardio" else "strength",
+                        metValue = BodyMetricsCalculator.inferExerciseMet(canonical, group),
+                        isCompound = group in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST),
+                        isCustom = false
+                    )
+                }
             }
             if (newCatalogItems.isNotEmpty()) {
                 dao.insertCatalogExercises(newCatalogItems)
@@ -500,6 +625,7 @@ class WorkoutRepository(
             } else {
                 0
             }
+            deduplicateExerciseDatabase()
             val insertedSets = newWorkouts.sumOf { it.sets.size }
             insertedWorkouts to insertedSets
         }
@@ -518,6 +644,7 @@ class WorkoutRepository(
     suspend fun importJson(rawJson: String): Result<Int> {
         return BackupManager.importFromJson(rawJson).map { workouts ->
             dao.replaceAllWorkouts(workouts)
+            deduplicateExerciseDatabase()
             workouts.size
         }
     }
@@ -530,6 +657,9 @@ class WorkoutRepository(
     )
 
     private suspend fun seedDefaultTemplatesIfMissing() {
+        val prefs = context.getSharedPreferences("rpe11_seed_flags", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("presets_v14_seeded", false)) return
+
         val presets = listOf(
             // --- POWERLIFTING (High Weight / Low Rep) ---
             PresetTemplateSpec(
@@ -539,7 +669,7 @@ class WorkoutRepository(
                 exercises = listOf(
                     TemplateExerciseDraft("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, 5, 3, 85.0),
                     TemplateExerciseDraft("Close-Grip Barbell Bench Press", MuscleGroup.ARMS, 4, 5, 70.0),
-                    TemplateExerciseDraft("Incline Barbell Bench Press", MuscleGroup.CHEST, 3, 6, 65.0),
+                    TemplateExerciseDraft("Barbell Incline Bench Press - Medium Grip", MuscleGroup.CHEST, 3, 6, 65.0),
                     TemplateExerciseDraft("Dips - Chest Version", MuscleGroup.CHEST, 3, 8, 0.0),
                     TemplateExerciseDraft("Triceps Pushdown", MuscleGroup.ARMS, 3, 10, 30.0),
                     TemplateExerciseDraft("Face Pull", MuscleGroup.SHOULDERS, 3, 15, 25.0)
@@ -701,25 +831,120 @@ class WorkoutRepository(
                 }
             )
         }
+        prefs.edit().putBoolean("presets_v14_seeded", true).apply()
     }
 
-    suspend fun seedSampleWorkouts() {
+    suspend fun seedSampleWorkouts(pack: SampleWorkoutPack = SampleWorkoutPack.HYPERTROPHY) {
         val now = ZonedDateTime.now()
-        val sessions = listOf(
-            Triple(0L, "Push Protocol", 52L) to listOf(
-                Triple("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, listOf(65.0 to 8, 70.0 to 8, 70.0 to 10)),
-                Triple("Standing Military Press", MuscleGroup.SHOULDERS, listOf(40.0 to 8, 42.5 to 8, 42.5 to 8)),
-                Triple("Triceps Pushdown", MuscleGroup.ARMS, listOf(27.5 to 12, 30.0 to 12, 30.0 to 12))
-            ),
-            Triple(3L, "Legs & Core Protocol", 58L) to listOf(
-                Triple("Barbell Squat", MuscleGroup.LEGS, listOf(90.0 to 6, 95.0 to 6, 100.0 to 6)),
-                Triple("Romanian Deadlift", MuscleGroup.LEGS, listOf(75.0 to 10, 80.0 to 10, 80.0 to 10))
-            ),
-            Triple(6L, "Pull Protocol", 48L) to listOf(
-                Triple("Barbell Deadlift", MuscleGroup.BACK, listOf(110.0 to 5, 120.0 to 5, 125.0 to 5)),
-                Triple("Wide-Grip Lat Pulldown", MuscleGroup.BACK, listOf(60.0 to 10, 62.5 to 10, 65.0 to 10))
-            )
-        )
+        val sessions: List<Pair<Triple<Long, String, Long>, List<Triple<String, MuscleGroup, List<Pair<Double, Int>>>>>> =
+            when (pack) {
+                SampleWorkoutPack.HYPERTROPHY -> listOf(
+                    Triple(0L, "Hypertrophy Push", 56L) to listOf(
+                        Triple("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, listOf(70.0 to 10, 72.5 to 10, 72.5 to 9, 70.0 to 10)),
+                        Triple("Incline Dumbbell Press", MuscleGroup.CHEST, listOf(25.0 to 12, 27.5 to 10, 27.5 to 10)),
+                        Triple("Cable Crossover", MuscleGroup.CHEST, listOf(17.5 to 14, 17.5 to 13, 17.5 to 12)),
+                        Triple("Side Lateral Raise", MuscleGroup.SHOULDERS, listOf(10.0 to 15, 10.0 to 15, 12.5 to 12)),
+                        Triple("Triceps Pushdown", MuscleGroup.ARMS, listOf(30.0 to 12, 32.5 to 12, 32.5 to 11))
+                    ),
+                    Triple(2L, "Hypertrophy Pull", 54L) to listOf(
+                        Triple("Wide-Grip Lat Pulldown", MuscleGroup.BACK, listOf(60.0 to 12, 65.0 to 10, 65.0 to 10, 65.0 to 9)),
+                        Triple("Seated Cable Rows", MuscleGroup.BACK, listOf(65.0 to 12, 70.0 to 10, 70.0 to 10)),
+                        Triple("One-Arm Dumbbell Row", MuscleGroup.BACK, listOf(30.0 to 12, 32.5 to 10, 32.5 to 10)),
+                        Triple("Face Pull", MuscleGroup.SHOULDERS, listOf(25.0 to 15, 27.5 to 15, 27.5 to 15)),
+                        Triple("Barbell Curl", MuscleGroup.ARMS, listOf(32.5 to 10, 35.0 to 10, 35.0 to 9))
+                    ),
+                    Triple(4L, "Hypertrophy Legs", 62L) to listOf(
+                        Triple("Barbell Squat", MuscleGroup.LEGS, listOf(90.0 to 8, 95.0 to 8, 95.0 to 8, 95.0 to 8)),
+                        Triple("Leg Press", MuscleGroup.LEGS, listOf(160.0 to 12, 170.0 to 12, 170.0 to 12)),
+                        Triple("Romanian Deadlift", MuscleGroup.LEGS, listOf(80.0 to 10, 85.0 to 10, 85.0 to 10)),
+                        Triple("Seated Leg Curl", MuscleGroup.LEGS, listOf(50.0 to 12, 55.0 to 12, 55.0 to 11)),
+                        Triple("Standing Calf Raises", MuscleGroup.LEGS, listOf(60.0 to 15, 65.0 to 15, 65.0 to 14))
+                    )
+                )
+
+                SampleWorkoutPack.POWERLIFTING -> listOf(
+                    Triple(0L, "Powerlifting Squat Day", 68L) to listOf(
+                        Triple("Barbell Squat", MuscleGroup.LEGS, listOf(115.0 to 5, 125.0 to 3, 130.0 to 3, 130.0 to 3, 120.0 to 5)),
+                        Triple("Front Barbell Squat", MuscleGroup.LEGS, listOf(80.0 to 5, 85.0 to 5, 85.0 to 5)),
+                        Triple("Romanian Deadlift", MuscleGroup.LEGS, listOf(100.0 to 6, 105.0 to 6, 105.0 to 6)),
+                        Triple("Hanging Leg Raise", MuscleGroup.CORE, listOf(0.0 to 12, 0.0 to 12, 0.0 to 12))
+                    ),
+                    Triple(2L, "Powerlifting Bench Day", 64L) to listOf(
+                        Triple("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, listOf(85.0 to 5, 92.5 to 3, 95.0 to 3, 95.0 to 3, 85.0 to 5)),
+                        Triple("Close-Grip Barbell Bench Press", MuscleGroup.ARMS, listOf(75.0 to 5, 77.5 to 5, 77.5 to 5)),
+                        Triple("Barbell Incline Bench Press - Medium Grip", MuscleGroup.CHEST, listOf(70.0 to 6, 72.5 to 6, 72.5 to 6)),
+                        Triple("Triceps Pushdown", MuscleGroup.ARMS, listOf(35.0 to 10, 35.0 to 10, 35.0 to 10))
+                    ),
+                    Triple(5L, "Powerlifting Deadlift Day", 70L) to listOf(
+                        Triple("Barbell Deadlift", MuscleGroup.BACK, listOf(140.0 to 3, 150.0 to 3, 155.0 to 3, 155.0 to 3, 140.0 to 5)),
+                        Triple("Bent Over Barbell Row", MuscleGroup.BACK, listOf(80.0 to 6, 85.0 to 6, 85.0 to 6)),
+                        Triple("Pullups", MuscleGroup.BACK, listOf(0.0 to 8, 0.0 to 8, 0.0 to 7)),
+                        Triple("Barbell Shrug", MuscleGroup.BACK, listOf(100.0 to 10, 105.0 to 10, 105.0 to 10))
+                    )
+                )
+
+                SampleWorkoutPack.UPPER_LOWER -> listOf(
+                    Triple(0L, "Upper Power", 55L) to listOf(
+                        Triple("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, listOf(80.0 to 6, 82.5 to 6, 82.5 to 6)),
+                        Triple("Bent Over Barbell Row", MuscleGroup.BACK, listOf(75.0 to 8, 77.5 to 8, 77.5 to 8)),
+                        Triple("Standing Military Press", MuscleGroup.SHOULDERS, listOf(45.0 to 6, 47.5 to 6, 47.5 to 6)),
+                        Triple("Wide-Grip Lat Pulldown", MuscleGroup.BACK, listOf(62.5 to 10, 65.0 to 10, 65.0 to 10))
+                    ),
+                    Triple(2L, "Lower Power", 58L) to listOf(
+                        Triple("Barbell Squat", MuscleGroup.LEGS, listOf(105.0 to 5, 110.0 to 5, 110.0 to 5)),
+                        Triple("Romanian Deadlift", MuscleGroup.LEGS, listOf(90.0 to 8, 95.0 to 8, 95.0 to 8)),
+                        Triple("Leg Press", MuscleGroup.LEGS, listOf(160.0 to 10, 170.0 to 10, 170.0 to 10)),
+                        Triple("Seated Leg Curl", MuscleGroup.LEGS, listOf(52.5 to 12, 55.0 to 12, 55.0 to 12))
+                    ),
+                    Triple(4L, "Upper Hypertrophy", 52L) to listOf(
+                        Triple("Incline Dumbbell Press", MuscleGroup.CHEST, listOf(27.5 to 10, 27.5 to 10, 27.5 to 10)),
+                        Triple("Seated Cable Rows", MuscleGroup.BACK, listOf(67.5 to 10, 70.0 to 10, 70.0 to 10)),
+                        Triple("Side Lateral Raise", MuscleGroup.SHOULDERS, listOf(10.0 to 15, 12.5 to 12, 12.5 to 12)),
+                        Triple("EZ-Bar Curl", MuscleGroup.ARMS, listOf(32.5 to 10, 32.5 to 10, 32.5 to 10)),
+                        Triple("Triceps Pushdown", MuscleGroup.ARMS, listOf(30.0 to 12, 32.5 to 12, 32.5 to 12))
+                    )
+                )
+
+                SampleWorkoutPack.FULL_BODY -> listOf(
+                    Triple(0L, "Full Body A", 54L) to listOf(
+                        Triple("Barbell Squat", MuscleGroup.LEGS, listOf(95.0 to 6, 100.0 to 6, 100.0 to 6)),
+                        Triple("Barbell Bench Press - Medium Grip", MuscleGroup.CHEST, listOf(75.0 to 8, 77.5 to 8, 77.5 to 8)),
+                        Triple("Bent Over Barbell Row", MuscleGroup.BACK, listOf(70.0 to 8, 72.5 to 8, 72.5 to 8)),
+                        Triple("Plank", MuscleGroup.CORE, listOf(0.0 to 60, 0.0 to 60, 0.0 to 60))
+                    ),
+                    Triple(3L, "Full Body B", 56L) to listOf(
+                        Triple("Barbell Deadlift", MuscleGroup.BACK, listOf(125.0 to 5, 130.0 to 5, 130.0 to 5)),
+                        Triple("Standing Military Press", MuscleGroup.SHOULDERS, listOf(42.5 to 8, 45.0 to 8, 45.0 to 8)),
+                        Triple("Pullups", MuscleGroup.BACK, listOf(0.0 to 8, 0.0 to 8, 0.0 to 8)),
+                        Triple("Dumbbell Lunges", MuscleGroup.LEGS, listOf(20.0 to 10, 22.5 to 10, 22.5 to 10))
+                    ),
+                    Triple(5L, "Full Body C", 52L) to listOf(
+                        Triple("Front Barbell Squat", MuscleGroup.LEGS, listOf(75.0 to 6, 80.0 to 6, 80.0 to 6)),
+                        Triple("Incline Dumbbell Press", MuscleGroup.CHEST, listOf(25.0 to 10, 27.5 to 10, 27.5 to 10)),
+                        Triple("Seated Cable Rows", MuscleGroup.BACK, listOf(65.0 to 10, 67.5 to 10, 67.5 to 10)),
+                        Triple("Hanging Leg Raise", MuscleGroup.CORE, listOf(0.0 to 12, 0.0 to 12, 0.0 to 12))
+                    )
+                )
+
+                SampleWorkoutPack.ARMS_AND_DELTS -> listOf(
+                    Triple(0L, "3D Shoulders & Arms", 48L) to listOf(
+                        Triple("Standing Military Press", MuscleGroup.SHOULDERS, listOf(45.0 to 8, 47.5 to 8, 47.5 to 8)),
+                        Triple("Side Lateral Raise", MuscleGroup.SHOULDERS, listOf(10.0 to 15, 12.5 to 14, 12.5 to 13, 12.5 to 12)),
+                        Triple("Face Pull", MuscleGroup.SHOULDERS, listOf(25.0 to 15, 27.5 to 15, 27.5 to 15)),
+                        Triple("EZ-Bar Curl", MuscleGroup.ARMS, listOf(32.5 to 10, 35.0 to 10, 35.0 to 9)),
+                        Triple("Hammer Curls", MuscleGroup.ARMS, listOf(15.0 to 12, 17.5 to 12, 17.5 to 10)),
+                        Triple("Lying Triceps Press", MuscleGroup.ARMS, listOf(30.0 to 10, 32.5 to 10, 32.5 to 10)),
+                        Triple("Triceps Pushdown", MuscleGroup.ARMS, listOf(30.0 to 15, 32.5 to 14, 32.5 to 12))
+                    ),
+                    Triple(3L, "Upper Pump & Gun Show", 50L) to listOf(
+                        Triple("Close-Grip Barbell Bench Press", MuscleGroup.ARMS, listOf(70.0 to 8, 72.5 to 8, 72.5 to 8)),
+                        Triple("Chin-Up", MuscleGroup.BACK, listOf(0.0 to 10, 0.0 to 9, 0.0 to 8)),
+                        Triple("Dumbbell Bicep Curl", MuscleGroup.ARMS, listOf(15.0 to 12, 15.0 to 12, 15.0 to 12)),
+                        Triple("Dips - Triceps Version", MuscleGroup.ARMS, listOf(0.0 to 12, 0.0 to 12, 0.0 to 12))
+                    )
+                )
+            }
+
         for ((meta, entries) in sessions) {
             val (daysAgo, title, durationMin) = meta
             val startMs = now.minusDays(daysAgo).minusHours(1).toInstant().toEpochMilli()
@@ -732,7 +957,7 @@ class WorkoutRepository(
                     durationSeconds = durSec
                 )
             )
-            val sets = entries.flatMap { (exName, group, specs) ->
+            val sets = entries.flatMapIndexed { exIdx, (exName, group, specs) ->
                 specs.mapIndexed { idx, (w, r) ->
                     ExerciseSetEntity(
                         workoutId = workoutId,
@@ -741,6 +966,7 @@ class WorkoutRepository(
                         setNumber = idx + 1,
                         reps = r,
                         weightKg = w,
+                        exerciseOrder = exIdx,
                         isCompleted = true,
                         completedAtEpochMs = startMs + durSec * 1000L
                     )

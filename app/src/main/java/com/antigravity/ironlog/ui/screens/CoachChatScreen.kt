@@ -17,18 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
@@ -45,8 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.antigravity.ironlog.ui.components.CyberSectionHeader
-import com.antigravity.ironlog.util.CoachChatEngine
+import com.antigravity.ironlog.ui.components.CyberButton
+import com.antigravity.ironlog.ui.components.CyberButtonShape
+import com.antigravity.ironlog.ui.components.CyberCardShape
+import com.antigravity.ironlog.ui.components.CyberTonalButton
 import com.antigravity.ironlog.util.CoachChatMessage
 import com.antigravity.ironlog.util.CoachWorkoutBlueprint
 
@@ -55,12 +51,12 @@ fun CoachChatScreen(
     messages: List<CoachChatMessage>,
     hasActiveWorkout: Boolean,
     onSendMessage: (String) -> Unit,
-    onClearChat: () -> Unit,
     onStartBlueprint: (CoachWorkoutBlueprint) -> Unit,
     onSaveBlueprintAsTemplate: (CoachWorkoutBlueprint) -> Unit
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val lastUserPrompt = messages.lastOrNull { it.isUser }?.text?.trim()?.lowercase()
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -71,25 +67,8 @@ fun CoachChatScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        CyberSectionHeader(
-            title = "Coach Chat",
-            subtitle = "LIVE WORKOUTS // SWAPS // MACROS // PLATEAUS",
-            accentColor = MaterialTheme.colorScheme.tertiary,
-            trailing = {
-                IconButton(onClick = onClearChat) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteSweep,
-                        contentDescription = "Clear chat",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        )
-
-        Spacer(Modifier.height(6.dp))
-
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(vertical = 6.dp),
@@ -102,6 +81,7 @@ fun CoachChatScreen(
                 CoachMessageBubble(
                     message = msg,
                     isLatest = msg.id == messages.lastOrNull()?.id,
+                    lastUserPromptLower = lastUserPrompt,
                     hasActiveWorkout = hasActiveWorkout,
                     onQuickReply = onSendMessage,
                     onStartBlueprint = onStartBlueprint,
@@ -120,12 +100,18 @@ fun CoachChatScreen(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Ask Coach for a workout, swap, or tip...") },
+                placeholder = {
+                    Text(
+                        text = "Ask Coach...",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = CyberButtonShape,
                 modifier = Modifier.weight(1f)
             )
-            FilledIconButton(
+            CyberButton(
                 enabled = input.trim().isNotEmpty(),
                 onClick = {
                     val text = input.trim()
@@ -134,7 +120,8 @@ fun CoachChatScreen(
                         input = ""
                     }
                 },
-                modifier = Modifier.size(48.dp)
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.size(52.dp)
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
             }
@@ -146,6 +133,7 @@ fun CoachChatScreen(
 private fun CoachMessageBubble(
     message: CoachChatMessage,
     isLatest: Boolean,
+    lastUserPromptLower: String?,
     hasActiveWorkout: Boolean,
     onQuickReply: (String) -> Unit,
     onStartBlueprint: (CoachWorkoutBlueprint) -> Unit,
@@ -173,12 +161,7 @@ private fun CoachMessageBubble(
         modifier = Modifier.fillMaxWidth()
     ) {
         Surface(
-            shape = RoundedCornerShape(
-                topStart = 14.dp,
-                topEnd = 14.dp,
-                bottomStart = if (isUser) 14.dp else 4.dp,
-                bottomEnd = if (isUser) 4.dp else 14.dp
-            ),
+            shape = CyberCardShape,
             color = containerColor,
             border = BorderStroke(1.dp, borderColor),
             modifier = Modifier.fillMaxWidth(0.92f)
@@ -215,30 +198,29 @@ private fun CoachMessageBubble(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Button(
+                        CyberButton(
                             enabled = !hasActiveWorkout,
                             onClick = { onStartBlueprint(bp) },
-                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = if (hasActiveWorkout) "Active" else "Start",
+                                text = if (hasActiveWorkout) "ACTIVE" else "START",
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        FilledTonalButton(
+                        CyberTonalButton(
                             onClick = { onSaveBlueprint(bp) },
-                            shape = RoundedCornerShape(10.dp),
+                            accentColor = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "Save Template",
+                                text = "SAVE",
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -249,7 +231,12 @@ private fun CoachMessageBubble(
             }
         }
 
-        if (isLatest && !isUser && message.quickReplies.isNotEmpty()) {
+        val visibleReplies = if (isLatest && !isUser) {
+            message.quickReplies.filterNot { it.trim().lowercase() == lastUserPromptLower }
+        } else {
+            emptyList()
+        }
+        if (visibleReplies.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -257,7 +244,7 @@ private fun CoachMessageBubble(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
             ) {
-                message.quickReplies.forEach { reply ->
+                visibleReplies.forEach { reply ->
                     SuggestionChip(
                         onClick = { onQuickReply(reply) },
                         label = { Text(reply, style = MaterialTheme.typography.labelSmall, maxLines = 1) }

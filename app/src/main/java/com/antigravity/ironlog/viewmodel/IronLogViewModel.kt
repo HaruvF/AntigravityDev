@@ -378,7 +378,8 @@ class IronLogViewModel(
                 catalog = exerciseCatalog.value,
                 weightUnit = prefs.weightUnit,
                 calorieGoalMode = prefs.calorieGoalMode,
-                bodyWeightKg = latestWeightKg
+                bodyWeightKg = latestWeightKg,
+                recentMessages = _coachMessages.value
             )
         ).let { msg -> if (msg.id == now) msg.copy(id = now + 1L) else msg }
         _coachMessages.value = _coachMessages.value + userMsg + reply
@@ -472,6 +473,24 @@ class IronLogViewModel(
             repository.deleteTemplate(templateId)
             _snackbarMessages.emit("Template removed")
         }
+    }
+
+    fun deleteTemplateExercise(exerciseId: Long) {
+        viewModelScope.launch {
+            repository.deleteTemplateExercise(exerciseId)
+            _snackbarMessages.emit("Exercise removed from template")
+        }
+    }
+
+    fun moveActiveExercise(exerciseName: String, delta: Int) {
+        val workoutId = activeWorkout.value?.workout?.id ?: return
+        viewModelScope.launch {
+            repository.moveExerciseInWorkout(workoutId, exerciseName, delta)
+        }
+    }
+
+    fun setCustomRestSeconds(seconds: Int) {
+        restTimerController.start(seconds)
     }
 
     fun saveHistoryAsTemplate(source: WorkoutWithSets) {
@@ -702,6 +721,34 @@ class IronLogViewModel(
         }
     }
 
+    fun setCoachSuggestionsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setCoachSuggestionsEnabled(enabled)
+            _snackbarMessages.emit(if (enabled) "Coach suggestions enabled" else "Coach suggestions turned off")
+        }
+    }
+
+    fun setCoachSuggestionFrequency(frequency: com.antigravity.ironlog.data.model.CoachSuggestionFrequency) {
+        viewModelScope.launch {
+            preferencesRepository.setCoachSuggestionFrequency(frequency)
+            _snackbarMessages.emit("Coach frequency: ${frequency.label} (${frequency.description})")
+        }
+    }
+
+    fun setRpe11ModeEnabled(enabled: Boolean) {
+        if (enabled && achievements.value.platinumCount < 1) {
+            _snackbarMessages.tryEmit("Unlock at least 1 Platinum trophy to activate RPE 11 MODE")
+            return
+        }
+        viewModelScope.launch {
+            preferencesRepository.setRpe11ModeEnabled(enabled)
+            _snackbarMessages.emit(
+                if (enabled) "RPE 11 MODE ENGAGED // FAILURE EVERY SET"
+                else "RPE 11 MODE disengaged"
+            )
+        }
+    }
+
     suspend fun buildJsonExport(): String = repository.exportJson()
 
     suspend fun buildCsvExport(): String = repository.exportCsv(preferences.value.weightUnit)
@@ -717,10 +764,10 @@ class IronLogViewModel(
         }
     }
 
-    fun seedSampleWorkouts() {
+    fun seedSampleWorkouts(pack: com.antigravity.ironlog.data.model.SampleWorkoutPack = com.antigravity.ironlog.data.model.SampleWorkoutPack.HYPERTROPHY) {
         viewModelScope.launch {
-            repository.seedSampleWorkouts()
-            _snackbarMessages.emit("Loaded sample workouts")
+            repository.seedSampleWorkouts(pack)
+            _snackbarMessages.emit("Loaded ${pack.label}")
         }
     }
 

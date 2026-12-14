@@ -42,6 +42,7 @@ data class ExerciseSetEntity(
     val durationSeconds: Int = 0,
     val rpe: Double? = null,
     val notes: String = "",
+    val exerciseOrder: Int = 0,
     val isCompleted: Boolean = false,
     val completedAtEpochMs: Long? = null
 )

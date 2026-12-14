@@ -36,6 +36,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -195,6 +198,8 @@ fun RestTimerBanner(
 
 private val InlineRestBlue = Color(0xFF2DA4FF)
 private val InlineRestTrack = Color(0xFF1F2A38)
+private val InlineRestDoneBg = Color(0xFF363C45)
+private val InlineRestDoneText = Color(0xFFADB6C4)
 
 private fun formatShortRest(seconds: Int): String {
     val safe = seconds.coerceAtLeast(0)
@@ -205,84 +210,183 @@ private fun formatShortRest(seconds: Int): String {
 
 /**
  * Compact blue inline rest timer bar shown directly between sets during an active workout.
+ * - Tapping the center time opens a custom time input dialog while running/paused (or restarts if DONE).
+ * - When the countdown finishes (0:00), the bar turns greyed out and displays "DONE".
  */
 @Composable
 fun InlineRestTimerBar(
     state: RestTimerState,
     onTogglePause: () -> Unit,
     onAdjust: (Int) -> Unit,
+    onSetCustomSeconds: (Int) -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDone = state.remainingSeconds == 0 && !state.isRunning
     val progress = state.progress.coerceIn(0f, 1f)
+    var showTimeDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .height(32.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(InlineRestTrack)
-            .clickable(onClick = onTogglePause)
+            .height(34.dp)
+            .clip(CyberChipShape)
+            .background(if (isDone) InlineRestDoneBg else InlineRestTrack)
     ) {
-        // Blue progress fill
+        if (!isDone) {
+            // Blue progress fill
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .height(34.dp)
+                    .background(
+                        if (state.isRunning) InlineRestBlue else InlineRestBlue.copy(alpha = 0.60f)
+                    )
+            )
+        }
+
+        // Compact -15s on left (hidden when DONE)
+        if (!isDone) {
+            Text(
+                text = "-15s",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.88f),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .clickable { onAdjust(-15) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            )
+        }
+
+        // Centered countdown time — tap to type custom time (or restart when DONE)
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .fillMaxWidth(progress)
-                .height(32.dp)
-                .background(
-                    if (state.isRunning) InlineRestBlue else InlineRestBlue.copy(alpha = 0.65f)
-                )
-        )
+                .align(Alignment.Center)
+                .clickable {
+                    if (isDone) {
+                        onTogglePause()
+                    } else {
+                        showTimeDialog = true
+                    }
+                }
+                .padding(horizontal = 18.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = if (isDone) "DONE" else formatShortRest(state.remainingSeconds),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (isDone) InlineRestDoneText else Color.White
+            )
+        }
 
-        // Centered countdown time
-        Text(
-            text = if (state.remainingSeconds == 0 && !state.isRunning) {
-                "REST DONE"
-            } else {
-                formatShortRest(state.remainingSeconds)
-            },
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier.align(Alignment.Center)
-        )
-
-        // Compact -15s on left
-        Text(
-            text = "-15s",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .clickable { onAdjust(-15) }
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        )
-
-        // Compact +15s and dismiss on right
+        // Right controls: +15s and dismiss (only dismiss when DONE)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
-            Text(
-                text = "+15s",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier
-                    .clickable { onAdjust(15) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            )
+            if (!isDone) {
+                Text(
+                    text = "+15s",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier
+                        .clickable { onAdjust(15) }
+                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                )
+            }
             Icon(
                 imageVector = Icons.Rounded.Close,
-                contentDescription = "Skip rest",
-                tint = Color.White.copy(alpha = 0.85f),
+                contentDescription = "Dismiss rest timer",
+                tint = if (isDone) InlineRestDoneText else Color.White.copy(alpha = 0.88f),
                 modifier = Modifier
                     .size(28.dp)
                     .clickable(onClick = onSkip)
                     .padding(6.dp)
             )
         }
+    }
+
+    if (showTimeDialog) {
+        var timeInput by androidx.compose.runtime.remember(state.remainingSeconds) {
+            androidx.compose.runtime.mutableStateOf(formatShortRest(state.remainingSeconds))
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showTimeDialog = false },
+            title = { Text("SET REST TIME") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = timeInput,
+                        onValueChange = { raw ->
+                            val clean = raw.filter { it.isDigit() || it == ':' }.take(5)
+                            timeInput = clean
+                        },
+                        label = { Text("Seconds or mm:ss (e.g. 90 or 1:30)") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf(45 to "45s", 60 to "1:00", 90 to "1:30", 120 to "2:00", 180 to "3:00").forEach { (sec, label) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    onSetCustomSeconds(sec)
+                                    showTimeDialog = false
+                                },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                CyberButton(
+                    onClick = {
+                        val parsed = parseRestTimeToSeconds(timeInput)
+                        if (parsed != null && parsed > 0) {
+                            onSetCustomSeconds(parsed)
+                        }
+                        showTimeDialog = false
+                    }
+                ) { Text("SET") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            onTogglePause()
+                            showTimeDialog = false
+                        }
+                    ) { Text(if (state.isRunning) "Pause" else "Resume") }
+                    androidx.compose.material3.TextButton(onClick = { showTimeDialog = false }) { Text("Cancel") }
+                }
+            }
+        )
+    }
+}
+
+private fun parseRestTimeToSeconds(raw: String): Int? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    return if (trimmed.contains(":")) {
+        val parts = trimmed.split(":")
+        val mins = parts.getOrNull(0)?.toIntOrNull() ?: 0
+        val secs = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        (mins * 60 + secs).coerceIn(5, 600)
+    } else {
+        trimmed.toIntOrNull()?.coerceIn(5, 600)
     }
 }
 

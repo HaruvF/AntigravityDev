@@ -45,6 +45,21 @@ interface WorkoutDao {
     @Query("UPDATE exercise_catalog SET equipment = 'imported' WHERE LOWER(equipment) LIKE '%import%' AND LOWER(equipment) != 'imported'")
     suspend fun normalizeImportedEquipment()
 
+    @Query("DELETE FROM exercise_catalog WHERE id = :id")
+    suspend fun deleteCatalogExerciseById(id: Long)
+
+    @Query("UPDATE exercise_sets SET exerciseName = :newName WHERE exerciseName = :oldName")
+    suspend fun renameExerciseInSets(oldName: String, newName: String)
+
+    @Query("UPDATE template_exercises SET exerciseName = :newName WHERE exerciseName = :oldName")
+    suspend fun renameExerciseInTemplates(oldName: String, newName: String)
+
+    @Query("SELECT DISTINCT exerciseName FROM exercise_sets")
+    suspend fun getDistinctSetExerciseNames(): List<String>
+
+    @Query("SELECT DISTINCT exerciseName FROM template_exercises")
+    suspend fun getDistinctTemplateExerciseNames(): List<String>
+
     @Insert
     suspend fun insertWorkout(workout: WorkoutEntity): Long
 
@@ -75,8 +90,14 @@ interface WorkoutDao {
     @Query("SELECT * FROM exercise_sets WHERE workoutId = :workoutId AND exerciseName = :exerciseName ORDER BY setNumber ASC")
     suspend fun getSetsForExercise(workoutId: Long, exerciseName: String): List<ExerciseSetEntity>
 
+    @Query("SELECT * FROM exercise_sets WHERE workoutId = :workoutId ORDER BY exerciseOrder ASC, id ASC")
+    suspend fun getSetsForWorkout(workoutId: Long): List<ExerciseSetEntity>
+
     @Query("UPDATE exercise_sets SET notes = :notes WHERE workoutId = :workoutId AND exerciseName = :exerciseName")
     suspend fun updateExerciseNotes(workoutId: Long, exerciseName: String, notes: String)
+
+    @Query("UPDATE exercise_sets SET exerciseOrder = :order WHERE workoutId = :workoutId AND exerciseName = :exerciseName")
+    suspend fun updateExerciseOrder(workoutId: Long, exerciseName: String, order: Int)
 
     @Query("DELETE FROM workouts")
     suspend fun clearAllWorkouts()
@@ -134,6 +155,9 @@ interface WorkoutDao {
 
     @Query("DELETE FROM workout_templates WHERE id = :templateId")
     suspend fun deleteTemplateById(templateId: Long)
+
+    @Query("DELETE FROM template_exercises WHERE id = :exerciseId")
+    suspend fun deleteTemplateExerciseById(exerciseId: Long)
 
     @Transaction
     suspend fun createTemplateWithExercises(

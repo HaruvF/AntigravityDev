@@ -90,12 +90,12 @@ fun WeeklyBodyHeatmapCard(
 
     CyberCard(accentColor = primaryAccent, modifier = modifier) {
         Text(
-            text = "ANATOMICAL HEATMAP // VITRUVIAN STUDY",
+            text = "MUSCLE HEATMAP // ANATOMY",
             style = MaterialTheme.typography.labelLarge,
             color = primaryAccent
         )
         Text(
-            text = "Includes compound core bracing credit • tap any muscle for suggestions",
+            text = "Includes compound core bracing credit • tap any muscle for exercises",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -610,45 +610,29 @@ fun ExerciseMuscleActivationVisual(
 }
 
 /**
- * Draws a Da Vinci Vitruvian-style anatomical figure with fine geometric circle/square guides
- * and smooth curved anatomical contours.
+ * Clean, detailed medical-illustration anatomical Front & Back body diagram.
+ * Features contoured silhouette (head, ears, neck, hands, feet) and finely separated muscle groups
+ * with smooth Bézier curves and internal anatomical definition lines.
  */
 private fun DrawScope.drawVitruvianFigure(
     centerX: Float,
     figureHeight: Float,
     isFront: Boolean,
     sketchLine: Color,
-    geometryLine: Color,
+    @Suppress("UNUSED_PARAMETER") geometryLine: Color,
     selectedRegion: BodyHeatmapRegion?,
     selectedStroke: Color,
     fillColorFor: (BodyHeatmapRegion) -> Color,
     hitBoxes: MutableList<HitBox>
 ) {
     val u = figureHeight / 100f
-    val fineStroke = Stroke(width = 1.05.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val guideStroke = Stroke(width = 0.7.dp.toPx())
+    val outlineStroke = Stroke(width = 1.05.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val detailStroke = Stroke(width = 0.72.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
     val selStroke = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val detailColor = sketchLine.copy(alpha = 0.58f)
+    val baseFill = sketchLine.copy(alpha = 0.05f)
 
-    // --- Vitruvian Geometric Circle & Square Reference Frame ---
-    val circleRadius = 44.5f * u
-    val circleCenter = Offset(centerX, 50f * u)
-    drawCircle(
-        color = geometryLine,
-        radius = circleRadius,
-        center = circleCenter,
-        style = guideStroke
-    )
-    val sqHalf = 38f * u
-    drawRect(
-        color = geometryLine,
-        topLeft = Offset(centerX - sqHalf, 12f * u),
-        size = Size(sqHalf * 2f, 80f * u),
-        style = guideStroke
-    )
-    // Subtle proportion crosshairs (navel / shoulder / knee lines)
-    drawLine(geometryLine.copy(alpha = 0.22f), Offset(centerX, 5f * u), Offset(centerX, 95f * u), 0.6.dp.toPx())
-    drawLine(geometryLine.copy(alpha = 0.22f), Offset(centerX - sqHalf, 21f * u), Offset(centerX + sqHalf, 21f * u), 0.6.dp.toPx())
-    drawLine(geometryLine.copy(alpha = 0.22f), Offset(centerX - sqHalf, 50f * u), Offset(centerX + sqHalf, 50f * u), 0.6.dp.toPx())
+    fun p(dx: Float, y: Float) = Offset(centerX + dx * u, y * u)
 
     fun drawMusclePath(
         region: BodyHeatmapRegion,
@@ -661,285 +645,558 @@ private fun DrawScope.drawVitruvianFigure(
         drawPath(
             path = path,
             color = if (isSel) selectedStroke else sketchLine,
-            style = if (isSel) selStroke else fineStroke
+            style = if (isSel) selStroke else outlineStroke
         )
     }
 
-    fun pt(dxU: Float, yU: Float) = Offset(centerX + dxU * u, yU * u)
-
-    // --- Head & Neck (clean Vitruvian oval + tapered neck) ---
-    drawOval(
-        color = sketchLine.copy(alpha = 0.08f),
-        topLeft = Offset(centerX - 4.4f * u, 6.2f * u),
-        size = Size(8.8f * u, 10.6f * u)
-    )
-    drawOval(
-        color = sketchLine,
-        topLeft = Offset(centerX - 4.4f * u, 6.2f * u),
-        size = Size(8.8f * u, 10.6f * u),
-        style = fineStroke
-    )
-    val neckPath = Path().apply {
-        moveTo(centerX - 2.3f * u, 16.4f * u)
-        lineTo(centerX - 3.2f * u, 20.2f * u)
-        lineTo(centerX + 3.2f * u, 20.2f * u)
-        lineTo(centerX + 2.3f * u, 16.4f * u)
+    // --- 1. Head with Ears & Contoured Neck ---
+    val headPath = Path().apply {
+        moveTo(centerX, 3.0f * u)
+        cubicTo(centerX + 4.4f * u, 3.0f * u, centerX + 4.6f * u, 7.6f * u, centerX + 4.2f * u, 10.6f * u)
+        // Right ear
+        cubicTo(centerX + 5.1f * u, 10.4f * u, centerX + 5.0f * u, 12.8f * u, centerX + 4.0f * u, 12.8f * u)
+        // Jaw to chin
+        cubicTo(centerX + 3.4f * u, 15.2f * u, centerX + 1.6f * u, 16.4f * u, centerX, 16.4f * u)
+        cubicTo(centerX - 1.6f * u, 16.4f * u, centerX - 3.4f * u, 15.2f * u, centerX - 4.0f * u, 12.8f * u)
+        // Left ear
+        cubicTo(centerX - 5.0f * u, 12.8f * u, centerX - 5.1f * u, 10.4f * u, centerX - 4.2f * u, 10.6f * u)
+        cubicTo(centerX - 4.6f * u, 7.6f * u, centerX - 4.4f * u, 3.0f * u, centerX, 3.0f * u)
         close()
     }
-    drawPath(neckPath, color = sketchLine, style = fineStroke)
+    drawPath(headPath, color = baseFill)
+    drawPath(headPath, color = sketchLine, style = outlineStroke)
 
-    // Forearms & Hands (Vitruvian neutral outward angle, clean line sketch)
+    // Neck & collar contour
+    val neckPath = Path().apply {
+        moveTo(centerX - 2.6f * u, 14.8f * u)
+        cubicTo(centerX - 2.6f * u, 17.5f * u, centerX - 4.8f * u, 19.0f * u, centerX - 8.4f * u, 20.0f * u)
+        lineTo(centerX + 8.4f * u, 20.0f * u)
+        cubicTo(centerX + 4.8f * u, 19.0f * u, centerX + 2.6f * u, 17.5f * u, centerX + 2.6f * u, 14.8f * u)
+        close()
+    }
+    drawPath(neckPath, color = baseFill)
+    drawPath(neckPath, color = sketchLine, style = outlineStroke)
+    if (isFront) {
+        // Sternocleidomastoid & clavicle lines
+        for (side in listOf(-1f, 1f)) {
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 2.2f * u, 15.4f * u)
+                    quadraticTo(centerX + side * 1.6f * u, 18.2f * u, centerX + side * 0.6f * u, 20.0f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 0.7f * u, 20.0f * u)
+                    quadraticTo(centerX + side * 4.5f * u, 19.3f * u, centerX + side * 8.6f * u, 20.3f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
+        }
+    }
+
+    // --- 2. Forearms & Five-Fingered Hands (clean anatomical linework) ---
     for (side in listOf(-1f, 1f)) {
-        val forearm = Path().apply {
-            moveTo(centerX + side * 15.5f * u, 37.5f * u)
-            lineTo(centerX + side * 21.8f * u, 50.5f * u)
-            lineTo(centerX + side * 23.2f * u, 54.5f * u)
-            lineTo(centerX + side * 20.4f * u, 55.2f * u)
-            lineTo(centerX + side * 18.6f * u, 51.0f * u)
-            lineTo(centerX + side * 12.6f * u, 39.2f * u)
+        val forearmPath = Path().apply {
+            moveTo(centerX + side * 15.8f * u, 37.2f * u)
+            cubicTo(
+                centerX + side * 18.5f * u, 41.2f * u,
+                centerX + side * 20.4f * u, 46.2f * u,
+                centerX + side * 22.0f * u, 50.6f * u
+            )
+            // Thumb + palm + fingers
+            lineTo(centerX + side * 24.4f * u, 53.6f * u)
+            lineTo(centerX + side * 23.6f * u, 54.4f * u)
+            lineTo(centerX + side * 22.2f * u, 53.0f * u)
+            lineTo(centerX + side * 22.6f * u, 57.2f * u)
+            lineTo(centerX + side * 21.6f * u, 57.6f * u)
+            lineTo(centerX + side * 21.0f * u, 58.6f * u)
+            lineTo(centerX + side * 19.9f * u, 58.2f * u)
+            lineTo(centerX + side * 19.2f * u, 57.0f * u)
+            lineTo(centerX + side * 19.4f * u, 51.4f * u)
+            cubicTo(
+                centerX + side * 17.6f * u, 46.6f * u,
+                centerX + side * 15.2f * u, 42.6f * u,
+                centerX + side * 13.0f * u, 38.6f * u
+            )
             close()
         }
-        drawPath(forearm, color = sketchLine.copy(alpha = 0.06f))
-        drawPath(forearm, color = sketchLine.copy(alpha = 0.7f), style = fineStroke)
+        drawPath(forearmPath, color = baseFill)
+        drawPath(forearmPath, color = sketchLine, style = outlineStroke)
+        // Forearm muscle lines (brachioradialis / flexors)
+        drawPath(
+            Path().apply {
+                moveTo(centerX + side * 14.8f * u, 38.0f * u)
+                quadraticTo(centerX + side * 17.8f * u, 43.2f * u, centerX + side * 20.6f * u, 50.6f * u)
+            },
+            color = detailColor,
+            style = detailStroke
+        )
+        drawPath(
+            Path().apply {
+                moveTo(centerX + side * 13.9f * u, 38.6f * u)
+                quadraticTo(centerX + side * 16.4f * u, 44.0f * u, centerX + side * 19.8f * u, 50.8f * u)
+            },
+            color = detailColor,
+            style = detailStroke
+        )
+    }
+
+    // --- 3. Ankles & Feet ---
+    for (side in listOf(-1f, 1f)) {
+        val footPath = Path().apply {
+            moveTo(centerX + side * 3.6f * u, 91.2f * u)
+            lineTo(centerX + side * 6.0f * u, 91.2f * u)
+            cubicTo(
+                centerX + side * 7.4f * u, 93.4f * u,
+                centerX + side * 8.6f * u, 95.4f * u,
+                centerX + side * 8.2f * u, 96.4f * u
+            )
+            lineTo(centerX + side * 3.0f * u, 96.4f * u)
+            cubicTo(
+                centerX + side * 2.8f * u, 94.6f * u,
+                centerX + side * 3.4f * u, 93.0f * u,
+                centerX + side * 3.6f * u, 91.2f * u
+            )
+            close()
+        }
+        drawPath(footPath, color = baseFill)
+        drawPath(footPath, color = sketchLine, style = outlineStroke)
     }
 
     if (isFront) {
-        // --- ANTERIOR (FRONT) ANATOMICAL PATHS ---
+        // --- ANTERIOR (FRONT) ---
 
-        // Deltoids (Left & Right curved caps)
+        // Upper Trapezius slopes (front visibility)
+        for (side in listOf(-1f, 1f)) {
+            val trapFront = Path().apply {
+                moveTo(centerX + side * 2.8f * u, 16.6f * u)
+                quadraticTo(centerX + side * 5.6f * u, 18.8f * u, centerX + side * 9.0f * u, 20.0f * u)
+                lineTo(centerX + side * 3.6f * u, 20.3f * u)
+                close()
+            }
+            val minX = minOf(centerX + side * 2.8f * u, centerX + side * 9.0f * u)
+            val maxX = maxOf(centerX + side * 2.8f * u, centerX + side * 9.0f * u)
+            drawMusclePath(BodyHeatmapRegion.UPPER_BACK, trapFront, Rect(minX, 16.5f * u, maxX, 20.4f * u))
+        }
+
+        // Deltoids (sculpted rounded shoulder caps)
         for (side in listOf(-1f, 1f)) {
             val delt = Path().apply {
-                moveTo(centerX + side * 8.2f * u, 20.0f * u)
-                quadraticTo(
-                    centerX + side * 14.5f * u, 20.2f * u,
-                    centerX + side * 14.8f * u, 27.6f * u
+                moveTo(centerX + side * 8.4f * u, 20.0f * u)
+                cubicTo(
+                    centerX + side * 13.2f * u, 19.6f * u,
+                    centerX + side * 15.6f * u, 22.8f * u,
+                    centerX + side * 15.0f * u, 28.0f * u
                 )
-                lineTo(centerX + side * 10.2f * u, 27.8f * u)
+                quadraticTo(
+                    centerX + side * 12.4f * u, 29.0f * u,
+                    centerX + side * 10.2f * u, 27.6f * u
+                )
+                quadraticTo(
+                    centerX + side * 9.8f * u, 23.8f * u,
+                    centerX + side * 8.4f * u, 20.0f * u
+                )
                 close()
             }
-            val minX = minOf(centerX + side * 8.2f * u, centerX + side * 14.8f * u)
-            val maxX = maxOf(centerX + side * 8.2f * u, centerX + side * 14.8f * u)
-            drawMusclePath(BodyHeatmapRegion.SHOULDERS, delt, Rect(minX, 19.5f * u, maxX, 28.2f * u))
+            val minX = minOf(centerX + side * 8.4f * u, centerX + side * 15.6f * u)
+            val maxX = maxOf(centerX + side * 8.4f * u, centerX + side * 15.6f * u)
+            drawMusclePath(BodyHeatmapRegion.SHOULDERS, delt, Rect(minX, 19.6f * u, maxX, 28.8f * u))
+            // Anterior/lateral delt head separation
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 11.4f * u, 20.6f * u)
+                    quadraticTo(centerX + side * 13.4f * u, 23.6f * u, centerX + side * 13.2f * u, 27.8f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
         }
 
-        // Pectorals (sculpted left & right chest contour)
+        // Pectorals (sculpted left & right pecs with clean sternal split)
         for (side in listOf(-1f, 1f)) {
             val pec = Path().apply {
-                moveTo(centerX + side * 0.4f * u, 21.2f * u)
-                lineTo(centerX + side * 8.5f * u, 20.4f * u)
-                quadraticTo(
-                    centerX + side * 10.4f * u, 25.5f * u,
-                    centerX + side * 8.6f * u, 30.2f * u
+                moveTo(centerX + side * 0.4f * u, 20.8f * u)
+                cubicTo(
+                    centerX + side * 4.4f * u, 20.4f * u,
+                    centerX + side * 7.8f * u, 20.4f * u,
+                    centerX + side * 9.8f * u, 22.6f * u
                 )
-                quadraticTo(
-                    centerX + side * 4.5f * u, 31.4f * u,
-                    centerX + side * 0.4f * u, 29.8f * u
+                cubicTo(
+                    centerX + side * 10.6f * u, 25.4f * u,
+                    centerX + side * 10.0f * u, 28.8f * u,
+                    centerX + side * 8.4f * u, 29.8f * u
+                )
+                cubicTo(
+                    centerX + side * 5.2f * u, 30.8f * u,
+                    centerX + side * 1.4f * u, 30.4f * u,
+                    centerX + side * 0.4f * u, 28.8f * u
                 )
                 close()
             }
-            val minX = minOf(centerX + side * 0.4f * u, centerX + side * 10.2f * u)
-            val maxX = maxOf(centerX + side * 0.4f * u, centerX + side * 10.2f * u)
-            drawMusclePath(BodyHeatmapRegion.CHEST, pec, Rect(minX, 20.0f * u, maxX, 31.4f * u))
+            val minX = minOf(centerX + side * 0.4f * u, centerX + side * 10.4f * u)
+            val maxX = maxOf(centerX + side * 0.4f * u, centerX + side * 10.4f * u)
+            drawMusclePath(BodyHeatmapRegion.CHEST, pec, Rect(minX, 20.2f * u, maxX, 30.8f * u))
         }
 
-        // Biceps (tapered angled upper arms)
+        // Biceps & Brachialis
         for (side in listOf(-1f, 1f)) {
             val bi = Path().apply {
-                moveTo(centerX + side * 10.4f * u, 27.8f * u)
-                lineTo(centerX + side * 14.8f * u, 27.6f * u)
-                quadraticTo(
-                    centerX + side * 16.5f * u, 33.0f * u,
-                    centerX + side * 15.6f * u, 38.0f * u
+                moveTo(centerX + side * 10.2f * u, 27.6f * u)
+                lineTo(centerX + side * 15.0f * u, 28.0f * u)
+                cubicTo(
+                    centerX + side * 16.6f * u, 31.6f * u,
+                    centerX + side * 16.8f * u, 34.8f * u,
+                    centerX + side * 15.8f * u, 37.4f * u
                 )
-                lineTo(centerX + side * 12.2f * u, 39.2f * u)
-                quadraticTo(
-                    centerX + side * 10.6f * u, 33.5f * u,
-                    centerX + side * 10.4f * u, 27.8f * u
+                lineTo(centerX + side * 13.0f * u, 38.6f * u)
+                cubicTo(
+                    centerX + side * 11.4f * u, 35.0f * u,
+                    centerX + side * 10.4f * u, 31.4f * u,
+                    centerX + side * 10.2f * u, 27.6f * u
                 )
                 close()
             }
-            val minX = minOf(centerX + side * 10.2f * u, centerX + side * 16.4f * u)
-            val maxX = maxOf(centerX + side * 10.2f * u, centerX + side * 16.4f * u)
-            drawMusclePath(BodyHeatmapRegion.BICEPS, bi, Rect(minX, 27.4f * u, maxX, 39.5f * u))
+            val minX = minOf(centerX + side * 10.2f * u, centerX + side * 16.6f * u)
+            val maxX = maxOf(centerX + side * 10.2f * u, centerX + side * 16.6f * u)
+            drawMusclePath(BodyHeatmapRegion.BICEPS, bi, Rect(minX, 27.6f * u, maxX, 38.6f * u))
+            // Biceps long/short head line
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 12.8f * u, 28.4f * u)
+                    quadraticTo(centerX + side * 14.4f * u, 33.2f * u, centerX + side * 14.4f * u, 37.6f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
         }
 
-        // Abs & Obliques (tapered anatomical Vitruvian torso)
+        // Abs, Serratus & Obliques (contoured torso with distinct 6-pack blocks)
         val absPath = Path().apply {
-            moveTo(centerX - 8.2f * u, 30.6f * u)
-            lineTo(centerX + 8.2f * u, 30.6f * u)
-            quadraticTo(centerX + 6.8f * u, 40.0f * u, centerX + 7.6f * u, 48.2f * u)
-            lineTo(centerX, 51.6f * u)
-            lineTo(centerX - 7.6f * u, 48.2f * u)
-            quadraticTo(centerX - 6.8f * u, 40.0f * u, centerX - 8.2f * u, 30.6f * u)
+            moveTo(centerX - 8.4f * u, 29.8f * u)
+            quadraticTo(centerX, 30.8f * u, centerX + 8.4f * u, 29.8f * u)
+            cubicTo(centerX + 7.4f * u, 35.8f * u, centerX + 7.2f * u, 41.2f * u, centerX + 8.0f * u, 46.8f * u)
+            cubicTo(centerX + 5.0f * u, 49.4f * u, centerX + 1.8f * u, 51.6f * u, centerX, 52.0f * u)
+            cubicTo(centerX - 1.8f * u, 51.6f * u, centerX - 5.0f * u, 49.4f * u, centerX - 8.0f * u, 46.8f * u)
+            cubicTo(centerX - 7.2f * u, 41.2f * u, centerX - 7.4f * u, 35.8f * u, centerX - 8.4f * u, 29.8f * u)
             close()
         }
         drawMusclePath(
             BodyHeatmapRegion.ABS,
             absPath,
-            Rect(centerX - 8.4f * u, 30.4f * u, centerX + 8.4f * u, 51.6f * u)
+            Rect(centerX - 8.6f * u, 29.6f * u, centerX + 8.6f * u, 52.0f * u)
         )
-        // Minimal Da Vinci linea alba & tendinous intersections
-        drawLine(sketchLine.copy(alpha = 0.35f), pt(0f, 31.2f), pt(0f, 48.8f), 0.7.dp.toPx())
-        listOf(35.8f, 40.4f, 45.0f).forEach { y ->
-            drawLine(sketchLine.copy(alpha = 0.3f), pt(-4.2f, y), pt(4.2f, y), 0.7.dp.toPx())
+        // Rectus abdominis 6-pack & obliques definition
+        drawLine(detailColor, p(0f, 30.6f), p(0f, 49.8f), 0.75.dp.toPx())
+        for (side in listOf(-1f, 1f)) {
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 4.2f * u, 30.8f * u)
+                    cubicTo(
+                        centerX + side * 4.5f * u, 37.0f * u,
+                        centerX + side * 4.2f * u, 43.2f * u,
+                        centerX + side * 2.4f * u, 49.8f * u
+                    )
+                },
+                color = detailColor,
+                style = detailStroke
+            )
+            // Horizontal ab segments & serratus ribs
+            listOf(34.8f, 39.2f, 43.4f).forEach { y ->
+                drawLine(detailColor, p(side * 0.5f, y), p(side * 4.0f, y - 0.3f), 0.7.dp.toPx())
+            }
+            listOf(32.8f, 35.6f, 38.4f).forEach { y ->
+                drawLine(detailColor, p(side * 5.0f, y), p(side * 7.4f, y - 1.0f), 0.65.dp.toPx())
+            }
         }
 
-        // Quadriceps (sculpted sweep from hip to knee)
+        // Quadriceps (sculpted thighs with rectus femoris, vastus lateralis & medialis lines)
         for (side in listOf(-1f, 1f)) {
             val quad = Path().apply {
-                moveTo(centerX + side * 0.6f * u, 51.4f * u)
-                lineTo(centerX + side * 7.8f * u, 48.5f * u)
-                quadraticTo(
-                    centerX + side * 10.4f * u, 59.5f * u,
-                    centerX + side * 7.4f * u, 71.5f * u
+                moveTo(centerX + side * 0.6f * u, 51.8f * u)
+                lineTo(centerX + side * 8.0f * u, 46.8f * u)
+                cubicTo(
+                    centerX + side * 10.6f * u, 53.0f * u,
+                    centerX + side * 10.0f * u, 62.5f * u,
+                    centerX + side * 7.6f * u, 70.6f * u
                 )
-                lineTo(centerX + side * 2.2f * u, 71.5f * u)
                 quadraticTo(
-                    centerX + side * 0.6f * u, 61.0f * u,
-                    centerX + side * 0.6f * u, 51.4f * u
+                    centerX + side * 5.0f * u, 72.2f * u,
+                    centerX + side * 2.6f * u, 70.6f * u
+                )
+                cubicTo(
+                    centerX + side * 1.4f * u, 63.0f * u,
+                    centerX + side * 0.7f * u, 57.0f * u,
+                    centerX + side * 0.6f * u, 51.8f * u
                 )
                 close()
             }
-            val minX = minOf(centerX + side * 0.6f * u, centerX + side * 10.4f * u)
-            val maxX = maxOf(centerX + side * 0.6f * u, centerX + side * 10.4f * u)
-            drawMusclePath(BodyHeatmapRegion.QUADS, quad, Rect(minX, 48.5f * u, maxX, 71.8f * u))
+            val minX = minOf(centerX + side * 0.6f * u, centerX + side * 10.6f * u)
+            val maxX = maxOf(centerX + side * 0.6f * u, centerX + side * 10.6f * u)
+            drawMusclePath(BodyHeatmapRegion.QUADS, quad, Rect(minX, 46.8f * u, maxX, 72.0f * u))
+            // Rectus femoris & vastus separation curves
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 6.8f * u, 49.0f * u)
+                    cubicTo(centerX + side * 7.8f * u, 56.5f * u, centerX + side * 7.2f * u, 63.8f * u, centerX + side * 5.6f * u, 69.2f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 5.2f * u, 50.0f * u)
+                    cubicTo(centerX + side * 4.0f * u, 57.0f * u, centerX + side * 3.6f * u, 63.5f * u, centerX + side * 4.4f * u, 69.2f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
+            // Patella (knee cap)
+            drawOval(
+                color = detailColor,
+                topLeft = Offset(
+                    if (side > 0) centerX + 3.6f * u else centerX - 6.6f * u,
+                    70.4f * u
+                ),
+                size = Size(3.0f * u, 2.8f * u),
+                style = detailStroke
+            )
         }
 
-        // Calves / Lower Legs
+        // Anterior Calves / Shins
         for (side in listOf(-1f, 1f)) {
             val calf = Path().apply {
-                moveTo(centerX + side * 2.4f * u, 72.4f * u)
-                lineTo(centerX + side * 7.2f * u, 72.4f * u)
-                quadraticTo(
-                    centerX + side * 8.6f * u, 80.5f * u,
-                    centerX + side * 5.8f * u, 91.8f * u
+                moveTo(centerX + side * 2.8f * u, 72.6f * u)
+                lineTo(centerX + side * 7.4f * u, 72.6f * u)
+                cubicTo(
+                    centerX + side * 8.6f * u, 77.6f * u,
+                    centerX + side * 7.8f * u, 84.8f * u,
+                    centerX + side * 6.0f * u, 91.2f * u
                 )
-                lineTo(centerX + side * 3.0f * u, 91.8f * u)
-                quadraticTo(
-                    centerX + side * 1.4f * u, 81.0f * u,
-                    centerX + side * 2.4f * u, 72.4f * u
+                lineTo(centerX + side * 3.6f * u, 91.2f * u)
+                cubicTo(
+                    centerX + side * 2.0f * u, 84.8f * u,
+                    centerX + side * 1.6f * u, 78.0f * u,
+                    centerX + side * 2.8f * u, 72.6f * u
                 )
                 close()
             }
-            val minX = minOf(centerX + side * 1.6f * u, centerX + side * 8.6f * u)
-            val maxX = maxOf(centerX + side * 1.6f * u, centerX + side * 8.6f * u)
-            drawMusclePath(BodyHeatmapRegion.CALVES, calf, Rect(minX, 72.2f * u, maxX, 92.0f * u))
+            val minX = minOf(centerX + side * 1.8f * u, centerX + side * 8.6f * u)
+            val maxX = maxOf(centerX + side * 1.8f * u, centerX + side * 8.6f * u)
+            drawMusclePath(BodyHeatmapRegion.CALVES, calf, Rect(minX, 72.4f * u, maxX, 91.4f * u))
+            // Tibialis anterior line
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 5.6f * u, 73.6f * u)
+                    quadraticTo(centerX + side * 6.4f * u, 81.2f * u, centerX + side * 5.0f * u, 90.4f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
         }
     } else {
-        // --- POSTERIOR (BACK) ANATOMICAL PATHS ---
+        // --- POSTERIOR (BACK) ---
 
-        // Upper Back / Trapezius diamond
+        // Upper & Mid Trapezius diamond
         val traps = Path().apply {
-            moveTo(centerX - 3.0f * u, 19.6f * u)
-            lineTo(centerX + 3.0f * u, 19.6f * u)
-            lineTo(centerX + 9.4f * u, 22.8f * u)
-            lineTo(centerX + 5.6f * u, 31.8f * u)
-            lineTo(centerX, 34.4f * u)
-            lineTo(centerX - 5.6f * u, 31.8f * u)
-            lineTo(centerX - 9.4f * u, 22.8f * u)
+            moveTo(centerX - 2.6f * u, 16.4f * u)
+            lineTo(centerX + 2.6f * u, 16.4f * u)
+            quadraticTo(centerX + 6.4f * u, 19.0f * u, centerX + 9.4f * u, 21.4f * u)
+            cubicTo(centerX + 7.2f * u, 25.4f * u, centerX + 4.4f * u, 30.2f * u, centerX, 34.4f * u)
+            cubicTo(centerX - 4.4f * u, 30.2f * u, centerX - 7.2f * u, 25.4f * u, centerX - 9.4f * u, 21.4f * u)
+            quadraticTo(centerX - 6.4f * u, 19.0f * u, centerX - 2.6f * u, 16.4f * u)
             close()
         }
         drawMusclePath(
             BodyHeatmapRegion.UPPER_BACK,
             traps,
-            Rect(centerX - 9.5f * u, 19.4f * u, centerX + 9.5f * u, 34.4f * u)
+            Rect(centerX - 9.6f * u, 16.4f * u, centerX + 9.6f * u, 34.4f * u)
         )
+        drawLine(detailColor, p(0f, 17.2f), p(0f, 34.0f), 0.75.dp.toPx())
 
-        // Rear Deltoids
+        // Rear Deltoids + Scapular detail
         for (side in listOf(-1f, 1f)) {
             val rearDelt = Path().apply {
-                moveTo(centerX + side * 9.0f * u, 21.0f * u)
-                quadraticTo(
-                    centerX + side * 14.8f * u, 21.4f * u,
-                    centerX + side * 14.8f * u, 28.0f * u
+                moveTo(centerX + side * 8.6f * u, 20.0f * u)
+                cubicTo(
+                    centerX + side * 13.4f * u, 19.8f * u,
+                    centerX + side * 15.6f * u, 23.0f * u,
+                    centerX + side * 15.0f * u, 28.0f * u
                 )
-                lineTo(centerX + side * 10.2f * u, 28.0f * u)
+                quadraticTo(
+                    centerX + side * 12.2f * u, 28.8f * u,
+                    centerX + side * 9.8f * u, 27.0f * u
+                )
+                quadraticTo(
+                    centerX + side * 9.6f * u, 23.4f * u,
+                    centerX + side * 8.6f * u, 20.0f * u
+                )
                 close()
             }
-            val minX = minOf(centerX + side * 9.0f * u, centerX + side * 14.8f * u)
-            val maxX = maxOf(centerX + side * 9.0f * u, centerX + side * 14.8f * u)
-            drawMusclePath(BodyHeatmapRegion.SHOULDERS, rearDelt, Rect(minX, 20.6f * u, maxX, 28.4f * u))
+            val minX = minOf(centerX + side * 8.6f * u, centerX + side * 15.6f * u)
+            val maxX = maxOf(centerX + side * 8.6f * u, centerX + side * 15.6f * u)
+            drawMusclePath(BodyHeatmapRegion.SHOULDERS, rearDelt, Rect(minX, 19.8f * u, maxX, 28.6f * u))
         }
 
-        // Lats / Mid-Back V-taper
+        // Lats, Teres Major & Lower Back / Erectors
         for (side in listOf(-1f, 1f)) {
             val lat = Path().apply {
-                moveTo(centerX + side * 0.4f * u, 34.4f * u)
-                lineTo(centerX + side * 5.8f * u, 31.8f * u)
-                lineTo(centerX + side * 10.0f * u, 28.6f * u)
-                quadraticTo(
-                    centerX + side * 9.6f * u, 38.0f * u,
-                    centerX + side * 6.8f * u, 47.4f * u
+                moveTo(centerX + side * 0.3f * u, 34.4f * u)
+                cubicTo(
+                    centerX + side * 4.4f * u, 30.2f * u,
+                    centerX + side * 7.6f * u, 26.8f * u,
+                    centerX + side * 9.8f * u, 27.0f * u
                 )
-                lineTo(centerX + side * 0.4f * u, 47.4f * u)
+                cubicTo(
+                    centerX + side * 10.6f * u, 32.8f * u,
+                    centerX + side * 8.8f * u, 39.8f * u,
+                    centerX + side * 7.8f * u, 46.2f * u
+                )
+                quadraticTo(
+                    centerX + side * 4.2f * u, 45.4f * u,
+                    centerX + side * 0.3f * u, 46.8f * u
+                )
                 close()
             }
-            val minX = minOf(centerX + side * 0.4f * u, centerX + side * 10.0f * u)
-            val maxX = maxOf(centerX + side * 0.4f * u, centerX + side * 10.0f * u)
-            drawMusclePath(BodyHeatmapRegion.LATS, lat, Rect(minX, 28.6f * u, maxX, 47.6f * u))
+            val minX = minOf(centerX + side * 0.3f * u, centerX + side * 10.6f * u)
+            val maxX = maxOf(centerX + side * 0.3f * u, centerX + side * 10.6f * u)
+            drawMusclePath(BodyHeatmapRegion.LATS, lat, Rect(minX, 26.8f * u, maxX, 46.8f * u))
+            // Infraspinatus / erector spinae lines
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 2.2f * u, 33.4f * u)
+                    quadraticTo(centerX + side * 3.0f * u, 40.0f * u, centerX + side * 2.4f * u, 46.0f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 5.8f * u, 28.8f * u)
+                    quadraticTo(centerX + side * 8.2f * u, 33.4f * u, centerX + side * 6.8f * u, 39.6f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
         }
 
-        // Triceps
+        // Triceps (horseshoe lateral & long heads)
         for (side in listOf(-1f, 1f)) {
             val tri = Path().apply {
-                moveTo(centerX + side * 10.4f * u, 28.2f * u)
-                lineTo(centerX + side * 14.8f * u, 28.0f * u)
-                quadraticTo(
-                    centerX + side * 16.5f * u, 33.2f * u,
-                    centerX + side * 15.6f * u, 38.0f * u
+                moveTo(centerX + side * 10.2f * u, 27.2f * u)
+                lineTo(centerX + side * 15.0f * u, 28.0f * u)
+                cubicTo(
+                    centerX + side * 16.6f * u, 31.6f * u,
+                    centerX + side * 16.8f * u, 34.8f * u,
+                    centerX + side * 15.8f * u, 37.4f * u
                 )
-                lineTo(centerX + side * 12.2f * u, 39.2f * u)
+                lineTo(centerX + side * 13.0f * u, 38.6f * u)
+                cubicTo(
+                    centerX + side * 11.4f * u, 35.0f * u,
+                    centerX + side * 10.4f * u, 31.4f * u,
+                    centerX + side * 10.2f * u, 27.2f * u
+                )
                 close()
             }
-            val minX = minOf(centerX + side * 10.4f * u, centerX + side * 16.4f * u)
-            val maxX = maxOf(centerX + side * 10.4f * u, centerX + side * 16.4f * u)
-            drawMusclePath(BodyHeatmapRegion.TRICEPS, tri, Rect(minX, 27.8f * u, maxX, 39.4f * u))
+            val minX = minOf(centerX + side * 10.2f * u, centerX + side * 16.6f * u)
+            val maxX = maxOf(centerX + side * 10.2f * u, centerX + side * 16.6f * u)
+            drawMusclePath(BodyHeatmapRegion.TRICEPS, tri, Rect(minX, 27.2f * u, maxX, 38.6f * u))
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 12.6f * u, 28.2f * u)
+                    quadraticTo(centerX + side * 14.0f * u, 32.8f * u, centerX + side * 14.2f * u, 37.0f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
         }
 
-        // Glutes & Hamstrings
+        // Sculpted Glutes + Separated Hamstring Heads
         for (side in listOf(-1f, 1f)) {
-            val gluteHam = Path().apply {
-                moveTo(centerX + side * 0.5f * u, 48.0f * u)
-                lineTo(centerX + side * 7.6f * u, 48.0f * u)
-                quadraticTo(
-                    centerX + side * 10.4f * u, 54.0f * u,
-                    centerX + side * 8.6f * u, 60.0f * u
+            val glute = Path().apply {
+                moveTo(centerX + side * 0.3f * u, 46.8f * u)
+                quadraticTo(centerX + side * 4.4f * u, 45.2f * u, centerX + side * 8.2f * u, 46.6f * u)
+                cubicTo(
+                    centerX + side * 10.6f * u, 49.4f * u,
+                    centerX + side * 10.4f * u, 55.2f * u,
+                    centerX + side * 8.6f * u, 57.6f * u
                 )
-                quadraticTo(
-                    centerX + side * 8.4f * u, 66.5f * u,
-                    centerX + side * 7.2f * u, 71.8f * u
-                )
-                lineTo(centerX + side * 2.2f * u, 71.8f * u)
-                quadraticTo(
-                    centerX + side * 0.6f * u, 61.5f * u,
-                    centerX + side * 0.5f * u, 48.0f * u
+                cubicTo(
+                    centerX + side * 5.6f * u, 59.0f * u,
+                    centerX + side * 1.6f * u, 58.6f * u,
+                    centerX + side * 0.3f * u, 56.2f * u
                 )
                 close()
             }
-            val minX = minOf(centerX + side * 0.5f * u, centerX + side * 10.4f * u)
-            val maxX = maxOf(centerX + side * 0.5f * u, centerX + side * 10.4f * u)
-            drawMusclePath(BodyHeatmapRegion.GLUTES_HAMS, gluteHam, Rect(minX, 47.8f * u, maxX, 72.0f * u))
+            val minGX = minOf(centerX + side * 0.3f * u, centerX + side * 10.6f * u)
+            val maxGX = maxOf(centerX + side * 0.3f * u, centerX + side * 10.6f * u)
+            drawMusclePath(BodyHeatmapRegion.GLUTES_HAMS, glute, Rect(minGX, 45.4f * u, maxGX, 58.8f * u))
+
+            val ham = Path().apply {
+                moveTo(centerX + side * 1.0f * u, 57.2f * u)
+                quadraticTo(centerX + side * 5.2f * u, 59.2f * u, centerX + side * 9.0f * u, 57.2f * u)
+                cubicTo(
+                    centerX + side * 9.4f * u, 62.6f * u,
+                    centerX + side * 8.4f * u, 67.6f * u,
+                    centerX + side * 7.4f * u, 71.8f * u
+                )
+                lineTo(centerX + side * 2.6f * u, 71.8f * u)
+                cubicTo(
+                    centerX + side * 1.6f * u, 66.8f * u,
+                    centerX + side * 1.0f * u, 62.0f * u,
+                    centerX + side * 1.0f * u, 57.2f * u
+                )
+                close()
+            }
+            val minHX = minOf(centerX + side * 1.0f * u, centerX + side * 9.4f * u)
+            val maxHX = maxOf(centerX + side * 1.0f * u, centerX + side * 9.4f * u)
+            drawMusclePath(BodyHeatmapRegion.GLUTES_HAMS, ham, Rect(minHX, 57.0f * u, maxHX, 72.0f * u))
+            // Biceps femoris / semitendinosus separation
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 5.4f * u, 58.6f * u)
+                    quadraticTo(centerX + side * 5.2f * u, 65.0f * u, centerX + side * 5.0f * u, 71.2f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
         }
 
-        // Posterior Calves (diamond gastrocnemius silhouette)
+        // Posterior Calves (gastrocnemius dual heads + Achilles taper)
         for (side in listOf(-1f, 1f)) {
             val calf = Path().apply {
-                moveTo(centerX + side * 2.4f * u, 72.4f * u)
-                lineTo(centerX + side * 7.2f * u, 72.4f * u)
-                quadraticTo(
-                    centerX + side * 9.0f * u, 79.5f * u,
-                    centerX + side * 5.8f * u, 91.8f * u
+                moveTo(centerX + side * 2.8f * u, 72.2f * u)
+                lineTo(centerX + side * 7.4f * u, 72.2f * u)
+                cubicTo(
+                    centerX + side * 9.0f * u, 77.2f * u,
+                    centerX + side * 8.2f * u, 83.2f * u,
+                    centerX + side * 6.0f * u, 91.2f * u
                 )
-                lineTo(centerX + side * 3.0f * u, 91.8f * u)
-                quadraticTo(
-                    centerX + side * 1.2f * u, 79.5f * u,
-                    centerX + side * 2.4f * u, 72.4f * u
+                lineTo(centerX + side * 3.6f * u, 91.2f * u)
+                cubicTo(
+                    centerX + side * 1.6f * u, 83.2f * u,
+                    centerX + side * 1.4f * u, 77.2f * u,
+                    centerX + side * 2.8f * u, 72.2f * u
                 )
                 close()
             }
-            val minX = minOf(centerX + side * 1.2f * u, centerX + side * 9.0f * u)
-            val maxX = maxOf(centerX + side * 1.2f * u, centerX + side * 9.0f * u)
-            drawMusclePath(BodyHeatmapRegion.CALVES, calf, Rect(minX, 72.2f * u, maxX, 92.0f * u))
+            val minX = minOf(centerX + side * 1.4f * u, centerX + side * 9.0f * u)
+            val maxX = maxOf(centerX + side * 1.4f * u, centerX + side * 9.0f * u)
+            drawMusclePath(BodyHeatmapRegion.CALVES, calf, Rect(minX, 72.0f * u, maxX, 91.4f * u))
+            // Medial/lateral gastrocnemius + Achilles tendon line
+            drawPath(
+                Path().apply {
+                    moveTo(centerX + side * 5.1f * u, 73.2f * u)
+                    lineTo(centerX + side * 5.0f * u, 81.8f * u)
+                    moveTo(centerX + side * 3.4f * u, 82.0f * u)
+                    quadraticTo(centerX + side * 5.0f * u, 84.4f * u, centerX + side * 6.6f * u, 82.0f * u)
+                },
+                color = detailColor,
+                style = detailStroke
+            )
         }
     }
 }

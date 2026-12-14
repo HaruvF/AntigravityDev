@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antigravity.ironlog.data.model.ThemeMode
 
@@ -271,6 +272,14 @@ private val CyberTypography = Typography(
     )
 )
 
+private val CyberShapes = androidx.compose.material3.Shapes(
+    extraSmall = androidx.compose.foundation.shape.CutCornerShape(topEnd = 4.dp, bottomStart = 4.dp, topStart = 1.dp, bottomEnd = 1.dp),
+    small = androidx.compose.foundation.shape.CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp, topStart = 2.dp, bottomEnd = 2.dp),
+    medium = androidx.compose.foundation.shape.CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp, topStart = 3.dp, bottomEnd = 3.dp),
+    large = androidx.compose.foundation.shape.CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp),
+    extraLarge = androidx.compose.foundation.shape.CutCornerShape(topEnd = 18.dp, bottomStart = 18.dp, topStart = 4.dp, bottomEnd = 4.dp)
+)
+
 @Composable
 fun IronLogTheme(
     themeMode: ThemeMode,
@@ -291,6 +300,7 @@ fun IronLogTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = CyberTypography,
+        shapes = CyberShapes,
         content = content
     )
 }

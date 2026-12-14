@@ -56,15 +56,96 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antigravity.ironlog.R
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+
 enum class SidebarTab(val label: String, val icon: ImageVector) {
     PROFILE("Profile", Icons.Rounded.Person),
-    TEMPLATES("Workout Templates", Icons.Rounded.FitnessCenter),
+    TEMPLATES("Workout", Icons.Rounded.FitnessCenter),
     COACH_CHAT("Coach Chat", Icons.Rounded.Forum),
     HISTORY_CHARTS("History", Icons.Rounded.History),
     BODY_OVERVIEW("Body Overview", Icons.Rounded.AccessibilityNew),
     EXERCISES("Exercises", Icons.AutoMirrored.Rounded.MenuBook),
     ACHIEVEMENTS("Achievements", Icons.Rounded.EmojiEvents),
-    SETTINGS("System / Sync", Icons.Rounded.Settings)
+    SETTINGS("Settings", Icons.Rounded.Settings)
+}
+
+val CyberCardShape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp)
+val CyberButtonShape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp, topStart = 2.dp, bottomEnd = 2.dp)
+val CyberChipShape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp, topStart = 2.dp, bottomEnd = 2.dp)
+
+@Composable
+fun CyberButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CyberButtonShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        border = BorderStroke(1.dp, containerColor.copy(alpha = if (enabled) 0.9f else 0.3f)),
+        contentPadding = contentPadding,
+        modifier = modifier,
+        content = content
+    )
+}
+
+@Composable
+fun CyberTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CyberButtonShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = accentColor.copy(alpha = 0.16f),
+            contentColor = accentColor
+        ),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = if (enabled) 0.5f else 0.2f)),
+        contentPadding = contentPadding,
+        modifier = modifier,
+        content = content
+    )
+}
+
+@Composable
+fun CyberOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CyberButtonShape,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = accentColor),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = if (enabled) 0.65f else 0.25f)),
+        contentPadding = contentPadding,
+        modifier = modifier,
+        content = content
+    )
 }
 
 @Composable
@@ -75,7 +156,7 @@ fun CyberCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp)
+    val shape = CyberCardShape
     val cardModifier = if (onClick != null) {
         modifier.clickable(onClick = onClick)
     } else {
@@ -165,7 +246,8 @@ fun CyberCompactTopBar(
     currentTab: SidebarTab,
     hasActiveWorkout: Boolean,
     onOpenMenu: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +258,10 @@ fun CyberCompactTopBar(
             .border(width = 0.5.dp, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
             val shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp, topStart = 3.dp, bottomEnd = 3.dp)
             Box(
                 contentAlignment = Alignment.Center,
@@ -213,7 +298,7 @@ fun CyberCompactTopBar(
                 contentDescription = "RPE 11",
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(CyberChipShape)
             )
 
             Spacer(Modifier.width(8.dp))
@@ -233,6 +318,13 @@ fun CyberCompactTopBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (trailing != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                content = trailing
             )
         }
     }

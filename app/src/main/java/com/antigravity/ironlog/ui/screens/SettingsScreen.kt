@@ -2,8 +2,10 @@ package com.antigravity.ironlog.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,39 +22,49 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.antigravity.ironlog.data.model.CoachSuggestionFrequency
 import com.antigravity.ironlog.data.model.PrTimeRange
+import com.antigravity.ironlog.data.model.SampleWorkoutPack
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
+import com.antigravity.ironlog.ui.components.CyberButton
+import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
-import com.antigravity.ironlog.ui.components.CyberSectionHeader
+import com.antigravity.ironlog.ui.components.CyberOutlinedButton
+import com.antigravity.ironlog.ui.components.CyberTonalButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,16 +80,20 @@ fun SettingsScreen(
     onSetDefaultRestSeconds: (Int) -> Unit,
     onSetAutoStartRest: (Boolean) -> Unit,
     onSetPrTimeRange: (PrTimeRange) -> Unit,
+    onSetCoachSuggestionsEnabled: (Boolean) -> Unit,
+    onSetCoachSuggestionFrequency: (CoachSuggestionFrequency) -> Unit,
     onSyncOnlineExercises: () -> Unit,
     onImportCsv: (String) -> Unit,
     onBuildJsonExport: suspend () -> String,
     onBuildCsvExport: suspend () -> String,
     onImportJson: (String) -> Unit,
-    onSeedSampleWorkouts: () -> Unit,
+    onSeedSampleWorkouts: (SampleWorkoutPack) -> Unit,
     onNotify: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var selectedSamplePack by remember { mutableStateOf(SampleWorkoutPack.HYPERTROPHY) }
+    var sampleDropdownExpanded by remember { mutableStateOf(false) }
 
     val csvImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -166,15 +182,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item {
-            CyberSectionHeader(
-                title = "System & Sync",
-                subtitle = "RPE 11 // UI COLORWAYS // CSV IMPORT // EXERCISE DB",
-                accentColor = MaterialTheme.colorScheme.tertiary
-            )
-        }
-
-        // UI Colorways Picker
+        // 1. UI Colorways Picker
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Text(
@@ -215,6 +223,78 @@ fun SettingsScreen(
             }
         }
 
+        // 2. Overload Coach Settings (ON/OFF + Frequency)
+        item {
+            CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "COACH SUGGESTIONS",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                        Text(
+                            text = "Smart in-workout progressive overload targets based on your recent sessions",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = preferences.coachSuggestionsEnabled,
+                        onCheckedChange = onSetCoachSuggestionsEnabled
+                    )
+                }
+
+                if (preferences.coachSuggestionsEnabled) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    )
+                    Text(
+                        text = "SUGGESTION FREQUENCY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CoachSuggestionFrequency.entries.forEach { freq ->
+                            FilterChip(
+                                selected = preferences.coachSuggestionFrequency == freq,
+                                onClick = { onSetCoachSuggestionFrequency(freq) },
+                                label = {
+                                    Text(
+                                        text = freq.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when (preferences.coachSuggestionFrequency) {
+                            CoachSuggestionFrequency.LOW -> "Low: shows 1 high-priority coach suggestion per workout."
+                            CoachSuggestionFrequency.MEDIUM -> "Medium: shows 2–3 key coach suggestions per workout."
+                            CoachSuggestionFrequency.HIGH -> "High: shows a tailored suggestion on every performed exercise."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+        }
+
+        // 3. Training Protocols
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
                 Text(
@@ -320,6 +400,7 @@ fun SettingsScreen(
             }
         }
 
+        // 4. Online Exercise Database
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
                 Text(
@@ -329,30 +410,31 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "$exerciseCatalogCount exercises installed with form cues, muscles, and MET values.",
+                    text = "$exerciseCatalogCount deduplicated exercises installed with form cues, muscles, and MET values.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
-                FilledTonalButton(
+                CyberTonalButton(
                     enabled = !isSyncingDb,
                     onClick = onSyncOnlineExercises,
-                    shape = RoundedCornerShape(10.dp),
+                    accentColor = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (isSyncingDb) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("Syncing from Internet...")
+                        Text("SYNCING...")
                     } else {
                         Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Sync Latest Exercises from Internet")
+                        Text("SYNC ONLINE EXERCISES", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
+        // 5. CSV Import, Backup & Sample Workout Pack Dropdown
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Text(
@@ -362,73 +444,145 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
 
-                Button(
+                CyberButton(
                     onClick = {
                         csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
                     },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("CSV Import")
+                    Text("CSV IMPORT")
                 }
 
                 Spacer(Modifier.height(8.dp))
 
-                FilledTonalButton(
+                CyberTonalButton(
                     onClick = {
                         exportCsvLauncher.launch("rpe11_workouts_${LocalDate.now()}.csv")
                     },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Export Workout Log (CSV)")
+                    Text("EXPORT WORKOUT LOG (CSV)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Spacer(Modifier.height(8.dp))
 
-                FilledTonalButton(
+                CyberTonalButton(
                     onClick = {
                         exportJsonLauncher.launch("rpe11_backup_${LocalDate.now()}.json")
                     },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Save Full Backup (JSON)")
+                    Text("SAVE FULL BACKUP (JSON)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Spacer(Modifier.height(8.dp))
 
-                OutlinedButton(
+                CyberOutlinedButton(
                     onClick = {
                         importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Restore from JSON Backup")
+                    Text("RESTORE JSON BACKUP", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(vertical = 10.dp)
+                    modifier = Modifier.padding(vertical = 12.dp)
                 )
 
-                OutlinedButton(
-                    onClick = onSeedSampleWorkouts,
-                    shape = RoundedCornerShape(10.dp),
+                Text(
+                    text = "LOAD SAMPLE WORKOUTS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = CyberButtonShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { sampleDropdownExpanded = true }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = selectedSamplePack.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = selectedSamplePack.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = "Choose sample workout pack",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = sampleDropdownExpanded,
+                        onDismissRequest = { sampleDropdownExpanded = false }
+                    ) {
+                        SampleWorkoutPack.entries.forEach { pack ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = pack.label,
+                                            fontWeight = if (pack == selectedSamplePack) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (pack == selectedSamplePack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = pack.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    selectedSamplePack = pack
+                                    sampleDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                CyberOutlinedButton(
+                    onClick = { onSeedSampleWorkouts(selectedSamplePack) },
+                    accentColor = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Load Sample Workouts")
+                    Text("LOAD ${selectedSamplePack.label.uppercase()}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

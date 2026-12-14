@@ -165,17 +165,16 @@ fun ExerciseDetailBottomSheet(
             }
 
             if (showAddToWorkoutButton) {
-                Button(
+                CyberButton(
                     onClick = {
                         onAddToWorkout()
                         onDismiss()
                     },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.FitnessCenter, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Add to Active Workout")
+                    Text("ADD TO WORKOUT", maxLines = 1)
                 }
             }
 

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.antigravity.ironlog.data.model.CalorieGoalMode
+import com.antigravity.ironlog.data.model.CoachSuggestionFrequency
 import com.antigravity.ironlog.data.model.PrTimeRange
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
@@ -27,6 +28,9 @@ class UserPreferencesRepository(private val context: Context) {
         val DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
         val AUTO_START_REST_TIMER = booleanPreferencesKey("auto_start_rest_timer")
         val PR_TIME_RANGE = stringPreferencesKey("pr_time_range")
+        val COACH_SUGGESTIONS_ENABLED = booleanPreferencesKey("coach_suggestions_enabled")
+        val COACH_SUGGESTION_FREQUENCY = stringPreferencesKey("coach_suggestion_frequency")
+        val RPE11_MODE_ENABLED = booleanPreferencesKey("rpe11_mode_enabled")
         val MANUAL_STEPS_TODAY = intPreferencesKey("manual_steps_today")
         val CALORIE_GOAL_MODE = stringPreferencesKey("calorie_goal_mode")
         val CUSTOM_CALORIE_DELTA = intPreferencesKey("custom_calorie_delta")
@@ -67,6 +71,9 @@ class UserPreferencesRepository(private val context: Context) {
             defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
             autoStartRestTimer = prefs[Keys.AUTO_START_REST_TIMER] ?: true,
             prTimeRange = PrTimeRange.fromName(prefs[Keys.PR_TIME_RANGE]),
+            coachSuggestionsEnabled = prefs[Keys.COACH_SUGGESTIONS_ENABLED] ?: true,
+            coachSuggestionFrequency = CoachSuggestionFrequency.fromName(prefs[Keys.COACH_SUGGESTION_FREQUENCY]),
+            rpe11ModeEnabled = prefs[Keys.RPE11_MODE_ENABLED] ?: false,
             manualStepsToday = prefs[Keys.MANUAL_STEPS_TODAY] ?: 6500,
             calorieGoalMode = CalorieGoalMode.fromName(prefs[Keys.CALORIE_GOAL_MODE]),
             customCalorieDelta = if (useCustom) prefs[Keys.CUSTOM_CALORIE_DELTA] else null,
@@ -100,6 +107,18 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setPrTimeRange(range: PrTimeRange) {
         context.dataStore.edit { it[Keys.PR_TIME_RANGE] = range.name }
+    }
+
+    suspend fun setCoachSuggestionsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COACH_SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setCoachSuggestionFrequency(frequency: CoachSuggestionFrequency) {
+        context.dataStore.edit { it[Keys.COACH_SUGGESTION_FREQUENCY] = frequency.name }
+    }
+
+    suspend fun setRpe11ModeEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.RPE11_MODE_ENABLED] = enabled }
     }
 
     suspend fun setManualStepsToday(steps: Int) {

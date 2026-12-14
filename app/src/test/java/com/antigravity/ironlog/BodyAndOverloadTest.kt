@@ -486,4 +486,122 @@ class BodyAndOverloadTest {
         assertEquals("102.5 kg", guide.heavyLoadLabel)
         assertTrue(guide.loadAdvice.contains("Last: 100 kg × 6"))
     }
+
+    @Test
+    fun powerliftingCoach_handlesOneRmPeakingAndConversationalCoaching() {
+        val maintenance = BodyMetricsCalculator.calculateDailyMaintenance(
+            weightKg = 82.0,
+            heightCm = 180.0,
+            age = 28,
+            isFemale = false,
+            leanBodyMassKg = 70.0,
+            stepsToday = 8000,
+            completedWorkouts = emptyList(),
+            catalogLookup = emptyMap()
+        )
+        val ctx = com.antigravity.ironlog.util.CoachChatContext(
+            athleteName = "Alex",
+            stats = StatsCalculator.calculate(emptyList()),
+            suggestions = emptyList(),
+            dailyMaintenance = maintenance,
+            catalog = emptyList(),
+            weightUnit = WeightUnit.KG,
+            calorieGoalMode = CalorieGoalMode.MAINTENANCE,
+            bodyWeightKg = 82.0
+        )
+
+        // 1. Asking for a 1-rep PR workout MUST return a low-rep Powerlifting peaking session (NOT chest hypertrophy)
+        val oneRmReply = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Give me a workout to hit 1 rep PRs", ctx)
+        assertNotNull(oneRmReply.workoutBlueprint)
+        assertEquals("Powerlifting", oneRmReply.workoutBlueprint!!.folder)
+        assertTrue(
+            "1RM peaking workout must use low reps (1-3), got ${oneRmReply.workoutBlueprint!!.exercises.first().defaultReps}",
+            oneRmReply.workoutBlueprint!!.exercises.first().defaultReps in 1..3
+        )
+
+        // 2. Asking how to improve squat must give coaching + accessories + ask 1RM vs rep strength (NOT dump a random workout)
+        val squatQ = com.antigravity.ironlog.util.CoachChatEngine.generateReply("How do I improve my squat?", ctx)
+        assertTrue(squatQ.workoutBlueprint == null)
+        assertTrue(squatQ.text.contains("Pause Squat", ignoreCase = true))
+        assertTrue(squatQ.text.contains("1RM", ignoreCase = true) && squatQ.text.contains("rep strength", ignoreCase = true))
+
+        // 3. Follow-up "Focus on 1RM" should remember squat and NOT repeat "Focus on 1RM" in quickReplies
+        val followCtx = ctx.copy(
+            recentMessages = listOf(
+                com.antigravity.ironlog.util.CoachChatMessage(1, true, "How do I improve my squat?"),
+                squatQ
+            )
+        )
+        val oneRmFollow = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Focus on 1RM", followCtx)
+        assertTrue(oneRmFollow.text.contains("Squat", ignoreCase = true))
+        assertTrue(oneRmFollow.text.contains("85–95%") || oneRmFollow.text.contains("1–3 reps"))
+        assertTrue(oneRmFollow.quickReplies.none { it.equals("Focus on 1RM", ignoreCase = true) })
+    }
+
+    @Test
+    fun exerciseDeduplicator_unifiesParentheticalAndWordOrderVariants() {
+        val catalog = listOf(
+            ExerciseCatalogEntity(id = 1, name = "Barbell Deadlift", muscleGroup = MuscleGroup.BACK.name, primaryMuscle = "Lower Back", equipment = "barbell", instructions = "Pull bar"),
+            ExerciseCatalogEntity(id = 2, name = "Deadlift (Barbell)", muscleGroup = MuscleGroup.BACK.name, equipment = "imported"),
+            ExerciseCatalogEntity(id = 3, name = "Barbell Bench Press - Medium Grip", muscleGroup = MuscleGroup.CHEST.name, primaryMuscle = "Chest", equipment = "barbell", instructions = "Press bar"),
+            ExerciseCatalogEntity(id = 4, name = "Bench Press (Barbell)", muscleGroup = MuscleGroup.CHEST.name, equipment = "imported"),
+            ExerciseCatalogEntity(id = 5, name = "Barbell Squat", muscleGroup = MuscleGroup.LEGS.name, primaryMuscle = "Quadriceps", equipment = "barbell", instructions = "Squat")
+        )
+
+        val groups = com.antigravity.ironlog.util.ExerciseDeduplicator.findDuplicateGroups(catalog)
+        assertEquals(2, groups.size)
+
+        val resolvedDeadlift = com.antigravity.ironlog.util.ExerciseDeduplicator.resolveCanonicalName("Deadlift (Barbell)", catalog)
+        assertEquals("Barbell Deadlift", resolvedDeadlift)
+
+        val resolvedBench = com.antigravity.ironlog.util.ExerciseDeduplicator.resolveCanonicalName("Bench Press (Barbell)", catalog)
+        assertEquals("Barbell Bench Press - Medium Grip", resolvedBench)
+
+        val resolvedSquat = com.antigravity.ironlog.util.ExerciseDeduplicator.resolveCanonicalName("Squat (Barbell)", catalog)
+        assertEquals("Barbell Squat", resolvedSquat)
+    }
+
+    @Test
+    fun smartOverloadCoach_detectsStallsAndActivatesRpe11Mode() {
+        val now = 1_760_000_000_000L
+        val dayMs = 86_400_000L
+        // Two consecutive flat sessions at 100kg x 5 -> plateau breaker TOP_SET_BACKOFF
+        val s1 = WorkoutWithSets(
+            workout = WorkoutEntity(1, "Squat A", startedAtEpochMs = now - 6 * dayMs, finishedAtEpochMs = now - 6 * dayMs + 3600_000, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(1, 1, "Barbell Squat", MuscleGroup.LEGS.name, 1, 5, 100.0, isCompleted = true),
+                ExerciseSetEntity(2, 1, "Barbell Squat", MuscleGroup.LEGS.name, 2, 5, 100.0, isCompleted = true),
+                ExerciseSetEntity(3, 1, "Barbell Squat", MuscleGroup.LEGS.name, 3, 5, 100.0, isCompleted = true)
+            )
+        )
+        val s2 = WorkoutWithSets(
+            workout = WorkoutEntity(2, "Squat B", startedAtEpochMs = now - 2 * dayMs, finishedAtEpochMs = now - 2 * dayMs + 3600_000, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(4, 2, "Barbell Squat", MuscleGroup.LEGS.name, 1, 5, 100.0, isCompleted = true),
+                ExerciseSetEntity(5, 2, "Barbell Squat", MuscleGroup.LEGS.name, 2, 5, 100.0, isCompleted = true),
+                ExerciseSetEntity(6, 2, "Barbell Squat", MuscleGroup.LEGS.name, 3, 5, 100.0, isCompleted = true)
+            )
+        )
+
+        val smart = ProgressiveOverloadEngine.generateSuggestions(
+            completedWorkouts = listOf(s1, s2),
+            nowEpochMs = now
+        )
+        val squatSmart = smart.first { it.exerciseName == "Barbell Squat" }
+        assertEquals(SuggestionActionType.TOP_SET_BACKOFF, squatSmart.actionType)
+        assertTrue(squatSmart.headline.contains("Plateau breaker", ignoreCase = true))
+
+        // RPE 11 Mode pushes every set to failure with aggressive +5kg heavy lower jump
+        val rpe11 = ProgressiveOverloadEngine.generateSuggestions(
+            completedWorkouts = listOf(s1, s2),
+            rpe11Mode = true,
+            nowEpochMs = now
+        )
+        val squatRpe11 = rpe11.first { it.exerciseName == "Barbell Squat" }
+        assertEquals(SuggestionActionType.RPE11_FAILURE, squatRpe11.actionType)
+        assertTrue(squatRpe11.isRpe11Mode)
+        assertEquals(105.0, squatRpe11.suggestedWeightKg, 0.001)
+        assertTrue(squatRpe11.headline.contains("failure", ignoreCase = true))
+    }
 }
+

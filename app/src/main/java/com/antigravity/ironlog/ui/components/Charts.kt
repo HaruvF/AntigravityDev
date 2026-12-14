@@ -408,3 +408,172 @@ fun Lift30DayBestSetChart(
         }
     }
 }
+
+data class MetricTrendPoint(
+    val epochMs: Long,
+    val value: Double
+)
+
+@Composable
+fun MetricTrendLineChart(
+    points: List<MetricTrendPoint>,
+    unitSuffix: String,
+    accentColor: Color,
+    emptyText: String,
+    modifier: Modifier = Modifier
+) {
+    val chronological = points.sortedBy { it.epochMs }.takeLast(30)
+    if (chronological.isEmpty()) {
+        Text(
+            text = emptyText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier.padding(vertical = 8.dp)
+        )
+        return
+    }
+
+    val values = chronological.map { it.value }
+    val rawMin = values.minOrNull() ?: 0.0
+    val rawMax = values.maxOrNull() ?: 1.0
+    val pad = ((rawMax - rawMin) * 0.25).coerceAtLeast(1.0)
+    val minVal = (rawMin - pad).coerceAtLeast(0.0)
+    val maxVal = (rawMax + pad).coerceAtLeast(minVal + 1.0)
+    val midVal = (minVal + maxVal) / 2.0
+
+    val dateFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US)
+    val zone = java.time.ZoneId.systemDefault()
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+
+    fun fmtVal(v: Double): String {
+        val r = (v * 10.0).roundToInt() / 10.0
+        val num = if (r % 1.0 == 0.0) r.toInt().toString() else r.toString()
+        return if (unitSuffix == "%") "$num%" else "$num $unitSuffix"
+    }
+
+    fun fmtDate(ms: Long): String =
+        dateFmt.format(java.time.Instant.ofEpochMilli(ms).atZone(zone))
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .height(136.dp)
+                    .padding(end = 6.dp)
+            ) {
+                Text(fmtVal(maxVal), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(fmtVal(midVal), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(fmtVal(minVal), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(136.dp)
+            ) {
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                val topPad = 10.dp.toPx()
+                val bottomPad = 10.dp.toPx()
+                val hPad = 10.dp.toPx()
+                val plotW = (size.width - hPad * 2f).coerceAtLeast(1f)
+                val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+
+                listOf(0f, 0.5f, 1f).forEach { f ->
+                    val y = topPad + plotH * f
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = if (f < 0.99f) dashEffect else null
+                    )
+                }
+
+                val coords = chronological.mapIndexed { idx, pt ->
+                    val xFrac = if (chronological.size == 1) 0.5f else idx.toFloat() / (chronological.size - 1).toFloat()
+                    val yFrac = ((pt.value - minVal) / (maxVal - minVal)).toFloat().coerceIn(0f, 1f)
+                    Offset(
+                        x = hPad + xFrac * plotW,
+                        y = topPad + (1f - yFrac) * plotH
+                    )
+                }
+
+                if (coords.size >= 2) {
+                    val areaPath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(coords.first().x, topPad + plotH)
+                        coords.forEach { lineTo(it.x, it.y) }
+                        lineTo(coords.last().x, topPad + plotH)
+                        close()
+                    }
+                    drawPath(
+                        path = areaPath,
+                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(accentColor.copy(alpha = 0.26f), Color.Transparent),
+                            startY = topPad,
+                            endY = topPad + plotH
+                        )
+                    )
+                    val linePath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(coords.first().x, coords.first().y)
+                        coords.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    drawPath(
+                        path = linePath,
+                        color = accentColor,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 2.5.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            join = androidx.compose.ui.graphics.StrokeJoin.Round
+                        )
+                    )
+                }
+
+                coords.forEachIndexed { idx, pt ->
+                    val isLatest = idx == coords.lastIndex
+                    drawCircle(
+                        color = accentColor.copy(alpha = 0.26f),
+                        radius = if (isLatest) 7.dp.toPx() else 5.dp.toPx(),
+                        center = pt
+                    )
+                    drawCircle(
+                        color = accentColor,
+                        radius = if (isLatest) 4.dp.toPx() else 3.dp.toPx(),
+                        center = pt
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 46.dp)
+        ) {
+            Text(
+                text = fmtDate(chronological.first().epochMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (chronological.size >= 3) {
+                Text(
+                    text = fmtDate(chronological[chronological.size / 2].epochMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = fmtVal(chronological.last().value),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
+        }
+    }
+}
+

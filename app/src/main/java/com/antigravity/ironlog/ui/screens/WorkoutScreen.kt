@@ -1,7 +1,11 @@
 package com.antigravity.ironlog.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,43 +21,57 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,15 +80,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,16 +90,24 @@ import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.local.ExerciseSetEntity
 import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
 import com.antigravity.ironlog.data.local.WorkoutWithSets
+import com.antigravity.ironlog.data.model.CoachSuggestionFrequency
 import com.antigravity.ironlog.data.model.MuscleGroup
 import com.antigravity.ironlog.data.model.TemplateExerciseDraft
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
+import com.antigravity.ironlog.ui.components.CyberButton
+import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
-import com.antigravity.ironlog.ui.components.CyberSectionHeader
+import com.antigravity.ironlog.ui.components.CyberChipShape
+import com.antigravity.ironlog.ui.components.CyberOutlinedButton
+import com.antigravity.ironlog.ui.components.CyberTonalButton
 import com.antigravity.ironlog.ui.components.ExerciseDetailBottomSheet
+import com.antigravity.ironlog.ui.components.ExerciseFinishAnimatedContainer
+import com.antigravity.ironlog.ui.components.ExerciseFinishStyle
 import com.antigravity.ironlog.ui.components.InlineRestDivider
 import com.antigravity.ironlog.ui.components.InlineRestTimerBar
-import com.antigravity.ironlog.ui.components.RestTimerBanner
+import com.antigravity.ironlog.ui.components.PrCelebrationEvent
+import com.antigravity.ironlog.ui.components.PrCelebrationOverlay
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.util.ExercisePersonalRecord
 import com.antigravity.ironlog.util.OverloadSuggestion
@@ -109,8 +128,6 @@ fun WorkoutScreen(
     overloadSuggestions: List<OverloadSuggestion>,
     preferences: UserPreferences,
     restTimerState: RestTimerState,
-    totalCompletedWorkouts: Int,
-    weeklyStreak: Int,
     onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
@@ -119,6 +136,7 @@ fun WorkoutScreen(
     onDeleteFolder: (String) -> Unit,
     onMoveTemplateToFolder: (Long, String) -> Unit,
     onDeleteTemplate: (Long) -> Unit,
+    onDeleteTemplateExercise: (Long) -> Unit,
     onRenameWorkout: (String) -> Unit,
     onFinishWorkout: () -> Unit,
     onDiscardWorkout: () -> Unit,
@@ -126,6 +144,7 @@ fun WorkoutScreen(
     onAddCustomExercise: (String, MuscleGroup) -> Unit,
     onApplyOverloadSuggestion: (OverloadSuggestion) -> Unit,
     onUpdateExerciseNote: (String, String) -> Unit,
+    onMoveExercise: (String, Int) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
@@ -133,11 +152,10 @@ fun WorkoutScreen(
     onRemoveExercise: (String) -> Unit,
     onShowRestTimer: () -> Unit,
     onStartRestAtSet: (Long) -> Unit,
+    onSetCustomRestSeconds: (Int) -> Unit,
     onToggleRestPause: () -> Unit,
     onAdjustRest: (Int) -> Unit,
-    onResetRest: () -> Unit,
-    onSkipRest: () -> Unit,
-    onStartRestPreset: (Int) -> Unit
+    onSkipRest: () -> Unit
 ) {
     if (activeWorkout == null) {
         WorkoutTemplatesDashboard(
@@ -145,9 +163,7 @@ fun WorkoutScreen(
             templateFolders = templateFolders,
             exerciseCatalog = exerciseCatalog,
             overloadSuggestions = overloadSuggestions,
-            totalCompletedWorkouts = totalCompletedWorkouts,
-            weeklyStreak = weeklyStreak,
-            restTimerState = restTimerState,
+            coachSuggestionsEnabled = preferences.coachSuggestionsEnabled,
             onOpenCoachChat = onOpenCoachChat,
             onStartEmptyWorkout = onStartEmptyWorkout,
             onStartTemplate = onStartTemplate,
@@ -156,12 +172,7 @@ fun WorkoutScreen(
             onDeleteFolder = onDeleteFolder,
             onMoveTemplateToFolder = onMoveTemplateToFolder,
             onDeleteTemplate = onDeleteTemplate,
-            onShowRestTimer = onShowRestTimer,
-            onToggleRestPause = onToggleRestPause,
-            onAdjustRest = onAdjustRest,
-            onResetRest = onResetRest,
-            onSkipRest = onSkipRest,
-            onStartRestPreset = onStartRestPreset
+            onDeleteTemplateExercise = onDeleteTemplateExercise
         )
     } else {
         ActiveWorkoutContent(
@@ -170,6 +181,8 @@ fun WorkoutScreen(
             personalRecords = personalRecords,
             userBodyWeightKg = userBodyWeightKg,
             overloadSuggestions = overloadSuggestions,
+            coachSuggestionsEnabled = preferences.coachSuggestionsEnabled,
+            coachSuggestionFrequency = preferences.coachSuggestionFrequency,
             weightUnit = preferences.weightUnit,
             defaultRestSeconds = preferences.defaultRestSeconds,
             restTimerState = restTimerState,
@@ -180,6 +193,7 @@ fun WorkoutScreen(
             onAddCustomExercise = onAddCustomExercise,
             onApplyOverloadSuggestion = onApplyOverloadSuggestion,
             onUpdateExerciseNote = onUpdateExerciseNote,
+            onMoveExercise = onMoveExercise,
             onAddSet = onAddSet,
             onUpdateSet = onUpdateSet,
             onToggleSetCompleted = onToggleSetCompleted,
@@ -187,6 +201,7 @@ fun WorkoutScreen(
             onRemoveExercise = onRemoveExercise,
             onShowRestTimer = onShowRestTimer,
             onStartRestAtSet = onStartRestAtSet,
+            onSetCustomRestSeconds = onSetCustomRestSeconds,
             onToggleRestPause = onToggleRestPause,
             onAdjustRest = onAdjustRest,
             onSkipRest = onSkipRest
@@ -200,9 +215,7 @@ private fun WorkoutTemplatesDashboard(
     templateFolders: List<String>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     overloadSuggestions: List<OverloadSuggestion>,
-    totalCompletedWorkouts: Int,
-    weeklyStreak: Int,
-    restTimerState: RestTimerState,
+    coachSuggestionsEnabled: Boolean,
     onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
@@ -211,20 +224,26 @@ private fun WorkoutTemplatesDashboard(
     onDeleteFolder: (String) -> Unit,
     onMoveTemplateToFolder: (Long, String) -> Unit,
     onDeleteTemplate: (Long) -> Unit,
-    onShowRestTimer: () -> Unit,
-    onToggleRestPause: () -> Unit,
-    onAdjustRest: (Int) -> Unit,
-    onResetRest: () -> Unit,
-    onSkipRest: () -> Unit,
-    onStartRestPreset: (Int) -> Unit
+    onDeleteTemplateExercise: (Long) -> Unit
 ) {
     var showCreateTemplateDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showQuickStartDialog by remember { mutableStateOf(false) }
+    var coachExpanded by rememberSaveable { mutableStateOf(false) }
     var templateToMove by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
-    val collapsedFolders = remember { mutableStateListOf<String>() }
+    var templateToManage by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
+    var templateToDelete by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
+    var folderToDelete by remember { mutableStateOf<String?>(null) }
+    // Default all folders collapsed on launch; track only explicitly expanded folders
+    val expandedFolders = remember { mutableStateListOf<String>() }
 
-    // Combine persisted folder names + any folder names present on templates
+    // Keep manage dialog live when exercises inside a template are deleted
+    val liveManagedTemplate = remember(templateToManage?.template?.id, templates) {
+        templateToManage?.let { target ->
+            templates.firstOrNull { it.template.id == target.template.id }
+        }
+    }
+
     val allFolderNames = remember(templateFolders, templates) {
         val fromTemplates = templates.map { it.template.folderName.trim() }.filter { it.isNotEmpty() }
         (templateFolders + fromTemplates).distinct()
@@ -239,75 +258,42 @@ private fun WorkoutTemplatesDashboard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item {
-            CyberSectionHeader(
-                title = "Workout Templates",
-                subtitle = "$totalCompletedWorkouts SESSIONS // $weeklyStreak WK STREAK // ${exerciseCatalog.size} LIFTS",
-                accentColor = MaterialTheme.colorScheme.primary,
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onOpenCoachChat) {
-                            Icon(
-                                imageVector = Icons.Rounded.Forum,
-                                contentDescription = "Ask Coach",
-                                tint = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-                        IconButton(onClick = onShowRestTimer) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = "Rest timer",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            )
-        }
-
-        item {
-            RestTimerBanner(
-                state = restTimerState,
-                onTogglePause = onToggleRestPause,
-                onAdjust = onAdjustRest,
-                onReset = onResetRest,
-                onSkip = onSkipRest,
-                onStartPreset = onStartRestPreset
-            )
-        }
-
-        // Quick actions card
+        // Quick actions card (Cyberpunk sharp buttons, clean short labels)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Button(
+                    CyberButton(
                         onClick = { showQuickStartDialog = true },
-                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Quick Start", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("WORKOUT", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FilledTonalButton(
+                    CyberTonalButton(
                         onClick = { showCreateTemplateDialog = true },
-                        shape = RoundedCornerShape(10.dp),
+                        accentColor = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Template", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("TEMPLATE", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
-        // Progressive Overload Suggestions Card + Ask Coach CTA
+        // Progressive Overload Coach (collapsed by default)
         item {
-            CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+            val rpe11Active = overloadSuggestions.any { it.isRpe11Mode }
+            val coachAccent = if (rpe11Active) Color(0xFFFF1E3C) else MaterialTheme.colorScheme.tertiary
+            CyberCard(
+                accentColor = coachAccent,
+                onClick = { coachExpanded = !coachExpanded }
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -320,105 +306,119 @@ private fun WorkoutTemplatesDashboard(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
+                            tint = coachAccent,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "RPE 11 OVERLOAD COACH",
+                            text = if (rpe11Active) "RPE 11 COACH" else "OVERLOAD COACH",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary,
+                            color = coachAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        onClick = onOpenCoachChat,
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Forum,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "Ask Coach",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                if (overloadSuggestions.isEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Log a workout for automatic targets, or tap Ask Coach to build today's session.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                    overloadSuggestions.take(4).forEachIndexed { idx, sug ->
-                        if (idx > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
-                        val badgeColor = when (sug.actionType) {
-                            SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
-                            SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
-                            SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
-                            SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
-                            SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
-                            SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
-                            SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
-                        }
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = badgeColor.copy(alpha = 0.16f)
-                                ) {
-                                    Text(
-                                        text = sug.actionType.badge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = badgeColor,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
+                        if (coachSuggestionsEnabled && overloadSuggestions.isNotEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = CyberChipShape,
+                                color = coachAccent.copy(alpha = 0.18f)
+                            ) {
                                 Text(
-                                    text = sug.exerciseName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "${overloadSuggestions.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = coachAccent,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = sug.headline,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = badgeColor
-                            )
-                            Text(
-                                text = sug.rationale,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = if (coachExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (coachExpanded) "Collapse" else "Expand",
+                        tint = coachAccent
+                    )
+                }
+
+                if (coachExpanded) {
+                    Spacer(Modifier.height(10.dp))
+                    CyberTonalButton(
+                        onClick = onOpenCoachChat,
+                        accentColor = coachAccent,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("OPEN COACH CHAT", maxLines = 1)
+                    }
+
+                    if (!coachSuggestionsEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Auto suggestions are turned off in Settings. Open Coach Chat anytime.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (overloadSuggestions.isEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Log a workout for automatic targets, or open Coach Chat to build today's session.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Spacer(Modifier.height(10.dp))
+                        overloadSuggestions.take(4).forEachIndexed { idx, sug ->
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                            val badgeColor = when (sug.actionType) {
+                                SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
+                                SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
+                                SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
+                                SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
+                                SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
+                                SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
+                                SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
+                                SuggestionActionType.RPE11_FAILURE -> Color(0xFFFF1E3C)
+                            }
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = CyberChipShape,
+                                        color = badgeColor.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = sug.actionType.badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = badgeColor,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = sug.exerciseName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = sug.headline,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = badgeColor
+                                )
+                                Text(
+                                    text = sug.rationale,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -432,41 +432,48 @@ private fun WorkoutTemplatesDashboard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "FOLDERS & ROUTINES (${templates.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "FOLDERS (${allFolderNames.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Hold any routine to move between folders",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        maxLines = 1
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
-                FilledTonalButton(
+                CyberTonalButton(
                     onClick = { showCreateFolderDialog = true },
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New Folder", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text("FOLDER", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
         }
 
-        // Render each Folder section (collapsible)
+        // Render each Folder section (collapsed by default on launch)
         allFolderNames.forEach { folderName ->
             val folderItems = templatesByFolder[folderName].orEmpty()
-            val isCollapsed = folderName in collapsedFolders
+            val isExpanded = folderName in expandedFolders
 
             item(key = "folder_$folderName") {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CyberButtonShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (isCollapsed) collapsedFolders.remove(folderName)
-                            else collapsedFolders.add(folderName)
+                            if (isExpanded) expandedFolders.remove(folderName)
+                            else expandedFolders.add(folderName)
                         }
                 ) {
                     Row(
@@ -494,7 +501,7 @@ private fun WorkoutTemplatesDashboard(
                             )
                             Spacer(Modifier.width(6.dp))
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = CyberChipShape,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                             ) {
                                 Text(
@@ -507,7 +514,7 @@ private fun WorkoutTemplatesDashboard(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
-                                onClick = { onDeleteFolder(folderName) },
+                                onClick = { folderToDelete = folderName },
                                 modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(
@@ -518,8 +525,8 @@ private fun WorkoutTemplatesDashboard(
                                 )
                             }
                             Icon(
-                                imageVector = if (isCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
-                                contentDescription = if (isCollapsed) "Expand" else "Collapse",
+                                imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (isExpanded) "Collapse" else "Expand",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -527,11 +534,11 @@ private fun WorkoutTemplatesDashboard(
                 }
             }
 
-            if (!isCollapsed) {
+            if (isExpanded) {
                 if (folderItems.isEmpty()) {
                     item(key = "empty_$folderName") {
                         Text(
-                            text = "Empty folder — tap the move icon on any routine to place it here.",
+                            text = "Empty folder — tap & hold any routine to move it here.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp)
@@ -543,7 +550,8 @@ private fun WorkoutTemplatesDashboard(
                             item = item,
                             onStart = { onStartTemplate(item) },
                             onMoveFolder = { templateToMove = item },
-                            onDelete = { onDeleteTemplate(item.template.id) }
+                            onManageExercises = { templateToManage = item },
+                            onDelete = { templateToDelete = item }
                         )
                     }
                 }
@@ -565,7 +573,8 @@ private fun WorkoutTemplatesDashboard(
                     item = item,
                     onStart = { onStartTemplate(item) },
                     onMoveFolder = { templateToMove = item },
-                    onDelete = { onDeleteTemplate(item.template.id) }
+                    onManageExercises = { templateToManage = item },
+                    onDelete = { templateToDelete = item }
                 )
             }
         }
@@ -575,7 +584,7 @@ private fun WorkoutTemplatesDashboard(
         var sessionName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showQuickStartDialog = false },
-            title = { Text("Start Custom Workout") },
+            title = { Text("START WORKOUT") },
             text = {
                 OutlinedTextField(
                     value = sessionName,
@@ -586,10 +595,10 @@ private fun WorkoutTemplatesDashboard(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                CyberButton(onClick = {
                     showQuickStartDialog = false
                     onStartEmptyWorkout(sessionName.ifBlank { "Custom Session" })
-                }) { Text("Launch") }
+                }) { Text("LAUNCH") }
             },
             dismissButton = {
                 TextButton(onClick = { showQuickStartDialog = false }) { Text("Cancel") }
@@ -601,7 +610,7 @@ private fun WorkoutTemplatesDashboard(
         var folderInput by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreateFolderDialog = false },
-            title = { Text("Create Template Folder") },
+            title = { Text("CREATE FOLDER") },
             text = {
                 OutlinedTextField(
                     value = folderInput,
@@ -612,13 +621,13 @@ private fun WorkoutTemplatesDashboard(
                 )
             },
             confirmButton = {
-                Button(
+                CyberButton(
                     enabled = folderInput.trim().isNotEmpty(),
                     onClick = {
                         onCreateFolder(folderInput.trim())
                         showCreateFolderDialog = false
                     }
-                ) { Text("Create") }
+                ) { Text("CREATE") }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancel") }
@@ -629,7 +638,7 @@ private fun WorkoutTemplatesDashboard(
     templateToMove?.let { target ->
         AlertDialog(
             onDismissRequest = { templateToMove = null },
-            title = { Text("Move \"${target.template.title}\"") },
+            title = { Text("MOVE \"${target.template.title}\"") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     (listOf("") + allFolderNames).forEach { folder ->
@@ -640,7 +649,7 @@ private fun WorkoutTemplatesDashboard(
                                 onMoveTemplateToFolder(target.template.id, folder)
                                 templateToMove = null
                             },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = CyberButtonShape,
                             color = if (isCurrent) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -676,6 +685,135 @@ private fun WorkoutTemplatesDashboard(
         )
     }
 
+    liveManagedTemplate?.let { target ->
+        AlertDialog(
+            onDismissRequest = { templateToManage = null },
+            title = { Text(target.template.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Remove specific exercises from this routine:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val sortedEx = target.exercises.sortedBy { it.orderIndex }
+                    if (sortedEx.isEmpty()) {
+                        Text(
+                            text = "No exercises left in this routine.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        sortedEx.forEach { ex ->
+                            Surface(
+                                shape = CyberChipShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = ex.exerciseName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${ex.defaultSets}×${ex.defaultReps}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteTemplateExercise(ex.id) },
+                                        modifier = Modifier.size(30.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Delete exercise from template",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                CyberButton(onClick = { templateToManage = null }) { Text("DONE") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        templateToManage = null
+                        templateToDelete = target
+                    }
+                ) {
+                    Text("Delete Routine", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        )
+    }
+
+    templateToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { templateToDelete = null },
+            title = { Text("DELETE ROUTINE?") },
+            text = { Text("Remove \"${target.template.title}\" from your folders?") },
+            confirmButton = {
+                CyberButton(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                    onClick = {
+                        onDeleteTemplate(target.template.id)
+                        templateToDelete = null
+                    }
+                ) { Text("DELETE") }
+            },
+            dismissButton = {
+                CyberOutlinedButton(onClick = { templateToDelete = null }) { Text("CANCEL") }
+            }
+        )
+    }
+
+    folderToDelete?.let { folder ->
+        val count = templatesByFolder[folder].orEmpty().size
+        AlertDialog(
+            onDismissRequest = { folderToDelete = null },
+            title = { Text("DELETE FOLDER?") },
+            text = {
+                Text(
+                    if (count > 0) {
+                        "Delete folder \"$folder\"? Its $count routine(s) will be kept under Uncategorized."
+                    } else {
+                        "Delete empty folder \"$folder\"?"
+                    }
+                )
+            },
+            confirmButton = {
+                CyberButton(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                    onClick = {
+                        onDeleteFolder(folder)
+                        expandedFolders.remove(folder)
+                        folderToDelete = null
+                    }
+                ) { Text("DELETE") }
+            },
+            dismissButton = {
+                CyberOutlinedButton(onClick = { folderToDelete = null }) { Text("CANCEL") }
+            }
+        )
+    }
+
     if (showCreateTemplateDialog) {
         CreateTemplateDialog(
             catalog = exerciseCatalog,
@@ -689,11 +827,13 @@ private fun WorkoutTemplatesDashboard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TemplateRoutineCard(
     item: WorkoutTemplateWithExercises,
     onStart: () -> Unit,
     onMoveFolder: () -> Unit,
+    onManageExercises: () -> Unit,
     onDelete: () -> Unit
 ) {
     CyberCard(
@@ -702,7 +842,10 @@ private fun TemplateRoutineCard(
         } else {
             MaterialTheme.colorScheme.primary
         },
-        onClick = onStart
+        modifier = Modifier.combinedClickable(
+            onClick = onStart,
+            onLongClick = onMoveFolder
+        )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -722,7 +865,7 @@ private fun TemplateRoutineCard(
                     if (item.template.isCustom) {
                         Spacer(Modifier.width(6.dp))
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
+                            shape = CyberChipShape,
                             color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
                         ) {
                             Text(
@@ -755,38 +898,46 @@ private fun TemplateRoutineCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
+                    onClick = onManageExercises,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = "Manage exercises",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                IconButton(
                     onClick = onMoveFolder,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
                         contentDescription = "Move to folder",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                if (item.template.isCustom) {
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete template",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-                FilledTonalButton(
-                    onClick = onStart,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(30.dp)
                 ) {
-                    Text("RUN", maxLines = 1)
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete template",
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                CyberTonalButton(
+                    onClick = onStart,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("RUN", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
         }
@@ -817,7 +968,7 @@ private fun CreateTemplateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Workout Template") },
+        title = { Text("CREATE TEMPLATE") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -838,7 +989,6 @@ private fun CreateTemplateDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Folder picker chips
                 if (folders.isNotEmpty()) {
                     Text(
                         text = "FOLDER",
@@ -867,12 +1017,11 @@ private fun CreateTemplateDialog(
                 OutlinedTextField(
                     value = exerciseSearch,
                     onValueChange = { exerciseSearch = it },
-                    label = { Text("Search DB or type custom exercise") },
+                    label = { Text("Search DB or type exercise") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Quick add custom exercise by name if not found
                 if (exerciseSearch.isNotBlank() &&
                     matchingCatalog.none { it.name.equals(exerciseSearch.trim(), ignoreCase = true) }
                 ) {
@@ -888,7 +1037,7 @@ private fun CreateTemplateDialog(
                             )
                         }
                     }
-                    FilledTonalButton(
+                    CyberTonalButton(
                         onClick = {
                             selectedExercises.add(
                                 TemplateExerciseDraft(
@@ -902,15 +1051,14 @@ private fun CreateTemplateDialog(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Add custom \"${exerciseSearch.trim()}\"")
+                        Text("Add \"${exerciseSearch.trim()}\"", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
-                // Matching catalog suggestions
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     matchingCatalog.take(4).forEach { ex ->
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = CyberChipShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -983,10 +1131,10 @@ private fun CreateTemplateDialog(
             }
         },
         confirmButton = {
-            Button(
+            CyberButton(
                 enabled = title.isNotBlank(),
                 onClick = { onSave(title.trim(), subtitle.trim(), selectedExercises.toList(), selectedFolder) }
-            ) { Text("Save Template") }
+            ) { Text("SAVE") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -1002,6 +1150,8 @@ private fun ActiveWorkoutContent(
     personalRecords: List<ExercisePersonalRecord>,
     userBodyWeightKg: Double,
     overloadSuggestions: List<OverloadSuggestion>,
+    coachSuggestionsEnabled: Boolean,
+    coachSuggestionFrequency: CoachSuggestionFrequency,
     weightUnit: WeightUnit,
     defaultRestSeconds: Int,
     restTimerState: RestTimerState,
@@ -1012,6 +1162,7 @@ private fun ActiveWorkoutContent(
     onAddCustomExercise: (String, MuscleGroup) -> Unit,
     onApplyOverloadSuggestion: (OverloadSuggestion) -> Unit,
     onUpdateExerciseNote: (String, String) -> Unit,
+    onMoveExercise: (String, Int) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
@@ -1019,6 +1170,7 @@ private fun ActiveWorkoutContent(
     onRemoveExercise: (String) -> Unit,
     onShowRestTimer: () -> Unit,
     onStartRestAtSet: (Long) -> Unit,
+    onSetCustomRestSeconds: (Int) -> Unit,
     onToggleRestPause: () -> Unit,
     onAdjustRest: (Int) -> Unit,
     onSkipRest: () -> Unit
@@ -1043,20 +1195,56 @@ private fun ActiveWorkoutContent(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
+    var prCelebration by remember { mutableStateOf<PrCelebrationEvent?>(null) }
+    val styleOffsets = remember { mutableStateMapOf<String, Int>() }
 
     val catalogByName = remember(exerciseCatalog) {
         exerciseCatalog.associateBy { it.name.lowercase() }
     }
 
+    // Group exercises ordered by user-defined exerciseOrder, then insertion ID
     val groupedExercises = remember(activeWorkout.sets) {
         activeWorkout.sets
             .groupBy { it.exerciseName }
             .entries
+            .sortedWith(
+                compareBy<Map.Entry<String, List<ExerciseSetEntity>>> { entry ->
+                    entry.value.minOf { it.exerciseOrder }
+                }.thenBy { entry ->
+                    entry.value.minOf { it.id }
+                }
+            )
             .map { (name, sets) ->
                 val sorted = sets.sortedBy { it.setNumber }
                 val group = MuscleGroup.fromNameOrDefault(sorted.first().muscleGroup)
                 Triple(name, group, sorted)
             }
+    }
+
+    // Select which exercises receive Coach suggestions based on Settings toggle & frequency
+    val activeSuggestionsByExercise = remember(
+        groupedExercises,
+        overloadSuggestions,
+        coachSuggestionsEnabled,
+        coachSuggestionFrequency
+    ) {
+        if (!coachSuggestionsEnabled) {
+            emptyMap()
+        } else {
+            val matched = groupedExercises.mapIndexedNotNull { idx, (name, _, _) ->
+                val sug = ProgressiveOverloadEngine.findSuggestionFor(name, overloadSuggestions)
+                if (sug != null) Triple(name, sug, idx) else null
+            }
+            val maxAllowed = when (coachSuggestionFrequency) {
+                CoachSuggestionFrequency.LOW -> 1
+                CoachSuggestionFrequency.MEDIUM -> if (matched.size <= 3) minOf(2, matched.size) else 3
+                CoachSuggestionFrequency.HIGH -> matched.size
+            }
+            matched
+                .sortedWith(compareByDescending<Triple<String, OverloadSuggestion, Int>> { it.second.priorityScore }.thenBy { it.third })
+                .take(maxAllowed)
+                .associate { it.first to it.second }
+        }
     }
 
     val effectiveRestAnchorSetId = remember(restTimerState.isVisible, restTimerState.anchorSetId, activeWorkout.sets) {
@@ -1073,181 +1261,230 @@ private fun ActiveWorkoutContent(
         }
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+    fun isSetNewPr(set: ExerciseSetEntity): Boolean {
+        if (set.weightKg <= 0.0 || set.reps <= 0) return false
+        val existingPr = StatsCalculator.findPersonalRecordFor(set.exerciseName, personalRecords)
+            ?: return false // Only celebrate beating an established record
+        if (existingPr.maxWeightKg <= 0.0) return false
+        val formula = StatsCalculator.selectOneRepMaxFormula(
+            set.exerciseName,
+            catalogByName[set.exerciseName.lowercase()]
+        )
+        val set1Rm = StatsCalculator.calculateOneRepMaxKg(set.weightKg, set.reps, formula)
+        return set.weightKg > existingPr.maxWeightKg + 0.01 ||
+            (set.weightKg >= existingPr.maxWeightKg - 0.01 && set.reps > existingPr.repsAtMaxWeight) ||
+            (existingPr.estimatedOneRepMaxKg > 0.0 && set1Rm > existingPr.estimatedOneRepMaxKg + 0.25)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item {
+                CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { showRenameDialog = true }
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = activeWorkout.workout.name,
-                            style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = "Rename",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(onClick = onShowRestTimer) {
-                        Icon(
-                            imageVector = Icons.Rounded.Timer,
-                            contentDescription = "Start rest timer",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    SessionMetricPill(
-                        label = "ELAPSED",
-                        value = StatsCalculator.formatDuration(elapsedSeconds),
-                        modifier = Modifier.weight(1f)
-                    )
-                    SessionMetricPill(
-                        label = "SETS",
-                        value = "${activeWorkout.completedSets.size}/${activeWorkout.sets.size}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    SessionMetricPill(
-                        label = "VOLUME",
-                        value = weightUnit.format(activeWorkout.totalVolumeKg),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedButton(
-                        onClick = { showDiscardDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Discard")
-                    }
-                    Button(
-                        onClick = { showFinishDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1.5f)
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Finish")
-                    }
-                }
-            }
-        }
-
-        if (groupedExercises.isEmpty()) {
-            item {
-                CyberCard(accentColor = MaterialTheme.colorScheme.outline) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FitnessCenter,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text("No exercises added yet", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "Tap Add Exercise to browse ${exerciseCatalog.size}+ exercises or add your own.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else {
-            items(groupedExercises, key = { it.first }) { (exerciseName, muscleGroup, sets) ->
-                val suggestion = remember(exerciseName, overloadSuggestions) {
-                    ProgressiveOverloadEngine.findSuggestionFor(exerciseName, overloadSuggestions)
-                }
-                ExerciseCard(
-                    exerciseName = exerciseName,
-                    muscleGroup = muscleGroup,
-                    sets = sets,
-                    weightUnit = weightUnit,
-                    defaultRestSeconds = defaultRestSeconds,
-                    restTimerState = restTimerState,
-                    activeRestAnchorSetId = effectiveRestAnchorSetId,
-                    suggestion = suggestion,
-                    onInspectExercise = {
-                        inspectedExercise = catalogByName[exerciseName.lowercase()]
-                            ?: ExerciseCatalogEntity(
-                                name = exerciseName,
-                                muscleGroup = muscleGroup.name,
-                                primaryMuscle = muscleGroup.displayName,
-                                equipment = "custom",
-                                isCompound = muscleGroup in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { showRenameDialog = true }
+                        ) {
+                            Text(
+                                text = activeWorkout.workout.name,
+                                style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                    },
-                    onApplySuggestion = {
-                        if (suggestion != null) {
-                            onApplyOverloadSuggestion(suggestion.copy(exerciseName = exerciseName))
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Rename",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
-                    },
-                    onUpdateNote = { note -> onUpdateExerciseNote(exerciseName, note) },
-                    onAddSet = { onAddSet(exerciseName, muscleGroup) },
-                    onUpdateSet = onUpdateSet,
-                    onToggleCompleted = onToggleSetCompleted,
-                    onDeleteSet = onDeleteSet,
-                    onRemoveExercise = { onRemoveExercise(exerciseName) },
-                    onStartRestAtSet = onStartRestAtSet,
-                    onToggleRestPause = onToggleRestPause,
-                    onAdjustRest = onAdjustRest,
-                    onSkipRest = onSkipRest
-                )
+                        IconButton(onClick = onShowRestTimer) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = "Start rest timer",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        SessionMetricPill(
+                            label = "ELAPSED",
+                            value = StatsCalculator.formatDuration(elapsedSeconds),
+                            modifier = Modifier.weight(1f)
+                        )
+                        SessionMetricPill(
+                            label = "SETS",
+                            value = "${activeWorkout.completedSets.size}/${activeWorkout.sets.size}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        SessionMetricPill(
+                            label = "VOLUME",
+                            value = weightUnit.format(activeWorkout.totalVolumeKg),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CyberOutlinedButton(
+                            onClick = { showDiscardDialog = true },
+                            accentColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("DISCARD", maxLines = 1)
+                        }
+                        CyberButton(
+                            onClick = { showFinishDialog = true },
+                            modifier = Modifier.weight(1.4f)
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("FINISH", maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            if (groupedExercises.isEmpty()) {
+                item {
+                    CyberCard(accentColor = MaterialTheme.colorScheme.outline) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FitnessCenter,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text("No exercises added yet", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Tap + Add Exercise to browse ${exerciseCatalog.size}+ lifts or create your own.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                itemsIndexed(groupedExercises, key = { _, triple -> triple.first }) { index, (exerciseName, muscleGroup, sets) ->
+                    val suggestion = activeSuggestionsByExercise[exerciseName]
+                    val finishStyleOffset = styleOffsets[exerciseName] ?: 0
+                    val finishStyle = ExerciseFinishStyle.forExercise(exerciseName, finishStyleOffset)
+                    val prSetIds = remember(sets, personalRecords) {
+                        sets.filter { it.isCompleted && isSetNewPr(it) }.map { it.id }.toSet()
+                    }
+                    ExerciseCard(
+                        exerciseName = exerciseName,
+                        muscleGroup = muscleGroup,
+                        sets = sets,
+                        prSetIds = prSetIds,
+                        weightUnit = weightUnit,
+                        defaultRestSeconds = defaultRestSeconds,
+                        restTimerState = restTimerState,
+                        activeRestAnchorSetId = effectiveRestAnchorSetId,
+                        suggestion = suggestion,
+                        showNewLiftHint = coachSuggestionsEnabled && coachSuggestionFrequency == CoachSuggestionFrequency.HIGH,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < groupedExercises.lastIndex,
+                        finishStyle = finishStyle,
+                        finishReplayNonce = finishStyleOffset,
+                        onCycleFinishStyle = {
+                            styleOffsets[exerciseName] = finishStyleOffset + 1
+                        },
+                        onMoveUp = { onMoveExercise(exerciseName, -1) },
+                        onMoveDown = { onMoveExercise(exerciseName, 1) },
+                        onInspectExercise = {
+                            inspectedExercise = catalogByName[exerciseName.lowercase()]
+                                ?: ExerciseCatalogEntity(
+                                    name = exerciseName,
+                                    muscleGroup = muscleGroup.name,
+                                    primaryMuscle = muscleGroup.displayName,
+                                    equipment = "custom",
+                                    isCompound = muscleGroup in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST)
+                                )
+                        },
+                        onApplySuggestion = {
+                            if (suggestion != null) {
+                                onApplyOverloadSuggestion(suggestion.copy(exerciseName = exerciseName))
+                            }
+                        },
+                        onUpdateNote = { note -> onUpdateExerciseNote(exerciseName, note) },
+                        onAddSet = { onAddSet(exerciseName, muscleGroup) },
+                        onUpdateSet = onUpdateSet,
+                        onToggleCompleted = { set ->
+                            val willComplete = !set.isCompleted
+                            if (willComplete && isSetNewPr(set)) {
+                                val formula = StatsCalculator.selectOneRepMaxFormula(
+                                    set.exerciseName,
+                                    catalogByName[set.exerciseName.lowercase()]
+                                )
+                                val est1Rm = StatsCalculator.calculateOneRepMaxKg(set.weightKg, set.reps, formula)
+                                prCelebration = PrCelebrationEvent(
+                                    exerciseName = set.exerciseName,
+                                    setLabel = "${weightUnit.format(set.weightKg)} × ${set.reps}",
+                                    est1RmLabel = weightUnit.format(est1Rm)
+                                )
+                            }
+                            onToggleSetCompleted(set)
+                        },
+                        onDeleteSet = onDeleteSet,
+                        onRemoveExercise = { onRemoveExercise(exerciseName) },
+                        onStartRestAtSet = onStartRestAtSet,
+                        onSetCustomRestSeconds = onSetCustomRestSeconds,
+                        onToggleRestPause = onToggleRestPause,
+                        onAdjustRest = onAdjustRest,
+                        onSkipRest = onSkipRest
+                    )
+                }
+            }
+
+            item {
+                CyberTonalButton(
+                    onClick = { showExerciseSheet = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("ADD EXERCISE", maxLines = 1)
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
 
-        item {
-            FilledTonalButton(
-                onClick = { showExerciseSheet = true },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Add Exercise (${exerciseCatalog.size} DB + Custom)", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(16.dp))
-        }
+        // Special PR celebration banner overlay at top of screen
+        PrCelebrationOverlay(
+            event = prCelebration,
+            onDismiss = { prCelebration = null },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 
     inspectedExercise?.let { ex ->
@@ -1281,7 +1518,7 @@ private fun ActiveWorkoutContent(
         var nameInput by remember { mutableStateOf(activeWorkout.workout.name) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text("Rename Workout") },
+            title = { Text("RENAME WORKOUT") },
             text = {
                 OutlinedTextField(
                     value = nameInput,
@@ -1292,10 +1529,10 @@ private fun ActiveWorkoutContent(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                CyberButton(onClick = {
                     onRenameWorkout(nameInput)
                     showRenameDialog = false
-                }) { Text("Save") }
+                }) { Text("SAVE") }
             },
             dismissButton = {
                 TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
@@ -1306,19 +1543,23 @@ private fun ActiveWorkoutContent(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard Session?") },
+            title = { Text("DISCARD SESSION?") },
             text = { Text("Delete this in-progress workout?") },
             confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                CyberButton(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                     onClick = {
                         showDiscardDialog = false
                         onDiscardWorkout()
                     }
-                ) { Text("Discard") }
+                ) { Text("DISCARD") }
             },
             dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) { Text("Keep Training") }
+                CyberOutlinedButton(
+                    onClick = { showDiscardDialog = false },
+                    accentColor = MaterialTheme.colorScheme.primary
+                ) { Text("KEEP") }
             }
         )
     }
@@ -1326,17 +1567,17 @@ private fun ActiveWorkoutContent(
     if (showFinishDialog) {
         AlertDialog(
             onDismissRequest = { showFinishDialog = false },
-            title = { Text("Complete Session?") },
+            title = { Text("COMPLETE SESSION?") },
             text = {
                 Text(
                     "Save \"${activeWorkout.workout.name}\" with ${activeWorkout.completedSets.size} completed sets (${weightUnit.format(activeWorkout.totalVolumeKg)})?"
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                CyberButton(onClick = {
                     showFinishDialog = false
                     onFinishWorkout()
-                }) { Text("Save") }
+                }) { Text("SAVE") }
             },
             dismissButton = {
                 TextButton(onClick = { showFinishDialog = false }) { Text("Cancel") }
@@ -1352,7 +1593,7 @@ private fun SessionMetricPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = CyberChipShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
     ) {
@@ -1380,11 +1621,20 @@ private fun ExerciseCard(
     exerciseName: String,
     muscleGroup: MuscleGroup,
     sets: List<ExerciseSetEntity>,
+    prSetIds: Set<Long>,
     weightUnit: WeightUnit,
     defaultRestSeconds: Int,
     restTimerState: RestTimerState,
     activeRestAnchorSetId: Long?,
     suggestion: OverloadSuggestion?,
+    showNewLiftHint: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    finishStyle: ExerciseFinishStyle,
+    finishReplayNonce: Int,
+    onCycleFinishStyle: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     onInspectExercise: () -> Unit,
     onApplySuggestion: () -> Unit,
     onUpdateNote: (String) -> Unit,
@@ -1394,6 +1644,7 @@ private fun ExerciseCard(
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: () -> Unit,
     onStartRestAtSet: (Long) -> Unit,
+    onSetCustomRestSeconds: (Int) -> Unit,
     onToggleRestPause: () -> Unit,
     onAdjustRest: (Int) -> Unit,
     onSkipRest: () -> Unit
@@ -1402,282 +1653,350 @@ private fun ExerciseCard(
     val currentNote = remember(sets) {
         sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
     }
+    val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
     var showNoteDialog by remember { mutableStateOf(false) }
 
-    CyberCard(accentColor = badgeColor) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onInspectExercise)
+    ExerciseFinishAnimatedContainer(
+        isAllCompleted = allCompleted,
+        style = finishStyle,
+        replayNonce = finishReplayNonce
+    ) {
+        CyberCard(accentColor = if (allCompleted) Color(finishStyle.accentHex) else badgeColor) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = exerciseName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onInspectExercise)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = badgeColor.copy(alpha = 0.16f)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = muscleGroup.displayName.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = badgeColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            text = exerciseName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                    }
-                    Text(
-                        text = "Tap for cues & muscles",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { showNoteDialog = true },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.EditNote,
-                        contentDescription = "Exercise note",
-                        tint = if (currentNote.isNotBlank()) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onInspectExercise,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = "Exercise cues & muscle activation",
-                        tint = badgeColor,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onRemoveExercise,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Remove exercise",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-        }
-
-        if (currentNote.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Surface(
-                onClick = { showNoteDialog = true },
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.EditNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = currentNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        // Inline per-exercise last-session Coach suggestion strip
-        Spacer(Modifier.height(8.dp))
-        if (suggestion != null) {
-            val sugColor = when (suggestion.actionType) {
-                SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
-                SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
-                SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
-                SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
-                SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
-                SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
-                SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
-            }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = sugColor.copy(alpha = 0.12f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
-                                contentDescription = null,
-                                tint = sugColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
+                        if (allCompleted) {
+                            Spacer(Modifier.width(6.dp))
+                            val stampColor = Color(finishStyle.accentHex)
                             Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = sugColor.copy(alpha = 0.22f)
+                                onClick = onCycleFinishStyle,
+                                shape = CyberChipShape,
+                                color = stampColor.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, stampColor)
                             ) {
                                 Text(
-                                    text = suggestion.actionType.badge,
+                                    text = finishStyle.stamp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = stampColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = CyberChipShape,
+                            color = badgeColor.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = muscleGroup.displayName.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = "Tap for cues",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canMoveUp) {
+                        IconButton(
+                            onClick = onMoveUp,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "Move exercise up",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    if (canMoveDown) {
+                        IconButton(
+                            onClick = onMoveDown,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Move exercise down",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { showNoteDialog = true },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = "Exercise note",
+                            tint = if (currentNote.isNotBlank()) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onInspectExercise,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = "Exercise cues & muscle activation",
+                            tint = badgeColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onRemoveExercise,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove exercise",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (currentNote.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    onClick = { showNoteDialog = true },
+                    shape = CyberChipShape,
+                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = currentNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Inline per-exercise last-session Coach suggestion strip
+            if (suggestion != null) {
+                Spacer(Modifier.height(8.dp))
+                val sugColor = when (suggestion.actionType) {
+                    SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
+                    SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
+                    SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
+                    SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
+                    SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
+                    SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
+                    SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
+                    SuggestionActionType.RPE11_FAILURE -> Color(0xFFFF1E3C)
+                }
+                Surface(
+                    shape = CyberChipShape,
+                    color = sugColor.copy(alpha = 0.12f),
+                    border = if (suggestion.isRpe11Mode) BorderStroke(1.dp, sugColor.copy(alpha = 0.65f)) else null,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                    contentDescription = null,
+                                    tint = sugColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Surface(
+                                    shape = CyberChipShape,
+                                    color = sugColor.copy(alpha = 0.22f)
+                                ) {
+                                    Text(
+                                        text = suggestion.actionType.badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = sugColor,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = suggestion.lastSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                onClick = onApplySuggestion,
+                                shape = CyberChipShape,
+                                color = sugColor.copy(alpha = 0.24f),
+                                border = BorderStroke(1.dp, sugColor.copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = "APPLY",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = sugColor,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = suggestion.lastSummary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
-                        Surface(
-                            onClick = onApplySuggestion,
-                            shape = RoundedCornerShape(6.dp),
-                            color = sugColor.copy(alpha = 0.22f)
-                        ) {
-                            Text(
-                                text = "APPLY",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = sugColor,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = suggestion.headline,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = sugColor
+                        )
                     }
-                    Spacer(Modifier.height(4.dp))
+                }
+            } else if (showNewLiftHint) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = CyberChipShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onInspectExercise)
+                ) {
                     Text(
-                        text = suggestion.headline,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = sugColor
+                        text = "NEW LIFT // Log today's sets to unlock coach targets • Tap for cues",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
-        } else {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onInspectExercise)
+                    .padding(horizontal = 2.dp)
             ) {
                 Text(
-                    text = "NEW LIFT // Log today's sets to unlock last-session coach targets • Tap for cues",
+                    text = "#",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.width(30.dp)
                 )
+                Text(
+                    text = "WEIGHT (${weightUnit.symbol.uppercase()})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "REPS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(0.75f)
+                )
+                Spacer(Modifier.width(46.dp))
             }
-        }
 
-        Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp)
-        ) {
-            Text(
-                text = "#",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(30.dp)
-            )
-            Text(
-                text = "WEIGHT (${weightUnit.symbol.uppercase()})",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "REPS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(0.75f)
-            )
-            Spacer(Modifier.width(74.dp))
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        sets.forEachIndexed { idx, set ->
-            SetEditorRow(
-                set = set,
-                weightUnit = weightUnit,
-                onUpdate = { weight, reps -> onUpdateSet(set, weight, reps) },
-                onToggleCompleted = { onToggleCompleted(set) },
-                onDelete = { onDeleteSet(set) }
-            )
-            if (restTimerState.isVisible && activeRestAnchorSetId == set.id) {
-                InlineRestTimerBar(
-                    state = restTimerState,
-                    onTogglePause = onToggleRestPause,
-                    onAdjust = onAdjustRest,
-                    onSkip = onSkipRest
-                )
-            } else if (idx < sets.lastIndex) {
-                InlineRestDivider(
-                    defaultRestSeconds = defaultRestSeconds,
-                    onClick = { onStartRestAtSet(set.id) }
-                )
-            } else {
-                Spacer(Modifier.height(4.dp))
+            sets.forEach { set ->
+                key(set.id) {
+                    val isPr = set.id in prSetIds
+                    SwipeableSetEditorRow(
+                        set = set,
+                        isPr = isPr,
+                        weightUnit = weightUnit,
+                        onUpdate = { weight, reps -> onUpdateSet(set, weight, reps) },
+                        onToggleCompleted = { onToggleCompleted(set) },
+                        onDelete = { onDeleteSet(set) }
+                    )
+                    // Show rest timer bar or divider after EVERY set (including the last set of the exercise)
+                    if (restTimerState.isVisible && activeRestAnchorSetId == set.id) {
+                        InlineRestTimerBar(
+                            state = restTimerState,
+                            onTogglePause = onToggleRestPause,
+                            onAdjust = onAdjustRest,
+                            onSetCustomSeconds = onSetCustomRestSeconds,
+                            onSkip = onSkipRest
+                        )
+                    } else {
+                        InlineRestDivider(
+                            defaultRestSeconds = defaultRestSeconds,
+                            onClick = { onStartRestAtSet(set.id) }
+                        )
+                    }
+                }
             }
-        }
 
-        TextButton(
-            onClick = onAddSet,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("ADD SET")
+            CyberTonalButton(
+                onClick = onAddSet,
+                accentColor = badgeColor,
+                contentPadding = PaddingValues(vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("ADD SET", style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 
@@ -1685,7 +2004,7 @@ private fun ExerciseCard(
         var noteInput by remember(currentNote) { mutableStateOf(currentNote) }
         AlertDialog(
             onDismissRequest = { showNoteDialog = false },
-            title = { Text("$exerciseName Note") },
+            title = { Text("$exerciseName NOTE") },
             text = {
                 OutlinedTextField(
                     value = noteInput,
@@ -1697,10 +2016,10 @@ private fun ExerciseCard(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                CyberButton(onClick = {
                     onUpdateNote(noteInput)
                     showNoteDialog = false
-                }) { Text("Save") }
+                }) { Text("SAVE") }
             },
             dismissButton = {
                 Row {
@@ -1717,13 +2036,85 @@ private fun ExerciseCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SetEditorRow(
+private fun SwipeableSetEditorRow(
     set: ExerciseSetEntity,
+    isPr: Boolean,
     weightUnit: WeightUnit,
     onUpdate: (Double, Int) -> Unit,
     onToggleCompleted: () -> Unit,
     onDelete: () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart || value == SwipeToDismissBoxValue.StartToEnd) {
+                onDelete()
+                true
+            } else {
+                false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val isSwiping = dir == SwipeToDismissBoxValue.EndToStart || dir == SwipeToDismissBoxValue.StartToEnd
+            if (!isSwiping) {
+                // Keep background completely clear while resting so nothing ever bleeds through
+                Box(modifier = Modifier.fillMaxSize())
+            } else {
+                val alignment = if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                    Alignment.CenterStart
+                } else {
+                    Alignment.CenterEnd
+                }
+                Box(
+                    contentAlignment = alignment,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CyberChipShape)
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.88f))
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete set",
+                            tint = MaterialTheme.colorScheme.onError,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "DELETE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    }
+                }
+            }
+        }
+    ) {
+        SetEditorRow(
+            set = set,
+            isPr = isPr,
+            weightUnit = weightUnit,
+            onUpdate = onUpdate,
+            onToggleCompleted = onToggleCompleted
+        )
+    }
+}
+
+@Composable
+private fun SetEditorRow(
+    set: ExerciseSetEntity,
+    isPr: Boolean,
+    weightUnit: WeightUnit,
+    onUpdate: (Double, Int) -> Unit,
+    onToggleCompleted: () -> Unit
 ) {
     var weightText by remember(set.id, set.weightKg, weightUnit) {
         mutableStateOf(weightUnit.formatInput(set.weightKg))
@@ -1731,104 +2122,227 @@ private fun SetEditorRow(
     var repsText by remember(set.id, set.reps) {
         mutableStateOf(if (set.reps == 0) "" else set.reps.toString())
     }
+    var expandedForEdit by remember(set.id) { mutableStateOf(false) }
 
-    val rowBg = if (set.isCompleted) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-    } else {
-        Color.Transparent
+    LaunchedEffect(set.isCompleted) {
+        if (set.isCompleted) {
+            expandedForEdit = false
+        }
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val baseSurface = MaterialTheme.colorScheme.surfaceContainer
+    // Always composite over an opaque base surface so the swipe background NEVER shows underneath
+    val opaqueRowBg = when {
+        isPr -> CyberColors.GoldTrophy.copy(alpha = 0.16f).compositeOver(baseSurface)
+        set.isCompleted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(baseSurface)
+        else -> baseSurface
+    }
+    val rowBorder = when {
+        isPr -> BorderStroke(1.dp, CyberColors.GoldTrophy.copy(alpha = 0.6f))
+        set.isCompleted -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+        else -> null
+    }
+
+    Surface(
+        shape = CyberChipShape,
+        color = opaqueRowBg,
+        border = rowBorder,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(rowBg)
-            .padding(horizontal = 2.dp, vertical = 3.dp)
+            .animateContentSize()
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        ) {
-            Text(
-                text = set.setNumber.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(Modifier.width(4.dp))
-
-        OutlinedTextField(
-            value = weightText,
-            onValueChange = { raw ->
-                val filtered = raw.filter { it.isDigit() || it == '.' }
-                if (filtered.count { it == '.' } <= 1) {
-                    weightText = filtered
-                    onUpdate(filtered.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0)
-                }
-            },
-            placeholder = { Text("0") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.weight(1f)
-        )
-
-        Spacer(Modifier.width(6.dp))
-
-        OutlinedTextField(
-            value = repsText,
-            onValueChange = { raw ->
-                val filtered = raw.filter { it.isDigit() }.take(4)
-                repsText = filtered
-                onUpdate(weightText.toDoubleOrNull() ?: 0.0, filtered.toIntOrNull() ?: 0)
-            },
-            placeholder = { Text("0") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.weight(0.75f)
-        )
-
-        Spacer(Modifier.width(6.dp))
-
-        Surface(
-            onClick = onToggleCompleted,
-            shape = RoundedCornerShape(8.dp),
-            color = if (set.isCompleted) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-            modifier = Modifier.size(38.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Complete set",
-                    tint = if (set.isCompleted) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+        if (set.isCompleted && !expandedForEdit) {
+            // Compact collapsed completed set bar (tap anywhere to edit, tap checkmark to uncheck)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expandedForEdit = true }
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(if (isPr) CyberChipShape else CircleShape)
+                            .background(
+                                if (isPr) CyberColors.GoldTrophy.copy(alpha = 0.25f)
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                            )
+                    ) {
+                        if (isPr) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = "New PR set",
+                                tint = CyberColors.GoldTrophy,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        } else {
+                            Text(
+                                text = set.setNumber.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
-                )
+                    Spacer(Modifier.width(10.dp))
+                    val weightLabel = if (set.weightKg <= 0.0) "BW" else weightUnit.format(set.weightKg)
+                    Text(
+                        text = "$weightLabel  ×  ${set.reps} reps",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isPr) CyberColors.GoldTrophy else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (isPr) {
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            shape = CyberChipShape,
+                            color = CyberColors.GoldTrophy.copy(alpha = 0.24f)
+                        ) {
+                            Text(
+                                text = "PR",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = CyberColors.GoldTrophy,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Tap to edit completed set",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(14.dp)
+                    )
+                    Surface(
+                        onClick = onToggleCompleted,
+                        shape = CyberChipShape,
+                        color = if (isPr) CyberColors.GoldTrophy else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
+                                contentDescription = "Uncheck set",
+                                tint = if (isPr) Color.Black else MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             }
-        }
+        } else {
+            // Full inline editor row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(if (isPr) CyberChipShape else CircleShape)
+                        .background(
+                            if (isPr) CyberColors.GoldTrophy.copy(alpha = 0.24f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                ) {
+                    if (isPr) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = "New PR set",
+                            tint = CyberColors.GoldTrophy,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Text(
+                            text = set.setNumber.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
 
-        IconButton(
-            onClick = onDelete,
-            modifier = Modifier.size(32.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.DeleteOutline,
-                contentDescription = "Delete set",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
+                Spacer(Modifier.width(4.dp))
+
+                OutlinedTextField(
+                    value = weightText,
+                    onValueChange = { raw ->
+                        val filtered = raw.filter { it.isDigit() || it == '.' }
+                        if (filtered.count { it == '.' } <= 1) {
+                            weightText = filtered
+                            onUpdate(filtered.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0)
+                        }
+                    },
+                    placeholder = { Text("0") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = CyberChipShape,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(Modifier.width(6.dp))
+
+                OutlinedTextField(
+                    value = repsText,
+                    onValueChange = { raw ->
+                        val filtered = raw.filter { it.isDigit() }.take(4)
+                        repsText = filtered
+                        onUpdate(weightText.toDoubleOrNull() ?: 0.0, filtered.toIntOrNull() ?: 0)
+                    },
+                    placeholder = { Text("0") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = CyberChipShape,
+                    modifier = Modifier.weight(0.75f)
+                )
+
+                Spacer(Modifier.width(6.dp))
+
+                Surface(
+                    onClick = {
+                        if (set.isCompleted && expandedForEdit) {
+                            expandedForEdit = false
+                        } else {
+                            onToggleCompleted()
+                        }
+                    },
+                    shape = CyberChipShape,
+                    color = when {
+                        isPr -> CyberColors.GoldTrophy
+                        set.isCompleted -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
+                            contentDescription = "Complete set",
+                            tint = when {
+                                isPr -> Color.Black
+                                set.isCompleted -> MaterialTheme.colorScheme.onPrimary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1871,18 +2385,22 @@ private fun ExercisePickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column {
-                    Text("Exercise Database", style = MaterialTheme.typography.titleLarge)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ADD EXERCISE", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = "${catalog.size} exercises loaded (online DB + custom)",
+                        text = "${catalog.size} lifts loaded",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                FilledTonalButton(onClick = { showCustomDialog = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Custom")
+                Spacer(Modifier.width(8.dp))
+                // Compact cyberpunk "+" button (no cut-off "Custom" text)
+                CyberTonalButton(
+                    onClick = { showCustomDialog = true },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add custom exercise", modifier = Modifier.size(22.dp))
                 }
             }
 
@@ -1892,9 +2410,9 @@ private fun ExercisePickerSheet(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = { Text("Search name or equipment...") },
+                placeholder = { Text("Search name or equipment...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = CyberButtonShape,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -1931,7 +2449,7 @@ private fun ExercisePickerSheet(
             ) {
                 if (filtered.isEmpty() && searchQuery.isNotBlank()) {
                     item {
-                        FilledTonalButton(
+                        CyberTonalButton(
                             onClick = {
                                 onCreateCustom(searchQuery.trim(), selectedGroup ?: MuscleGroup.FULL_BODY)
                             },
@@ -1941,7 +2459,7 @@ private fun ExercisePickerSheet(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Create & Add \"${searchQuery.trim()}\"")
+                            Text("Create \"${searchQuery.trim()}\"", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -1987,7 +2505,7 @@ private fun ExercisePickerSheet(
         var customGroup by remember { mutableStateOf(selectedGroup ?: MuscleGroup.CHEST) }
         AlertDialog(
             onDismissRequest = { showCustomDialog = false },
-            title = { Text("Add Custom Exercise by Name") },
+            title = { Text("NEW EXERCISE") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -2013,13 +2531,13 @@ private fun ExercisePickerSheet(
                 }
             },
             confirmButton = {
-                Button(
+                CyberButton(
                     enabled = customName.isNotBlank(),
                     onClick = {
                         showCustomDialog = false
                         onCreateCustom(customName.trim(), customGroup)
                     }
-                ) { Text("Save & Add") }
+                ) { Text("ADD") }
             },
             dismissButton = {
                 TextButton(onClick = { showCustomDialog = false }) { Text("Cancel") }

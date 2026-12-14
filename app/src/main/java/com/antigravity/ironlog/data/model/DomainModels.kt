@@ -301,6 +301,37 @@ enum class PrTimeRange(val label: String, val shortLabel: String) {
     }
 }
 
+enum class CoachSuggestionFrequency(
+    val label: String,
+    val description: String,
+    val maxPerWorkout: Int
+) {
+    LOW("Low", "Once every workout", 1),
+    MEDIUM("Medium", "2–3 times every workout", 3),
+    HIGH("High", "Every exercise", Int.MAX_VALUE);
+
+    companion object {
+        fun fromName(raw: String?): CoachSuggestionFrequency =
+            entries.firstOrNull { it.name == raw } ?: HIGH
+    }
+}
+
+enum class SampleWorkoutPack(
+    val label: String,
+    val subtitle: String
+) {
+    HYPERTROPHY("Sample Hypertrophy", "High-volume Chest, Back & Legs pump sessions"),
+    POWERLIFTING("Sample Powerlifting", "Heavy Squat, Bench & Deadlift 5×3–5 days"),
+    UPPER_LOWER("Sample Upper / Lower", "4-day strength & volume Upper/Lower split"),
+    FULL_BODY("Sample Full Body", "3-day heavy compound essentials"),
+    ARMS_AND_DELTS("Sample Arms & Shoulders", "High-intensity specialization week");
+
+    companion object {
+        fun fromName(raw: String?): SampleWorkoutPack =
+            entries.firstOrNull { it.name == raw } ?: HYPERTROPHY
+    }
+}
+
 data class UserPreferences(
     val athleteName: String = "RPE 11 ATHLETE",
     val themeMode: ThemeMode = ThemeMode.BLOOD_RED,
@@ -308,6 +339,9 @@ data class UserPreferences(
     val defaultRestSeconds: Int = 90,
     val autoStartRestTimer: Boolean = true,
     val prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME,
+    val coachSuggestionsEnabled: Boolean = true,
+    val coachSuggestionFrequency: CoachSuggestionFrequency = CoachSuggestionFrequency.HIGH,
+    val rpe11ModeEnabled: Boolean = false,
     val manualStepsToday: Int = 6500,
     val calorieGoalMode: CalorieGoalMode = CalorieGoalMode.MAINTENANCE,
     val customCalorieDelta: Int? = null,

@@ -3,7 +3,10 @@ package com.antigravity.ironlog.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -97,11 +100,27 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .imePadding()
                 ) {
                     CyberCompactTopBar(
                         currentTab = currentTab,
                         hasActiveWorkout = activeWorkout != null,
-                        onOpenMenu = { scope.launch { drawerState.open() } }
+                        onOpenMenu = { scope.launch { drawerState.open() } },
+                        trailing = if (currentTab == SidebarTab.COACH_CHAT) {
+                            {
+                                androidx.compose.material3.IconButton(
+                                    onClick = { viewModel.clearCoachChat() }
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = androidx.compose.material.icons.Icons.Rounded.DeleteSweep,
+                                        contentDescription = "Clear chat",
+                                        tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        }
                     )
 
                     Box(
@@ -122,10 +141,12 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 weightUnit = preferences.weightUnit,
                                 calorieGoalMode = preferences.calorieGoalMode,
                                 totalWorkouts = stats.totalWorkouts,
+                                rpe11ModeEnabled = preferences.rpe11ModeEnabled,
                                 onUpdateAthleteName = { viewModel.setAthleteName(it) },
                                 onUpdateManualBodyFat = { viewModel.saveManualBodyFat(it) },
                                 onUpdatePinnedLifts = { viewModel.setProfilePinnedLifts(it) },
-                                onUpdatePinnedAchievements = { viewModel.setProfilePinnedAchievements(it) }
+                                onUpdatePinnedAchievements = { viewModel.setProfilePinnedAchievements(it) },
+                                onToggleRpe11Mode = { viewModel.setRpe11ModeEnabled(it) }
                             )
 
                             SidebarTab.TEMPLATES -> WorkoutScreen(
@@ -138,8 +159,6 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 overloadSuggestions = overloadSuggestions,
                                 preferences = preferences,
                                 restTimerState = restTimerState,
-                                totalCompletedWorkouts = stats.totalWorkouts,
-                                weeklyStreak = stats.currentWeeklyStreak,
                                 onOpenCoachChat = { currentTab = SidebarTab.COACH_CHAT },
                                 onStartEmptyWorkout = { viewModel.startEmptyWorkout(it) },
                                 onStartTemplate = { viewModel.startFromTemplate(it) },
@@ -152,6 +171,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                     viewModel.moveTemplateToFolder(id, folder)
                                 },
                                 onDeleteTemplate = { viewModel.deleteTemplate(it) },
+                                onDeleteTemplateExercise = { viewModel.deleteTemplateExercise(it) },
                                 onRenameWorkout = { viewModel.renameActiveWorkout(it) },
                                 onFinishWorkout = { viewModel.finishActiveWorkout() },
                                 onDiscardWorkout = { viewModel.discardActiveWorkout() },
@@ -164,6 +184,9 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onApplyOverloadSuggestion = { viewModel.applyOverloadSuggestion(it) },
                                 onUpdateExerciseNote = { name, note ->
                                     viewModel.updateExerciseNote(name, note)
+                                },
+                                onMoveExercise = { name, delta ->
+                                    viewModel.moveActiveExercise(name, delta)
                                 },
                                 onAddSet = { name, group ->
                                     viewModel.addSetForExercise(name, group)
@@ -183,18 +206,18 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onStartRestAtSet = { setId ->
                                     viewModel.startRestTimerAtSet(setId)
                                 },
+                                onSetCustomRestSeconds = { seconds ->
+                                    viewModel.setCustomRestSeconds(seconds)
+                                },
                                 onToggleRestPause = { viewModel.restTimerController.togglePause() },
                                 onAdjustRest = { viewModel.restTimerController.adjustSeconds(it) },
-                                onResetRest = { viewModel.restTimerController.reset() },
-                                onSkipRest = { viewModel.restTimerController.skip() },
-                                onStartRestPreset = { viewModel.restTimerController.start(it) }
+                                onSkipRest = { viewModel.restTimerController.skip() }
                             )
 
                             SidebarTab.COACH_CHAT -> CoachChatScreen(
                                 messages = coachMessages,
                                 hasActiveWorkout = activeWorkout != null,
                                 onSendMessage = { viewModel.sendCoachMessage(it) },
-                                onClearChat = { viewModel.clearCoachChat() },
                                 onStartBlueprint = { bp ->
                                     viewModel.startCoachBlueprint(bp)
                                     if (activeWorkout == null) {
@@ -230,14 +253,15 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 weightLogs = weightLogs,
                                 weeklyMuscleRecords = stats.weeklyMuscleRecords,
                                 exerciseCatalog = exerciseCatalog,
+                                achievements = achievements,
                                 weightUnit = preferences.weightUnit,
                                 calorieGoalMode = preferences.calorieGoalMode,
                                 healthSteps = healthSteps,
                                 isRefreshingSteps = isRefreshingSteps,
                                 manualStepsToday = preferences.manualStepsToday,
                                 dailyMaintenance = dailyMaintenance,
-                                goalPhaseWeeksAdhered = achievements.goalPhaseWeeksAdhered,
                                 healthConnectManager = viewModel.healthConnectManager,
+                                onSetWeeklyGoal = { viewModel.setWeeklyWorkoutGoal(it) },
                                 onRefreshHealthSteps = { showFeedback -> viewModel.refreshHealthSteps(showFeedback) },
                                 onSetManualSteps = { viewModel.setManualStepsToday(it) },
                                 onSelectCalorieGoalMode = { viewModel.setCalorieGoalMode(it) },
@@ -275,8 +299,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.ACHIEVEMENTS -> AchievementsScreen(
-                                overview = achievements,
-                                onSetWeeklyGoal = { viewModel.setWeeklyWorkoutGoal(it) }
+                                overview = achievements
                             )
 
                             SidebarTab.SETTINGS -> SettingsScreen(
@@ -288,12 +311,14 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onSetDefaultRestSeconds = { viewModel.setDefaultRestSeconds(it) },
                                 onSetAutoStartRest = { viewModel.setAutoStartRestTimer(it) },
                                 onSetPrTimeRange = { viewModel.setPrTimeRange(it) },
+                                onSetCoachSuggestionsEnabled = { viewModel.setCoachSuggestionsEnabled(it) },
+                                onSetCoachSuggestionFrequency = { viewModel.setCoachSuggestionFrequency(it) },
                                 onSyncOnlineExercises = { viewModel.syncOnlineExerciseDatabase() },
                                 onImportCsv = { viewModel.importCsvWorkouts(it) },
                                 onBuildJsonExport = { viewModel.buildJsonExport() },
                                 onBuildCsvExport = { viewModel.buildCsvExport() },
                                 onImportJson = { viewModel.importJsonBackup(it) },
-                                onSeedSampleWorkouts = { viewModel.seedSampleWorkouts() },
+                                onSeedSampleWorkouts = { pack -> viewModel.seedSampleWorkouts(pack) },
                                 onNotify = { viewModel.notifyMessage(it) }
                             )
                         }

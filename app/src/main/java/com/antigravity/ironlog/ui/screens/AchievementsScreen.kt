@@ -52,8 +52,7 @@ import com.antigravity.ironlog.util.TrophyTier
 
 @Composable
 fun AchievementsScreen(
-    overview: AchievementsOverview,
-    onSetWeeklyGoal: (Int) -> Unit
+    overview: AchievementsOverview
 ) {
     var selectedCategory by remember { mutableStateOf<AchievementCategory?>(null) }
     var selectedTier by remember { mutableStateOf<TrophyTier?>(null) }
@@ -76,14 +75,6 @@ fun AchievementsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item {
-            CyberSectionHeader(
-                title = "Achievements",
-                subtitle = "${overview.unlockedCount}/${overview.totalCount} TROPHIES // PLAYSTATION TIER SYSTEM",
-                accentColor = MaterialTheme.colorScheme.tertiary
-            )
-        }
-
         // PlayStation-Style Trophy Cabinet Strip
         item {
             CyberCard(accentColor = CyberColors.PlatinumTrophy) {
@@ -101,77 +92,6 @@ fun AchievementsScreen(
                     TrophyCountPill("GOLD", overview.goldCount, CyberColors.GoldTrophy, Modifier.weight(1f))
                     TrophyCountPill("SILVER", overview.silverCount, CyberColors.SilverTrophy, Modifier.weight(1f))
                     TrophyCountPill("BRONZE", overview.bronzeCount, CyberColors.BronzeTrophy, Modifier.weight(1f))
-                }
-            }
-        }
-
-        // Weekly Workout Goal Config Card
-        item {
-            CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        Text(
-                            text = "WEEKLY WORKOUT GOAL",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Streak: ${overview.consecutiveGoalWeeks} wk • Cut/Bulk on-goal: ${overview.goalPhaseWeeksAdhered} wk",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "${overview.workoutsThisWeek}/${overview.weeklyGoalTarget}",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 24.sp,
-                        color = if (overview.workoutsThisWeek >= overview.weeklyGoalTarget) {
-                            CyberColors.AcidMint
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                LinearProgressIndicator(
-                    progress = {
-                        (overview.workoutsThisWeek.toFloat() / overview.weeklyGoalTarget.coerceAtLeast(1))
-                            .coerceIn(0f, 1f)
-                    },
-                    color = if (overview.workoutsThisWeek >= overview.weeklyGoalTarget) {
-                        CyberColors.AcidMint
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    (2..7).forEach { days ->
-                        FilterChip(
-                            selected = overview.weeklyGoalTarget == days,
-                            onClick = { onSetWeeklyGoal(days) },
-                            label = { Text("${days} days", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
-                        )
-                    }
                 }
             }
         }
