@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1990,10 +1989,10 @@ private fun AnimeCheerOverlay(
                             Color(0xFF7AD7F0)
                         )
 
-                        // Three emitters: torso center + both raised hands
-                        val centerOrigin = Offset(w * 0.50f, h * 0.58f)
-                        val leftHandOrigin = Offset(w * 0.28f, h * 0.37f)
-                        val rightHandOrigin = Offset(w * 0.72f, h * 0.37f)
+                        // Three emitters aligned to her full-screen cheering pose: torso center + both raised hands
+                        val centerOrigin = Offset(w * 0.50f, h * 0.48f)
+                        val leftHandOrigin = Offset(w * 0.14f, h * 0.15f)
+                        val rightHandOrigin = Offset(w * 0.86f, h * 0.15f)
 
                         // 48 vibrant popping hearts & glowing 5-point stars
                         repeat(48) { idx ->
@@ -2173,52 +2172,49 @@ private fun AnimeCheerOverlay(
     val bannerAlpha = ((tMs / 100f).coerceIn(0f, 1f) * globalFade).coerceIn(0f, 1f)
 
     Box(modifier = modifier.fillMaxSize()) {
-        // LAYER 1 (Behind Subject): Radiant pastel glow aura + spiraling pastel confetti ribbons
+        // LAYER 1 (Behind Subject): Full-bleed pastel anime celebration backdrop + sunbeams + spiraling ribbons
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (canvasSize != size) canvasSize = size
             val w = size.width
             val h = size.height
             val cx = w * 0.50f
-            val cy = h * 0.56f
+            val cy = h * 0.48f
             val diag = hypot(w, h)
 
-            // Soft celebratory pastel pink & gold radial bloom behind her silhouette
-            val auraRadius = diag * (0.28f + 0.34f * (tMs / 350f).coerceIn(0f, 1f))
-            val auraAlpha = ((tMs / 120f).coerceIn(0f, 1f) * globalFade * 0.55f).coerceIn(0f, 0.55f)
-            if (auraAlpha > 0.01f) {
-                drawCircle(
+            // Full-viewport vibrant pastel pink/gold anime celebration wash covering 100% of screen
+            val backdropAlpha = ((tMs / 100f).coerceIn(0f, 1f) * globalFade * 0.84f).coerceIn(0f, 0.84f)
+            if (backdropAlpha > 0.01f) {
+                drawRect(
                     brush = Brush.radialGradient(
                         colorStops = arrayOf(
-                            0.0f to Color(0xFFFFF6C2).copy(alpha = auraAlpha),
-                            0.42f to Color(0xFFFF8EC6).copy(alpha = auraAlpha * 0.72f),
-                            0.78f to Color(0xFFB8A4F7).copy(alpha = auraAlpha * 0.28f),
-                            1.0f to Color.Transparent
+                            0.0f to Color(0xFFFFF6C2).copy(alpha = backdropAlpha),
+                            0.46f to Color(0xFFFFAED7).copy(alpha = backdropAlpha * 0.94f),
+                            0.85f to Color(0xFFD6B8FF).copy(alpha = backdropAlpha * 0.88f),
+                            1.0f to Color(0xFFFF8EC6).copy(alpha = backdropAlpha * 0.85f)
                         ),
                         center = Offset(cx, cy),
-                        radius = auraRadius
-                    ),
-                    radius = auraRadius,
-                    center = Offset(cx, cy)
+                        radius = diag * 0.68f
+                    )
                 )
             }
 
-            // Soft rotating anime sunbeam rays behind her
-            val rayAlpha = ((tMs / 140f).coerceIn(0f, 1f) * globalFade * 0.20f).coerceIn(0f, 0.20f)
+            // Rotating pastel anime sunbeam rays filling the full screen behind her
+            val rayAlpha = ((tMs / 120f).coerceIn(0f, 1f) * globalFade * 0.34f).coerceIn(0f, 0.34f)
             if (rayAlpha > 0.005f) {
-                val rayCount = 12
-                val spinDeg = elapsedSec * 28f
+                val rayCount = 14
+                val spinDeg = elapsedSec * 30f
                 for (i in 0 until rayCount) {
                     val deg = i * (360f / rayCount) + spinDeg
-                    val a1 = ((deg - 7f) * PI / 180.0).toFloat()
-                    val a2 = ((deg + 7f) * PI / 180.0).toFloat()
-                    val r = diag * 0.62f
+                    val a1 = ((deg - 6.5f) * PI / 180.0).toFloat()
+                    val a2 = ((deg + 6.5f) * PI / 180.0).toFloat()
+                    val r = diag * 0.78f
                     val rayPath = Path().apply {
                         moveTo(cx, cy)
                         lineTo(cx + cos(a1) * r, cy + sin(a1) * r)
                         lineTo(cx + cos(a2) * r, cy + sin(a2) * r)
                         close()
                     }
-                    val col = if (i % 2 == 0) Color(0xFFFFE66D) else Color(0xFFFF85C2)
+                    val col = if (i % 2 == 0) Color(0xFFFFF099) else Color.White
                     drawPath(
                         path = rayPath,
                         brush = Brush.radialGradient(
@@ -2231,7 +2227,7 @@ private fun AnimeCheerOverlay(
             }
 
             // 6 spiraling pastel confetti ribbons radiating outward across the viewport
-            val ribbonAlpha = ((tMs / 130f).coerceIn(0f, 1f) * globalFade * 0.85f).coerceIn(0f, 0.85f)
+            val ribbonAlpha = ((tMs / 130f).coerceIn(0f, 1f) * globalFade * 0.88f).coerceIn(0f, 0.88f)
             if (ribbonAlpha > 0.01f) {
                 val ribbonColors = listOf(
                     Color(0xFFFF7EB6),
@@ -2245,7 +2241,7 @@ private fun AnimeCheerOverlay(
                 ribbonColors.forEachIndexed { idx, col ->
                     val baseAngle = (idx * 60f - 90f) * (PI.toFloat() / 180f)
                     val spiralDir = if (idx % 2 == 0) 1f else -1f
-                    val maxDist = diag * 0.54f * progress
+                    val maxDist = diag * 0.58f * progress
                     val startDist = maxDist * 0.16f
                     val path = Path()
                     val steps = 16
@@ -2267,18 +2263,17 @@ private fun AnimeCheerOverlay(
             }
         }
 
-        // LAYER 2 (Center Subject): Animated anime cheering girl with squash-and-stretch + sway
+        // LAYER 2 (Full-Screen Subject): Cheering anime girl covering the entire screen edge-to-edge
         if (girlAlpha > 0.01f) {
             Image(
                 painter = painterResource(id = R.drawable.rpe11_anime_cheer),
                 contentDescription = null,
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxHeight(0.70f)
-                    .padding(bottom = 6.dp)
+                    .fillMaxSize()
                     .graphicsLayer {
-                        transformOrigin = TransformOrigin(0.5f, 0.84f)
+                        transformOrigin = TransformOrigin(0.5f, 0.72f)
                         scaleX = girlScaleX
                         scaleY = girlScaleY
                         rotationZ = girlSwayDeg
