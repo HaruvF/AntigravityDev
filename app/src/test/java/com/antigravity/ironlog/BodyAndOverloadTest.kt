@@ -612,20 +612,22 @@ class BodyAndOverloadTest {
             com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK.defaultAnimation
         )
         assertEquals(
-            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.HEAVY_SLAM,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.HELLFIRE_SKULL,
             com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL.defaultAnimation
         )
         assertEquals(
-            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CONFETTI,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.PINK_SUPERNOVA,
             com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP.defaultAnimation
         )
 
-        // Legacy theme names migrate cleanly without crashing
+        // Legacy theme & animation names migrate cleanly without crashing
         assertEquals(com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP, com.antigravity.ironlog.data.model.ThemeMode.fromName("SOFT_BLUSH"))
         assertEquals(com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL, com.antigravity.ironlog.data.model.ThemeMode.fromName("HELLFIRE_DEMON"))
         assertEquals(com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK, com.antigravity.ironlog.data.model.ThemeMode.fromName("CYBER_CYAN"))
+        assertEquals(com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.IRON_CRUSH, com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.fromName("HEAVY_SLAM"))
+        assertEquals(com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.PINK_SUPERNOVA, com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.fromName("CONFETTI"))
 
-        // Router respects OFF, THEME_DEFAULT, SINGLE, and RANDOM
+        // Router respects OFF, THEME_DEFAULT, multi-select CUSTOM_POOL, and RANDOM
         val disabled = com.antigravity.ironlog.data.model.UserPreferences(completionAnimationsEnabled = false)
         assertEquals(null, com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(disabled))
 
@@ -634,26 +636,31 @@ class BodyAndOverloadTest {
             completionAnimationMode = com.antigravity.ironlog.data.model.CompletionAnimationMode.THEME_DEFAULT
         )
         assertEquals(
-            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CONFETTI,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.PINK_SUPERNOVA,
             com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(pastelDefault)
         )
 
-        val singleOverride = pastelDefault.copy(
-            completionAnimationMode = com.antigravity.ironlog.data.model.CompletionAnimationMode.SINGLE,
-            selectedCompletionAnimation = com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CYBERPUNK_OVERDRIVE
+        val multiSelectPool = setOf(
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.HELLFIRE_SKULL,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.BLAST_DOOR,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.SONIC_DETONATION
         )
-        assertEquals(
-            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CYBERPUNK_OVERDRIVE,
-            com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(singleOverride)
+        val poolPrefs = pastelDefault.copy(
+            completionAnimationMode = com.antigravity.ironlog.data.model.CompletionAnimationMode.CUSTOM_POOL,
+            selectedCompletionAnimations = multiSelectPool
         )
+        val pickedFromPool = (0..11).mapNotNull {
+            com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(poolPrefs, it)
+        }.toSet()
+        assertEquals(multiSelectPool, pickedFromPool)
 
         val randomPrefs = pastelDefault.copy(
             completionAnimationMode = com.antigravity.ironlog.data.model.CompletionAnimationMode.RANDOM
         )
-        val distinctRandom = (0..15).mapNotNull {
+        val distinctRandom = (0..20).mapNotNull {
             com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(randomPrefs, it)
         }.toSet()
-        assertTrue("Random mode should produce multiple animation styles", distinctRandom.size >= 5)
+        assertTrue("Random mode should produce multiple animation styles", distinctRandom.size >= 7)
     }
 }
 

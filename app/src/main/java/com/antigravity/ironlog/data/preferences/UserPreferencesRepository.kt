@@ -47,6 +47,7 @@ class UserPreferencesRepository(private val context: Context) {
         val COMPLETION_ANIMATIONS_ENABLED = booleanPreferencesKey("completion_animations_enabled")
         val COMPLETION_ANIMATION_MODE = stringPreferencesKey("completion_animation_mode")
         val SELECTED_COMPLETION_ANIMATION = stringPreferencesKey("selected_completion_animation")
+        val SELECTED_COMPLETION_ANIMATIONS = stringPreferencesKey("selected_completion_animations")
         val MANUAL_STEPS_TODAY = intPreferencesKey("manual_steps_today")
         val CALORIE_GOAL_MODE = stringPreferencesKey("calorie_goal_mode")
         val CUSTOM_CALORIE_DELTA = intPreferencesKey("custom_calorie_delta")
@@ -80,6 +81,17 @@ class UserPreferencesRepository(private val context: Context) {
             ?: listOf("Powerlifting", "Hypertrophy", "Classic Splits")
         val storedName = prefs[Keys.ATHLETE_NAME]?.trim().orEmpty()
         val theme = ThemeMode.fromName(prefs[Keys.THEME_MODE])
+        val legacySingle = SetCompletionAnimationStyle.fromName(
+            prefs[Keys.SELECTED_COMPLETION_ANIMATION] ?: theme.defaultAnimation.name
+        )
+        val storedPool = prefs[Keys.SELECTED_COMPLETION_ANIMATIONS]
+            ?.split("|")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.map { SetCompletionAnimationStyle.fromName(it) }
+            ?.toSet()
+            ?.takeIf { it.isNotEmpty() }
+            ?: setOf(legacySingle)
 
         UserPreferences(
             athleteName = storedName.ifEmpty { "RPE 11 ATHLETE" },
@@ -93,9 +105,8 @@ class UserPreferencesRepository(private val context: Context) {
             rpe11ModeEnabled = prefs[Keys.RPE11_MODE_ENABLED] ?: false,
             completionAnimationsEnabled = prefs[Keys.COMPLETION_ANIMATIONS_ENABLED] ?: true,
             completionAnimationMode = CompletionAnimationMode.fromName(prefs[Keys.COMPLETION_ANIMATION_MODE]),
-            selectedCompletionAnimation = SetCompletionAnimationStyle.fromName(
-                prefs[Keys.SELECTED_COMPLETION_ANIMATION] ?: theme.defaultAnimation.name
-            ),
+            selectedCompletionAnimation = storedPool.first(),
+            selectedCompletionAnimations = storedPool,
             manualStepsToday = prefs[Keys.MANUAL_STEPS_TODAY] ?: 6500,
             calorieGoalMode = CalorieGoalMode.fromName(prefs[Keys.CALORIE_GOAL_MODE]),
             customCalorieDelta = if (useCustom) prefs[Keys.CUSTOM_CALORIE_DELTA] else null,
@@ -152,10 +163,35 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.COMPLETION_ANIMATION_MODE] = mode.name }
     }
 
+    suspend fun toggleCompletionAnimation(style: SetCompletionAnimationStyle) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.SELECTED_COMPLETION_ANIMATIONS]
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.map { SetCompletionAnimationStyle.fromName(it) }
+                ?.toMutableSet()
+                ?: mutableSetOf(
+                    SetCompletionAnimationStyle.fromName(prefs[Keys.SELECTED_COMPLETION_ANIMATION])
+                )
+            if (style in current) {
+                if (current.size > 1) {
+                    current.remove(style)
+                }
+            } else {
+                current.add(style)
+            }
+            prefs[Keys.SELECTED_COMPLETION_ANIMATIONS] = current.joinToString("|") { it.name }
+            prefs[Keys.SELECTED_COMPLETION_ANIMATION] = current.first().name
+            prefs[Keys.COMPLETION_ANIMATION_MODE] = CompletionAnimationMode.CUSTOM_POOL.name
+        }
+    }
+
     suspend fun setSelectedCompletionAnimation(style: SetCompletionAnimationStyle) {
         context.dataStore.edit {
             it[Keys.SELECTED_COMPLETION_ANIMATION] = style.name
-            it[Keys.COMPLETION_ANIMATION_MODE] = CompletionAnimationMode.SINGLE.name
+            it[Keys.SELECTED_COMPLETION_ANIMATIONS] = style.name
+            it[Keys.COMPLETION_ANIMATION_MODE] = CompletionAnimationMode.CUSTOM_POOL.name
         }
     }
 

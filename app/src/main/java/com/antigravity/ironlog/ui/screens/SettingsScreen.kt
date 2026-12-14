@@ -3,6 +3,7 @@ package com.antigravity.ironlog.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,13 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RadioButtonChecked
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,7 +59,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,19 +75,18 @@ import com.antigravity.ironlog.data.model.SetCompletionAnimationStyle
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
-import com.antigravity.ironlog.ui.components.AnimatedCompletionStatusBadge
-import com.antigravity.ironlog.ui.components.ConfettiBurstCanvasOverlay
 import com.antigravity.ironlog.ui.components.CyberButton
 import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberChipShape
 import com.antigravity.ironlog.ui.components.CyberOutlinedButton
 import com.antigravity.ironlog.ui.components.CyberTonalButton
-import com.antigravity.ironlog.ui.components.ExerciseFinishAnimatedContainer
-import com.antigravity.ironlog.ui.components.GamifiedSetCompleteToast
-import com.antigravity.ironlog.ui.components.SetCompleteAnimationEvent
+import com.antigravity.ironlog.ui.components.LocalFullScreenEffectController
+import com.antigravity.ironlog.ui.components.PrCelebrationEvent
 import com.antigravity.ironlog.ui.components.hardOffsetShadow
 import com.antigravity.ironlog.ui.theme.CyberColors
+import com.antigravity.ironlog.ui.theme.JaggedMetalCardShape
+import com.antigravity.ironlog.ui.theme.logoResForTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,7 +106,7 @@ fun SettingsScreen(
     onSetCoachSuggestionFrequency: (CoachSuggestionFrequency) -> Unit,
     onSetCompletionAnimationsEnabled: (Boolean) -> Unit,
     onSetCompletionAnimationMode: (CompletionAnimationMode) -> Unit,
-    onSetSelectedCompletionAnimation: (SetCompletionAnimationStyle) -> Unit,
+    onToggleCompletionAnimation: (SetCompletionAnimationStyle) -> Unit,
     onSyncOnlineExercises: () -> Unit,
     onImportCsv: (String) -> Unit,
     onBuildJsonExport: suspend () -> String,
@@ -114,26 +117,15 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val fullScreenFx = LocalFullScreenEffectController.current
     var selectedSamplePack by remember { mutableStateOf(SampleWorkoutPack.HYPERTROPHY) }
     var sampleDropdownExpanded by remember { mutableStateOf(false) }
 
-    // Live animation preview states right inside Settings
-    var previewCardEvent by remember { mutableStateOf<SetCompleteAnimationEvent?>(null) }
-    var previewToastEvent by remember { mutableStateOf<SetCompleteAnimationEvent?>(null) }
-    var previewConfettiEvent by remember { mutableStateOf<SetCompleteAnimationEvent?>(null) }
-
     fun triggerPreview(style: SetCompletionAnimationStyle) {
-        val ev = SetCompleteAnimationEvent(
-            exerciseName = "Barbell Squat • 140 kg × 5",
-            style = style
+        fullScreenFx.triggerSetCompleteAnimation(
+            style = style,
+            exerciseName = "Barbell Squat • 140 kg × 5"
         )
-        previewCardEvent = ev
-        if (style == SetCompletionAnimationStyle.GAMIFIED_TOAST) {
-            previewToastEvent = ev
-        }
-        if (style == SetCompletionAnimationStyle.CONFETTI) {
-            previewConfettiEvent = ev
-        }
     }
 
     val csvImportLauncher = rememberLauncherForActivityResult(
@@ -233,7 +225,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Instantly switches palette, typography, borders, shadows & default animation",
+                        text = "Switches palette, app icon, profile avatar, borders & default animation",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -251,7 +243,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. SET COMPLETION ANIMATIONS SETTINGS + LIVE PREVIEW
+            // 2. SET COMPLETION ANIMATIONS (CLEAN MULTI-SELECT POOL + FULL-SCREEN PREVIEWS)
             item {
                 CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
                     Row(
@@ -259,18 +251,12 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "SET COMPLETION ANIMATIONS",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = "Play celebratory effects when the last set of an exercise is completed",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "SET COMPLETION ANIMATIONS",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.weight(1f)
+                        )
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = preferences.completionAnimationsEnabled,
@@ -284,102 +270,42 @@ fun SettingsScreen(
                             modifier = Modifier.padding(vertical = 10.dp)
                         )
 
-                        Text(
-                            text = "ANIMATION MODE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(6.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             CompletionAnimationMode.entries.forEach { mode ->
+                                val chipLabel = if (mode == CompletionAnimationMode.CUSTOM_POOL) {
+                                    "Selected (${preferences.selectedCompletionAnimations.size})"
+                                } else {
+                                    mode.label
+                                }
                                 FilterChip(
                                     selected = preferences.completionAnimationMode == mode,
                                     onClick = { onSetCompletionAnimationMode(mode) },
                                     label = {
                                         Text(
-                                            text = mode.label,
+                                            text = chipLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        val modeHint = when (preferences.completionAnimationMode) {
-                            CompletionAnimationMode.THEME_DEFAULT ->
-                                "Matched to ${preferences.themeMode.label}: ${preferences.themeMode.defaultAnimation.label}"
-                            CompletionAnimationMode.RANDOM ->
-                                "Plays a random animation from the list every time you finish an exercise."
-                            CompletionAnimationMode.SINGLE ->
-                                "Always plays: ${preferences.selectedCompletionAnimation.label}"
-                        }
-                        Text(
-                            text = modeHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        // Live interactive animation preview stage
-                        previewCardEvent?.let { ev ->
-                            Spacer(Modifier.height(10.dp))
-                            ExerciseFinishAnimatedContainer(
-                                isAllCompleted = true,
-                                activeEvent = ev
-                            ) {
-                                Surface(
-                                    shape = CyberButtonShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "PREVIEW // ${ev.style.label.uppercase()}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "Barbell Squat • 3/3 sets checked",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        AnimatedCompletionStatusBadge(
-                                            isAllCompleted = true,
-                                            style = ev.style,
-                                            triggerId = ev.id,
-                                            onClick = { triggerPreview(ev.style) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
 
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "AVAILABLE ANIMATIONS (TAP TO SELECT SINGLE • ▶ TO PREVIEW)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(6.dp))
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SetCompletionAnimationStyle.entries.forEach { style ->
-                                val isSelected = preferences.completionAnimationMode == CompletionAnimationMode.SINGLE &&
-                                    preferences.selectedCompletionAnimation == style
+                                val isInSelectedPool = style in preferences.selectedCompletionAnimations
+                                val isChecked = preferences.completionAnimationMode == CompletionAnimationMode.CUSTOM_POOL &&
+                                    isInSelectedPool
                                 val isThemeDefault = preferences.completionAnimationMode == CompletionAnimationMode.THEME_DEFAULT &&
                                     preferences.themeMode.defaultAnimation == style
-                                val highlighted = isSelected || isThemeDefault
+                                val highlighted = isChecked || isThemeDefault
 
                                 Surface(
                                     shape = CyberChipShape,
@@ -395,8 +321,7 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            onSetSelectedCompletionAnimation(style)
-                                            triggerPreview(style)
+                                            onToggleCompletionAnimation(style)
                                         }
                                 ) {
                                     Row(
@@ -404,41 +329,37 @@ fun SettingsScreen(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (isSelected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+                                            imageVector = if (isChecked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                                             contentDescription = null,
                                             tint = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = style.label,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (isThemeDefault) {
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Surface(
-                                                        shape = CyberChipShape,
-                                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                                    ) {
-                                                        Text(
-                                                            text = "THEME DEFAULT",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                                        )
-                                                    }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = style.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (isThemeDefault) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Surface(
+                                                    shape = CyberChipShape,
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                ) {
+                                                    Text(
+                                                        text = "DEFAULT",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    )
                                                 }
                                             }
-                                            Text(
-                                                text = style.description,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
                                         }
                                         IconButton(
                                             onClick = { triggerPreview(style) },
@@ -454,6 +375,25 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        CyberTonalButton(
+                            onClick = {
+                                fullScreenFx.triggerPrBlast(
+                                    PrCelebrationEvent(
+                                        exerciseName = "Barbell Squat",
+                                        setLabel = "180 kg × 3",
+                                        est1RmLabel = "194 kg"
+                                    )
+                                )
+                            },
+                            accentColor = CyberColors.GoldTrophy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("TEST FULL-SCREEN PR BLAST", maxLines = 1)
                         }
                     }
                 }
@@ -823,23 +763,12 @@ fun SettingsScreen(
                 }
             }
         }
-
-        // Live preview overlays inside Settings (non-blocking)
-        GamifiedSetCompleteToast(
-            event = previewToastEvent,
-            onFinished = { previewToastEvent = null },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
-        ConfettiBurstCanvasOverlay(
-            event = previewConfettiEvent,
-            onFinished = { previewConfettiEvent = null }
-        )
     }
 }
 
 /**
- * Interactive theme preview card showing each theme's authentic palette, mini swatches,
- * typography feel, corner shape, border style, hard shadow, and paired default animation.
+ * Interactive theme preview card showing each theme's real logo, authentic palette, mini swatches,
+ * typography feel, corner/jagged shape, border style, hard shadow, and paired default animation.
  */
 @Composable
 private fun ThemePreviewCard(
@@ -871,26 +800,26 @@ private fun ThemePreviewCard(
             hardShadowDp = 4.dp
         )
         ThemeMode.ABYSSAL_METAL -> ThemePreviewSpec(
-            bg = Color(0xFF08080A),
-            cardBg = Color(0xFF1E1E24),
+            bg = Color(0xFF050507),
+            cardBg = Color(0xFF16161B),
             text = Color(0xFFFF1E27),
             muted = Color(0xFFA0A0AE),
-            border = if (selected) Color(0xFFFF1E27) else Color(0xFF3A3A44),
-            swatches = listOf(Color(0xFF08080A), Color(0xFF1E1E24), Color(0xFFD90429), Color(0xFFE2E2E6)),
-            shape = CutCornerShape(topStart = 12.dp, topEnd = 3.dp, bottomEnd = 12.dp, bottomStart = 3.dp),
+            border = if (selected) Color(0xFFFF1E27) else Color(0xFF565664),
+            swatches = listOf(Color(0xFF050507), Color(0xFF16161B), Color(0xFFD90429), Color(0xFFEAEAEF)),
+            shape = JaggedMetalCardShape,
             fontFamily = FontFamily.Serif,
-            hardShadowDp = 2.dp
+            hardShadowDp = 3.dp
         )
     }
 
-    val borderWidth = if (mode == ThemeMode.PASTEL_POP || selected) 2.dp else 1.dp
+    val borderWidth = if (mode == ThemeMode.PASTEL_POP || selected) 2.dp else 1.5.dp
     val shadowMod = if (hardShadow > 0.dp) {
         Modifier
             .padding(end = hardShadow, bottom = hardShadow)
             .hardOffsetShadow(
                 shape = shape,
                 offset = hardShadow,
-                color = if (mode == ThemeMode.PASTEL_POP) Color(0xFF4A1936) else Color(0xFF020203)
+                color = if (mode == ThemeMode.PASTEL_POP) Color(0xFF4A1936) else Color(0xFF33030A)
             )
     } else {
         Modifier
@@ -906,76 +835,95 @@ private fun ThemePreviewCard(
             .clickable(onClick = onClick)
             .padding(10.dp)
     ) {
-        Column(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(cardBg)
-                .border(1.dp, borderCol.copy(alpha = if (mode == ThemeMode.PASTEL_POP) 1f else 0.55f), shape)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .border(1.dp, borderCol.copy(alpha = if (mode == ThemeMode.PASTEL_POP) 1f else 0.6f), shape)
+                .padding(horizontal = 10.dp, vertical = 10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Image(
+                painter = painterResource(id = logoResForTheme(mode)),
+                contentDescription = "${mode.label} logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(shape)
+                    .border(1.5.dp, borderCol, shape)
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = when (mode) {
-                            ThemeMode.PASTEL_POP -> "${mode.label} ✦"
-                            ThemeMode.ABYSSAL_METAL -> mode.label.uppercase()
-                            ThemeMode.CYBERPUNK -> "${mode.label.uppercase()} //"
-                        },
-                        fontFamily = fontFam,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 15.sp,
-                        letterSpacing = if (mode == ThemeMode.PASTEL_POP) 0.2.sp else 1.2.sp,
-                        color = textCol
-                    )
-                    if (selected) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "Active theme",
-                            tint = textCol,
-                            modifier = Modifier.size(16.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = when (mode) {
+                                ThemeMode.PASTEL_POP -> "${mode.label} ✦"
+                                ThemeMode.ABYSSAL_METAL -> mode.label.uppercase()
+                                ThemeMode.CYBERPUNK -> "${mode.label.uppercase()} //"
+                            },
+                            fontFamily = fontFam,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 14.sp,
+                            letterSpacing = if (mode == ThemeMode.PASTEL_POP) 0.2.sp else 1.1.sp,
+                            color = textCol,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        if (selected) {
+                            Spacer(Modifier.width(5.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Active theme",
+                                tint = textCol,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        swatches.forEach { sw ->
+                            Box(
+                                modifier = Modifier
+                                    .size(11.dp)
+                                    .clip(if (mode == ThemeMode.PASTEL_POP) CircleShape else CutCornerShape(2.dp))
+                                    .background(sw)
+                                    .border(
+                                        1.dp,
+                                        if (mode == ThemeMode.PASTEL_POP) Color(0xFF4A1936) else Color.White.copy(alpha = 0.4f),
+                                        if (mode == ThemeMode.PASTEL_POP) CircleShape else CutCornerShape(2.dp)
+                                    )
+                            )
+                        }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    swatches.forEach { sw ->
-                        Box(
-                            modifier = Modifier
-                                .size(13.dp)
-                                .clip(if (mode == ThemeMode.PASTEL_POP) CircleShape else CutCornerShape(2.dp))
-                                .background(sw)
-                                .border(
-                                    1.dp,
-                                    if (mode == ThemeMode.PASTEL_POP) Color(0xFF4A1936) else Color.White.copy(alpha = 0.4f),
-                                    if (mode == ThemeMode.PASTEL_POP) CircleShape else CutCornerShape(2.dp)
-                                )
-                        )
-                    }
-                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = mode.tagline,
+                    fontFamily = fontFam,
+                    fontSize = 11.sp,
+                    color = mutedCol,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Default: ${mode.defaultAnimation.label}",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = textCol.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = mode.tagline,
-                fontFamily = fontFam,
-                fontSize = 11.sp,
-                color = mutedCol
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = "Paired animation: ${mode.defaultAnimation.label}",
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                color = textCol.copy(alpha = 0.9f)
-            )
         }
     }
 }

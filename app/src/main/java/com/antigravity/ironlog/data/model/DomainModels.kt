@@ -244,66 +244,76 @@ enum class CalorieGoalMode(val label: String, val deltaKcal: Int) {
 enum class SetCompletionAnimationStyle(
     val key: String,
     val label: String,
-    val description: String,
     val stamp: String
 ) {
-    GAMIFIED_TOAST(
-        key = "gamified",
-        label = "Gamified Toast",
-        description = "Top floating '+1 Set Completed' toast with glowing bar flashing white at 100%",
-        stamp = "COMPLETE"
+    HELLFIRE_SKULL(
+        key = "hellfire-skull",
+        label = "Hellfire Skull Rush",
+        stamp = "CARNAGE"
     ),
-    HEAVY_SLAM(
-        key = "heavy",
-        label = "Heavy Lift Slam",
-        description = "Bold 'SET COMPLETE' stamp slams down (1.4× → 1.0×) with 3px shake & shockwave",
-        stamp = "SET COMPLETE"
+    IRON_CRUSH(
+        key = "iron-crush",
+        label = "Iron Crush",
+        stamp = "CRUSHED"
     ),
-    RIPPLE_HAPTIC(
-        key = "ripple",
-        label = "Concentric Ripples",
-        description = "Two expanding ripple rings from final checkbox, card highlight flash & haptic pulse",
-        stamp = "DONE"
-    ),
-    CYBERPUNK_OVERDRIVE(
-        key = "cyberpunk-overdrive",
-        label = "Cyberpunk Overdrive",
-        description = "Cyan/magenta border flash, 200ms RGB glitch, laser sweep & SYS_LINKED banner",
-        stamp = "SYS_LINKED"
-    ),
-    FLAME_BOLT_BADGE(
-        key = "flame-bolt",
-        label = "Flame / Bolt Badge",
-        description = "Stylized flame/bolt icon springs in, flickers 800ms & settles into a static badge",
+    SCREEN_IGNITION(
+        key = "screen-ignition",
+        label = "Screen Ignition",
         stamp = "IGNITED"
     ),
-    CONFETTI(
-        key = "confetti",
-        label = "Confetti Burst",
-        description = "60fps full-screen theme-aware confetti fountain (shards, pastel hearts/stars, or embers)",
-        stamp = "CRUSHED"
+    CYBERPUNK_MELTDOWN(
+        key = "cyberpunk-meltdown",
+        label = "Cyberpunk Meltdown",
+        stamp = "OVERDRIVE"
+    ),
+    SONIC_DETONATION(
+        key = "sonic-detonation",
+        label = "Sonic Detonation",
+        stamp = "SONIC BOOM"
+    ),
+    PINK_SUPERNOVA(
+        key = "pink-supernova",
+        label = "Pink Supernova",
+        stamp = "SUPERNOVA"
+    ),
+    BLAST_DOOR(
+        key = "blast-door",
+        label = "Blast Door Containment",
+        stamp = "SECURED"
+    ),
+    GAMIFIED_TOAST(
+        key = "gamified",
+        label = "Gamified Overdrive",
+        stamp = "COMPLETE"
     ),
     LASER_X_OUT(
         key = "x-out",
         label = "Laser X-Out",
-        description = "Blazing neon X slash across the card with spark burst & scanlines",
         stamp = "X-ED OUT"
     );
 
     companion object {
-        fun fromName(raw: String?): SetCompletionAnimationStyle =
-            entries.firstOrNull { it.name == raw || it.key == raw } ?: GAMIFIED_TOAST
+        fun fromName(raw: String?): SetCompletionAnimationStyle = when (raw) {
+            "HEAVY_SLAM", "heavy" -> IRON_CRUSH
+            "FLAME_BOLT_BADGE", "flame-bolt" -> SCREEN_IGNITION
+            "CYBERPUNK_OVERDRIVE", "cyberpunk-overdrive" -> CYBERPUNK_MELTDOWN
+            "RIPPLE_HAPTIC", "ripple" -> SONIC_DETONATION
+            "CONFETTI", "confetti" -> PINK_SUPERNOVA
+            else -> entries.firstOrNull { it.name == raw || it.key == raw } ?: GAMIFIED_TOAST
+        }
     }
 }
 
-enum class CompletionAnimationMode(val label: String, val description: String) {
-    THEME_DEFAULT("Theme Default", "Auto-matches active theme"),
-    RANDOM("Random", "Random animation each set"),
-    SINGLE("Single", "Always use 1 selected animation");
+enum class CompletionAnimationMode(val label: String) {
+    THEME_DEFAULT("Theme Default"),
+    RANDOM("Random All"),
+    CUSTOM_POOL("Selected");
 
     companion object {
-        fun fromName(raw: String?): CompletionAnimationMode =
-            entries.firstOrNull { it.name == raw } ?: THEME_DEFAULT
+        fun fromName(raw: String?): CompletionAnimationMode = when (raw) {
+            "SINGLE" -> CUSTOM_POOL
+            else -> entries.firstOrNull { it.name == raw } ?: THEME_DEFAULT
+        }
     }
 }
 
@@ -326,14 +336,14 @@ enum class ThemeMode(
         label = "Pastel Pop",
         tagline = "Sleek retro window • Pink, cream & lavender • Hard shadows",
         swatchHex = 0xFFFF99C8,
-        defaultAnimation = SetCompletionAnimationStyle.CONFETTI
+        defaultAnimation = SetCompletionAnimationStyle.PINK_SUPERNOVA
     ),
     ABYSSAL_METAL(
         dataThemeId = "abyssal-metal",
         label = "Abyssal Metal",
-        tagline = "Forged iron • Pitch black & blood crimson",
+        tagline = "Jagged forged iron • Pitch black & hellfire crimson",
         swatchHex = 0xFFD90429,
-        defaultAnimation = SetCompletionAnimationStyle.HEAVY_SLAM
+        defaultAnimation = SetCompletionAnimationStyle.HELLFIRE_SKULL
     );
 
     companion object {
@@ -431,6 +441,7 @@ data class UserPreferences(
     val completionAnimationsEnabled: Boolean = true,
     val completionAnimationMode: CompletionAnimationMode = CompletionAnimationMode.THEME_DEFAULT,
     val selectedCompletionAnimation: SetCompletionAnimationStyle = SetCompletionAnimationStyle.GAMIFIED_TOAST,
+    val selectedCompletionAnimations: Set<SetCompletionAnimationStyle> = setOf(SetCompletionAnimationStyle.GAMIFIED_TOAST),
     val manualStepsToday: Int = 6500,
     val calorieGoalMode: CalorieGoalMode = CalorieGoalMode.MAINTENANCE,
     val customCalorieDelta: Int? = null,

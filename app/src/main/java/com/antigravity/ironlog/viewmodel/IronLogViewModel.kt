@@ -703,7 +703,10 @@ class IronLogViewModel(
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+        viewModelScope.launch {
+            preferencesRepository.setThemeMode(mode)
+            com.antigravity.ironlog.util.AppIconSwitcher.applyForTheme(getApplication(), mode)
+        }
     }
 
     fun setWeightUnit(unit: WeightUnit) {
@@ -764,6 +767,12 @@ class IronLogViewModel(
         viewModelScope.launch {
             preferencesRepository.setCompletionAnimationMode(mode)
             _snackbarMessages.emit("Animations: ${mode.label}")
+        }
+    }
+
+    fun toggleCompletionAnimation(style: com.antigravity.ironlog.data.model.SetCompletionAnimationStyle) {
+        viewModelScope.launch {
+            preferencesRepository.toggleCompletionAnimation(style)
         }
     }
 

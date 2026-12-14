@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -59,15 +60,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
-import com.antigravity.ironlog.R
 import com.antigravity.ironlog.data.local.BodyMeasurementEntity
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.local.WeightLogEntity
 import com.antigravity.ironlog.data.model.CalorieGoalMode
+import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberChipShape
 import com.antigravity.ironlog.ui.theme.CyberColors
+import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.AchievementItem
 import com.antigravity.ironlog.util.AchievementsOverview
 import com.antigravity.ironlog.util.ExercisePersonalRecord
@@ -93,6 +95,7 @@ fun ProfileScreen(
     onUpdatePinnedAchievements: (List<String>) -> Unit,
     onToggleRpe11Mode: (Boolean) -> Unit
 ) {
+    val tokens = LocalRpeThemeTokens.current
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showEditBfDialog by remember { mutableStateOf(false) }
     var showEditLiftsDialog by remember { mutableStateOf(false) }
@@ -157,20 +160,27 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // 1. Athlete Hero Banner with RPE 11 Skull Logo, Editable Name & Trophy Counts
+        // 1. Athlete Hero Banner with Dynamic Theme Profile Logo, Editable Name & Trophy Counts
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val avatarShape = tokens.cardShape
+                    val avatarBorder = when (tokens.mode) {
+                        ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
+                        ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
+                        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
+                    }
                     Image(
-                        painter = painterResource(id = R.drawable.rpe11_logo),
-                        contentDescription = "RPE 11 Logo",
+                        painter = painterResource(id = tokens.logoResId),
+                        contentDescription = "RPE 11 Theme Avatar",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(68.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                            .size(72.dp)
+                            .clip(avatarShape)
+                            .border(2.dp, avatarBorder, avatarShape)
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -181,10 +191,10 @@ fun ProfileScreen(
                         ) {
                             Text(
                                 text = athleteName.ifBlank { "RPE 11 ATHLETE" },
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = tokens.headerFontFamily,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 18.sp,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (tokens.mode == ThemeMode.PASTEL_POP) CyberColors.PastelPlum else MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -194,7 +204,7 @@ fun ProfileScreen(
                             Spacer(Modifier.width(6.dp))
                             Surface(
                                 onClick = { showEditNameDialog = true },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = tokens.chipShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.size(32.dp)
                             ) {

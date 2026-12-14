@@ -2,6 +2,8 @@ package com.antigravity.ironlog.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -14,6 +16,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,10 +25,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.ui.components.CyberCompactTopBar
 import com.antigravity.ironlog.ui.components.CyberDrawerContent
+import com.antigravity.ironlog.ui.components.FullScreenEffectController
+import com.antigravity.ironlog.ui.components.FullScreenSetCompletionOverlay
+import com.antigravity.ironlog.ui.components.LocalFullScreenEffectController
+import com.antigravity.ironlog.ui.components.PrCelebrationOverlay
 import com.antigravity.ironlog.ui.components.SidebarTab
 import com.antigravity.ironlog.ui.screens.AchievementsScreen
 import com.antigravity.ironlog.ui.screens.BodyOverviewScreen
@@ -69,6 +78,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val fullScreenFx = remember { FullScreenEffectController() }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarMessages.collect { msg ->
@@ -77,31 +87,45 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     }
 
     IronLogTheme(themeMode = preferences.themeMode) {
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            drawerContent = {
-                CyberDrawerContent(
-                    selectedTab = currentTab,
-                    hasActiveWorkout = activeWorkout != null,
-                    unlockedAchievementsCount = achievements.unlockedCount,
-                    totalAchievementsCount = achievements.totalCount,
-                    onSelectTab = { tab ->
-                        currentTab = tab
-                        scope.launch { drawerState.close() }
-                    },
-                    onClose = { scope.launch { drawerState.close() } }
-                )
-            }
-        ) {
-            Scaffold(
-                snackbarHost = { SnackbarHost(snackbarHostState) }
-            ) { innerPadding ->
-                Column(
+        CompositionLocalProvider(LocalFullScreenEffectController provides fullScreenFx) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
-                        .imePadding()
+                        .graphicsLayer {
+                            scaleX = fullScreenFx.viewportScale
+                            scaleY = fullScreenFx.viewportScale
+                            translationX = fullScreenFx.viewportShakeX
+                            translationY = fullScreenFx.viewportShakeY
+                        }
                 ) {
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        drawerContent = {
+                            CyberDrawerContent(
+                                selectedTab = currentTab,
+                                hasActiveWorkout = activeWorkout != null,
+                                unlockedAchievementsCount = achievements.unlockedCount,
+                                totalAchievementsCount = achievements.totalCount,
+                                onSelectTab = { tab ->
+                                    currentTab = tab
+                                    scope.launch { drawerState.close() }
+                                },
+                                onClose = { scope.launch { drawerState.close() } }
+                            )
+                        }
+                    ) {
+                        Scaffold(
+                            snackbarHost = { SnackbarHost(snackbarHostState) },
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+                        ) { innerPadding ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
+                                    .displayCutoutPadding()
+                                    .imePadding()
+                            ) {
                     CyberCompactTopBar(
                         currentTab = currentTab,
                         hasActiveWorkout = activeWorkout != null,
@@ -315,7 +339,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onSetCoachSuggestionFrequency = { viewModel.setCoachSuggestionFrequency(it) },
                                 onSetCompletionAnimationsEnabled = { viewModel.setCompletionAnimationsEnabled(it) },
                                 onSetCompletionAnimationMode = { viewModel.setCompletionAnimationMode(it) },
-                                onSetSelectedCompletionAnimation = { viewModel.setSelectedCompletionAnimation(it) },
+                                onToggleCompletionAnimation = { viewModel.toggleCompletionAnimation(it) },
                                 onSyncOnlineExercises = { viewModel.syncOnlineExerciseDatabase() },
                                 onImportCsv = { viewModel.importCsvWorkouts(it) },
                                 onBuildJsonExport = { viewModel.buildJsonExport() },
@@ -327,6 +351,24 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                         }
                     }
                 }
+            }
+        }
+                }
+
+                // Top-level full-screen, non-touch-blocking 60fps takeover overlays
+                FullScreenSetCompletionOverlay(
+                    controller = fullScreenFx,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(9999f)
+                )
+                PrCelebrationOverlay(
+                    event = fullScreenFx.activePrEvent,
+                    onDismiss = { fullScreenFx.clearPrEvent() },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(10000f)
+                )
             }
         }
     }

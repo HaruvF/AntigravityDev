@@ -2,6 +2,7 @@ package com.antigravity.ironlog.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.antigravity.ironlog.R
 import com.antigravity.ironlog.data.model.ThemeMode
 
 object CyberColors {
@@ -33,6 +35,7 @@ object CyberColors {
     val AcidMint = Color(0xFF00FF9D)
     val CrimsonRed = Color(0xFFD90429)
     val BloodGlow = Color(0xFFFF1E27)
+    val ForgedSteel = Color(0xFF565664)
     val PastelPinkBg = Color(0xFFFFD6EB)
     val PastelCream = Color(0xFFFFF9F2)
     val PastelLavender = Color(0xFFB8A4F7)
@@ -45,6 +48,92 @@ object CyberColors {
 }
 
 /**
+ * Rough, hand-forged jagged metal polygons for Abyssal Metal UI —
+ * inspired by blackened metal torn edges, chipped forged iron, and notched weapon blades.
+ */
+val JaggedMetalCardShape: Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val c = minOf(w, h, 44f) * 0.28f
+    val jx = (w * 0.008f).coerceIn(2.5f, 6f)
+    val jy = (h * 0.014f).coerceIn(2.2f, 5.5f)
+    // Start top-left deep forged bevel
+    moveTo(c * 1.15f, 0f)
+    lineTo(w * 0.24f, 0f)
+    lineTo(w * 0.265f, jy)
+    lineTo(w * 0.29f, 0f)
+    lineTo(w * 0.68f, 0f)
+    lineTo(w * 0.705f, jy * 1.2f)
+    lineTo(w * 0.735f, 0f)
+    lineTo(w - c * 0.45f, 0f)
+    lineTo(w, c * 0.55f)
+    // Right jagged iron edge
+    lineTo(w, h * 0.34f)
+    lineTo(w - jx, h * 0.37f)
+    lineTo(w, h * 0.40f)
+    lineTo(w, h - c * 1.15f)
+    // Bottom-right deep forged bevel
+    lineTo(w - c * 1.15f, h)
+    lineTo(w * 0.62f, h)
+    lineTo(w * 0.595f, h - jy)
+    lineTo(w * 0.57f, h)
+    lineTo(w * 0.22f, h)
+    lineTo(w * 0.195f, h - jy * 1.15f)
+    lineTo(w * 0.17f, h)
+    lineTo(c * 0.45f, h)
+    lineTo(0f, h - c * 0.55f)
+    // Left jagged iron edge
+    lineTo(0f, h * 0.64f)
+    lineTo(jx, h * 0.61f)
+    lineTo(0f, h * 0.58f)
+    lineTo(0f, c * 1.15f)
+    close()
+}
+
+val JaggedMetalButtonShape: Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val c = minOf(w, h, 36f) * 0.28f
+    val jy = (h * 0.055f).coerceIn(1.8f, 4.2f)
+    moveTo(c * 1.2f, 0f)
+    lineTo(w * 0.44f, 0f)
+    lineTo(w * 0.47f, jy)
+    lineTo(w * 0.50f, 0f)
+    lineTo(w - c * 0.35f, 0f)
+    lineTo(w, c * 0.5f)
+    lineTo(w, h - c * 1.2f)
+    lineTo(w - c * 1.2f, h)
+    lineTo(w * 0.56f, h)
+    lineTo(w * 0.53f, h - jy)
+    lineTo(w * 0.50f, h)
+    lineTo(c * 0.35f, h)
+    lineTo(0f, h - c * 0.5f)
+    lineTo(0f, c * 1.2f)
+    close()
+}
+
+val JaggedMetalChipShape: Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val c = minOf(w, h, 24f) * 0.28f
+    moveTo(c, 0f)
+    lineTo(w - c * 0.4f, 0f)
+    lineTo(w, c * 0.65f)
+    lineTo(w, h - c)
+    lineTo(w - c, h)
+    lineTo(c * 0.4f, h)
+    lineTo(0f, h - c * 0.65f)
+    lineTo(0f, c)
+    close()
+}
+
+fun logoResForTheme(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.CYBERPUNK -> R.drawable.rpe11_logo_cyberpunk
+    ThemeMode.PASTEL_POP -> R.drawable.rpe11_logo_pastel
+    ThemeMode.ABYSSAL_METAL -> R.drawable.rpe11_logo_metal
+}
+
+/**
  * Centralized theme design tokens (Compose equivalent of root CSS custom properties
  * scoped to data-theme="cyberpunk" | "pastel-pop" | "abyssal-metal").
  */
@@ -52,6 +141,7 @@ object CyberColors {
 data class RpeThemeTokens(
     val mode: ThemeMode,
     val isLight: Boolean,
+    val logoResId: Int,
     val cardShape: Shape,
     val buttonShape: Shape,
     val chipShape: Shape,
@@ -76,6 +166,7 @@ data class RpeThemeTokens(
 private val CyberpunkTokens = RpeThemeTokens(
     mode = ThemeMode.CYBERPUNK,
     isLight = false,
+    logoResId = R.drawable.rpe11_logo_cyberpunk,
     cardShape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp),
     buttonShape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp, topStart = 2.dp, bottomEnd = 2.dp),
     chipShape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp, topStart = 2.dp, bottomEnd = 2.dp),
@@ -100,6 +191,7 @@ private val CyberpunkTokens = RpeThemeTokens(
 private val PastelPopTokens = RpeThemeTokens(
     mode = ThemeMode.PASTEL_POP,
     isLight = true,
+    logoResId = R.drawable.rpe11_logo_pastel,
     cardShape = RoundedCornerShape(18.dp),
     buttonShape = RoundedCornerShape(50),
     chipShape = RoundedCornerShape(12.dp),
@@ -124,15 +216,16 @@ private val PastelPopTokens = RpeThemeTokens(
 private val AbyssalMetalTokens = RpeThemeTokens(
     mode = ThemeMode.ABYSSAL_METAL,
     isLight = false,
-    cardShape = CutCornerShape(topStart = 12.dp, topEnd = 3.dp, bottomEnd = 12.dp, bottomStart = 3.dp),
-    buttonShape = CutCornerShape(topStart = 9.dp, topEnd = 2.dp, bottomEnd = 9.dp, bottomStart = 2.dp),
-    chipShape = CutCornerShape(4.dp),
-    navItemShape = CutCornerShape(topStart = 8.dp, topEnd = 2.dp, bottomEnd = 8.dp, bottomStart = 2.dp),
-    cardBorderWidth = 1.5.dp,
-    buttonBorderWidth = 1.5.dp,
-    hardShadowOffset = 2.dp,
-    hardShadowColor = Color(0xFF020203),
-    defaultCardBorderColor = Color(0xFF3A3A44),
+    logoResId = R.drawable.rpe11_logo_metal,
+    cardShape = JaggedMetalCardShape,
+    buttonShape = JaggedMetalButtonShape,
+    chipShape = JaggedMetalChipShape,
+    navItemShape = JaggedMetalButtonShape,
+    cardBorderWidth = 1.8.dp,
+    buttonBorderWidth = 1.8.dp,
+    hardShadowOffset = 3.dp,
+    hardShadowColor = Color(0xFF33030A),
+    defaultCardBorderColor = Color(0xFF565664),
     useAccentForCardBorder = false,
     showRetroWindowDots = false,
     showForgedMetalRidge = true,
@@ -140,9 +233,9 @@ private val AbyssalMetalTokens = RpeThemeTokens(
     headerFontFamily = FontFamily.Serif,
     numberFontFamily = FontFamily.SansSerif,
     brandSeparator = " † ",
-    brandSubtitle = "FORGED IN IRON // RPE 11",
-    positiveAccent = Color(0xFFFF4D4D),
-    confettiColors = listOf(Color(0xFFD90429), Color(0xFFFF1E27), Color(0xFFE2E2E6), Color(0xFF4A4A55))
+    brandSubtitle = "FORGED IN HELLFIRE † RPE 11",
+    positiveAccent = Color(0xFFFF2A36),
+    confettiColors = listOf(Color(0xFFFF1E27), Color(0xFFD90429), Color(0xFFEAEAEF), Color(0xFF565664))
 )
 
 val LocalRpeThemeTokens = staticCompositionLocalOf { CyberpunkTokens }
@@ -210,29 +303,29 @@ private val PastelPopColorScheme: ColorScheme = lightColorScheme(
 )
 
 private val AbyssalMetalColorScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFFFF1E27),          // Aggressive crimson / blood-red
+    primary = Color(0xFFFF1E27),          // Hellfire crimson / blood-red
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFF4A060E),
+    primaryContainer = Color(0xFF4E040C),
     onPrimaryContainer = Color(0xFFFFC5C8),
-    secondary = Color(0xFFD90429),        // Deep blood crimson
+    secondary = Color(0xFFD90429),        // Deep arterial crimson
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFF2D1216),
-    onSecondaryContainer = Color(0xFFF4B6BE),
-    tertiary = Color(0xFFC4C6D0),         // Forged ash silver
-    onTertiary = Color(0xFF141418),
-    tertiaryContainer = Color(0xFF2A2A32),
-    onTertiaryContainer = Color(0xFFE2E2E6),
-    background = Color(0xFF08080A),       // Pitch-black
-    onBackground = Color(0xFFE2E2E6),     // Bone-white
-    surface = Color(0xFF08080A),
-    onSurface = Color(0xFFE2E2E6),
-    surfaceVariant = Color(0xFF141418),   // Charcoal
-    onSurfaceVariant = Color(0xFF9C9CA8), // Ash-gray
-    surfaceContainerLow = Color(0xFF141418),
-    surfaceContainer = Color(0xFF1E1E24), // Distressed gunmetal/iron card surface
-    surfaceContainerHigh = Color(0xFF282830),
-    outline = Color(0xFF3A3A44),          // Dark metallic borders
-    outlineVariant = Color(0xFF2A2A32),
+    secondaryContainer = Color(0xFF2B0E13),
+    onSecondaryContainer = Color(0xFFF6B4BD),
+    tertiary = Color(0xFFD2D4DF),         // Raw forged ash-steel
+    onTertiary = Color(0xFF0E0E12),
+    tertiaryContainer = Color(0xFF26262E),
+    onTertiaryContainer = Color(0xFFEAEAEF),
+    background = Color(0xFF050507),       // Pitch-black abyss
+    onBackground = Color(0xFFEAEAEF),     // Stark bone-white
+    surface = Color(0xFF050507),
+    onSurface = Color(0xFFEAEAEF),
+    surfaceVariant = Color(0xFF101014),   // Charred slate
+    onSurfaceVariant = Color(0xFFA0A0AE), // Ash-gray
+    surfaceContainerLow = Color(0xFF0E0E12),
+    surfaceContainer = Color(0xFF16161B), // Forged dark gunmetal card surface
+    surfaceContainerHigh = Color(0xFF22222A),
+    outline = Color(0xFF565664),          // Raw iron metallic borders
+    outlineVariant = Color(0xFF2E2E38),
     error = Color(0xFFFF2A3B),
     onError = Color(0xFFFFFFFF)
 )
@@ -260,14 +353,14 @@ private val PastelPopTypography = Typography(
 )
 
 private val AbyssalMetalTypography = Typography(
-    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = 1.4.sp),
-    headlineSmall = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = 1.2.sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = 0.9.sp),
+    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = 1.6.sp),
+    headlineSmall = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = 1.3.sp),
+    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = 1.0.sp),
     titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.3.sp),
     bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 1.1.sp),
-    labelMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.7.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.6.sp)
+    labelLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 1.2.sp),
+    labelMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.8.sp),
+    labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.7.sp)
 )
 
 private fun shapesForTokens(tokens: RpeThemeTokens): Shapes = when (tokens.mode) {
@@ -287,10 +380,10 @@ private fun shapesForTokens(tokens: RpeThemeTokens): Shapes = when (tokens.mode)
     )
     ThemeMode.ABYSSAL_METAL -> Shapes(
         extraSmall = CutCornerShape(3.dp),
-        small = CutCornerShape(topStart = 7.dp, topEnd = 2.dp, bottomEnd = 7.dp, bottomStart = 2.dp),
-        medium = CutCornerShape(topStart = 10.dp, topEnd = 3.dp, bottomEnd = 10.dp, bottomStart = 3.dp),
-        large = CutCornerShape(topStart = 12.dp, topEnd = 3.dp, bottomEnd = 12.dp, bottomStart = 3.dp),
-        extraLarge = CutCornerShape(topStart = 16.dp, topEnd = 4.dp, bottomEnd = 16.dp, bottomStart = 4.dp)
+        small = CutCornerShape(topStart = 8.dp, topEnd = 2.dp, bottomEnd = 8.dp, bottomStart = 2.dp),
+        medium = CutCornerShape(topStart = 12.dp, topEnd = 3.dp, bottomEnd = 12.dp, bottomStart = 3.dp),
+        large = CutCornerShape(topStart = 14.dp, topEnd = 3.dp, bottomEnd = 14.dp, bottomStart = 3.dp),
+        extraLarge = CutCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
     )
 }
 

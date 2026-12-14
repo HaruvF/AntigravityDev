@@ -97,7 +97,6 @@ import com.antigravity.ironlog.data.model.TemplateExerciseDraft
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.AnimatedCompletionStatusBadge
-import com.antigravity.ironlog.ui.components.ConfettiBurstCanvasOverlay
 import com.antigravity.ironlog.ui.components.CyberButton
 import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
@@ -106,11 +105,10 @@ import com.antigravity.ironlog.ui.components.CyberOutlinedButton
 import com.antigravity.ironlog.ui.components.CyberTonalButton
 import com.antigravity.ironlog.ui.components.ExerciseDetailBottomSheet
 import com.antigravity.ironlog.ui.components.ExerciseFinishAnimatedContainer
-import com.antigravity.ironlog.ui.components.GamifiedSetCompleteToast
 import com.antigravity.ironlog.ui.components.InlineRestDivider
 import com.antigravity.ironlog.ui.components.InlineRestTimerBar
+import com.antigravity.ironlog.ui.components.LocalFullScreenEffectController
 import com.antigravity.ironlog.ui.components.PrCelebrationEvent
-import com.antigravity.ironlog.ui.components.PrCelebrationOverlay
 import com.antigravity.ironlog.ui.components.SetCompleteAnimationEvent
 import com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter
 import com.antigravity.ironlog.ui.theme.CyberColors
@@ -1200,9 +1198,7 @@ private fun ActiveWorkoutContent(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
-    var prCelebration by remember { mutableStateOf<PrCelebrationEvent?>(null) }
-    var toastAnimEvent by remember { mutableStateOf<SetCompleteAnimationEvent?>(null) }
-    var confettiAnimEvent by remember { mutableStateOf<SetCompleteAnimationEvent?>(null) }
+    val fullScreenFx = LocalFullScreenEffectController.current
     val exerciseAnimEvents = remember { mutableStateMapOf<String, SetCompleteAnimationEvent>() }
     var animNonce by remember { mutableIntStateOf(0) }
 
@@ -1210,17 +1206,11 @@ private fun ActiveWorkoutContent(
         val style = overrideStyle
             ?: SetCompletionAnimationRouter.resolveStyle(preferences, animNonce++)
             ?: return
-        val ev = SetCompleteAnimationEvent(
-            exerciseName = exerciseName,
-            style = style
+        val ev = fullScreenFx.triggerSetCompleteAnimation(
+            style = style,
+            exerciseName = exerciseName
         )
         exerciseAnimEvents[exerciseName] = ev
-        if (style == SetCompletionAnimationStyle.GAMIFIED_TOAST) {
-            toastAnimEvent = ev
-        }
-        if (style == SetCompletionAnimationStyle.CONFETTI) {
-            confettiAnimEvent = ev
-        }
     }
 
     val catalogByName = remember(exerciseCatalog) {
@@ -1470,10 +1460,12 @@ private fun ActiveWorkoutContent(
                                     catalogByName[set.exerciseName.lowercase()]
                                 )
                                 val est1Rm = StatsCalculator.calculateOneRepMaxKg(set.weightKg, set.reps, formula)
-                                prCelebration = PrCelebrationEvent(
-                                    exerciseName = set.exerciseName,
-                                    setLabel = "${weightUnit.format(set.weightKg)} × ${set.reps}",
-                                    est1RmLabel = weightUnit.format(est1Rm)
+                                fullScreenFx.triggerPrBlast(
+                                    PrCelebrationEvent(
+                                        exerciseName = set.exerciseName,
+                                        setLabel = "${weightUnit.format(set.weightKg)} × ${set.reps}",
+                                        est1RmLabel = weightUnit.format(est1Rm)
+                                    )
                                 )
                             }
                             if (willComplete && sets.all { it.id == set.id || it.isCompleted }) {
@@ -1506,26 +1498,6 @@ private fun ActiveWorkoutContent(
                 Spacer(Modifier.height(16.dp))
             }
         }
-
-        // Gamified "+1 Set Completed" floating toast at top of screen
-        GamifiedSetCompleteToast(
-            event = toastAnimEvent,
-            onFinished = { toastAnimEvent = null },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
-
-        // Special PR celebration banner overlay at top of screen
-        PrCelebrationOverlay(
-            event = prCelebration,
-            onDismiss = { prCelebration = null },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
-
-        // Full-screen non-touch-blocking 60fps theme-aware Confetti Burst canvas
-        ConfettiBurstCanvasOverlay(
-            event = confettiAnimEvent,
-            onFinished = { confettiAnimEvent = null }
-        )
     }
 
     inspectedExercise?.let { ex ->

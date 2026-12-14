@@ -2,6 +2,7 @@ package com.antigravity.ironlog.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,20 +52,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.antigravity.ironlog.R
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
@@ -83,7 +85,7 @@ enum class SidebarTab(val label: String, val icon: ImageVector) {
 
 /**
  * Dynamic theme-aware shapes — automatically switch between sharp Cyberpunk cuts,
- * sleek rounded Pastel Pop windows/pills, and forged Abyssal Metal chamfers app-wide.
+ * sleek rounded Pastel Pop windows/pills, and rough forged Abyssal Metal jagged edges app-wide.
  */
 val CyberCardShape: Shape
     @Composable get() = LocalRpeThemeTokens.current.cardShape
@@ -96,7 +98,7 @@ val CyberChipShape: Shape
 
 /**
  * Draws a crisp, zero-blur hard-offset drop shadow (used by Pastel Pop retro windows & buttons,
- * and subtle forged depth on Abyssal Metal).
+ * and dark forged blood-iron depth on Abyssal Metal).
  */
 fun Modifier.hardOffsetShadow(
     shape: Shape,
@@ -139,7 +141,7 @@ fun CyberButton(
     }
     val borderColor = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum.copy(alpha = if (enabled) 1f else 0.4f)
-        ThemeMode.ABYSSAL_METAL -> Color(0xFFFF1E27).copy(alpha = if (enabled) 0.85f else 0.3f)
+        ThemeMode.ABYSSAL_METAL -> Color(0xFFEAEAEF).copy(alpha = if (enabled) 0.55f else 0.2f)
         ThemeMode.CYBERPUNK -> containerColor.copy(alpha = if (enabled) 0.9f else 0.3f)
     }
 
@@ -185,15 +187,15 @@ fun CyberTonalButton(
     }
     val contentCol = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
-        ThemeMode.ABYSSAL_METAL -> if (accentColor == MaterialTheme.colorScheme.primary) Color(0xFFE2E2E6) else accentColor
+        ThemeMode.ABYSSAL_METAL -> if (accentColor == MaterialTheme.colorScheme.primary) Color(0xFFEAEAEF) else accentColor
         ThemeMode.CYBERPUNK -> accentColor
     }
     val borderCol = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum.copy(alpha = if (enabled) 1f else 0.4f)
-        ThemeMode.ABYSSAL_METAL -> accentColor.copy(alpha = if (enabled) 0.65f else 0.25f)
+        ThemeMode.ABYSSAL_METAL -> accentColor.copy(alpha = if (enabled) 0.8f else 0.25f)
         ThemeMode.CYBERPUNK -> accentColor.copy(alpha = if (enabled) 0.5f else 0.2f)
     }
-    val shadowMod = if (tokens.mode == ThemeMode.PASTEL_POP && enabled) {
+    val shadowMod = if ((tokens.mode == ThemeMode.PASTEL_POP || tokens.mode == ThemeMode.ABYSSAL_METAL) && enabled) {
         Modifier
             .padding(end = 2.dp, bottom = 2.dp)
             .hardOffsetShadow(shape = shape, offset = 2.dp, color = tokens.hardShadowColor)
@@ -229,14 +231,18 @@ fun CyberOutlinedButton(
     val shape = tokens.buttonShape
     val borderCol = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum.copy(alpha = if (enabled) 1f else 0.4f)
-        ThemeMode.ABYSSAL_METAL -> Color(0xFF4A4A56).copy(alpha = if (enabled) 0.9f else 0.35f)
+        ThemeMode.ABYSSAL_METAL -> Color(0xFF666676).copy(alpha = if (enabled) 0.95f else 0.35f)
         ThemeMode.CYBERPUNK -> accentColor.copy(alpha = if (enabled) 0.65f else 0.25f)
     }
     val textCol = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
         else -> accentColor
     }
-    val bgCol = if (tokens.mode == ThemeMode.PASTEL_POP) CyberColors.PastelCream else Color.Transparent
+    val bgCol = when (tokens.mode) {
+        ThemeMode.PASTEL_POP -> CyberColors.PastelCream
+        ThemeMode.ABYSSAL_METAL -> Color(0xFF101014)
+        ThemeMode.CYBERPUNK -> Color.Transparent
+    }
 
     OutlinedButton(
         onClick = onClick,
@@ -263,10 +269,10 @@ fun CyberCard(
 ) {
     val tokens = LocalRpeThemeTokens.current
     val shape = tokens.cardShape
-    val borderColor = if (tokens.useAccentForCardBorder) {
-        accentColor.copy(alpha = 0.45f)
-    } else {
-        tokens.defaultCardBorderColor
+    val borderColor = when {
+        tokens.useAccentForCardBorder -> accentColor.copy(alpha = 0.45f)
+        tokens.mode == ThemeMode.ABYSSAL_METAL -> Color(0xFF5A5A68)
+        else -> tokens.defaultCardBorderColor
     }
     val shadowMod = if (tokens.hardShadowOffset > 0.dp) {
         Modifier
@@ -285,7 +291,25 @@ fun CyberCard(
         border = BorderStroke(tokens.cardBorderWidth, borderColor),
         modifier = cardModifier
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (tokens.showForgedMetalRidge) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF1D1D24),
+                                    containerColor,
+                                    Color(0xFF101015)
+                                )
+                            )
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
             when {
                 tokens.showRetroWindowDots -> {
                     // Pastel Pop retro window top header bar with cute dots
@@ -311,21 +335,48 @@ fun CyberCard(
                 }
 
                 tokens.showForgedMetalRidge -> {
-                    // Abyssal Metal forged crimson-on-gunmetal ridge
-                    Box(
+                    // Abyssal Metal jagged barbed-iron & blood-crimson forged ridge
+                    Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.5.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color(0xFF3A3A44),
-                                        accentColor.copy(alpha = 0.92f),
-                                        Color(0xFF3A3A44)
-                                    )
+                            .height(6.dp)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val jagged = Path().apply {
+                            moveTo(0f, h * 0.55f)
+                            val teeth = 14
+                            val step = w / teeth
+                            for (i in 0 until teeth) {
+                                val xMid = i * step + step * 0.5f
+                                val xNext = (i + 1) * step
+                                val peakY = if (i % 2 == 0) 0.5f else h * 0.85f
+                                lineTo(xMid, peakY)
+                                lineTo(xNext, h * 0.5f)
+                            }
+                        }
+                        // Crimson scar glow under-stroke
+                        drawPath(
+                            path = jagged,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFF42424E),
+                                    accentColor,
+                                    Color(0xFFFF4D55),
+                                    accentColor,
+                                    Color(0xFF42424E)
                                 )
-                            )
-                    )
+                            ),
+                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Square)
+                        )
+                        // Sharp bone-steel upper edge highlight
+                        drawLine(
+                            color = Color(0xFFEAEAEF).copy(alpha = 0.28f),
+                            start = Offset(w * 0.08f, h * 0.92f),
+                            end = Offset(w * 0.92f, h * 0.92f),
+                            strokeWidth = 0.8.dp.toPx()
+                        )
+                    }
                 }
 
                 else -> {
@@ -418,7 +469,7 @@ fun CyberCompactTopBar(
     }
     val topBarBorder = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
-        ThemeMode.ABYSSAL_METAL -> Color(0xFF3A3A44)
+        ThemeMode.ABYSSAL_METAL -> Color(0xFFD90429)
         ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
     }
 
@@ -442,7 +493,7 @@ fun CyberCompactTopBar(
                 }
                 val menuBorder = when (tokens.mode) {
                     ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
-                    ThemeMode.ABYSSAL_METAL -> Color(0xFF4A4A56)
+                    ThemeMode.ABYSSAL_METAL -> Color(0xFF666676)
                     ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                 }
                 val menuTint = when (tokens.mode) {
@@ -480,17 +531,20 @@ fun CyberCompactTopBar(
                 Spacer(Modifier.width(10.dp))
 
                 Image(
-                    painter = painterResource(id = R.drawable.rpe11_logo),
+                    painter = painterResource(id = tokens.logoResId),
                     contentDescription = "RPE 11",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(28.dp)
                         .clip(tokens.chipShape)
-                        .then(
-                            if (tokens.mode == ThemeMode.PASTEL_POP) {
-                                Modifier.border(1.5.dp, CyberColors.PastelPlum, tokens.chipShape)
-                            } else {
-                                Modifier
-                            }
+                        .border(
+                            width = if (tokens.mode == ThemeMode.CYBERPUNK) 1.dp else 1.5.dp,
+                            color = when (tokens.mode) {
+                                ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
+                                ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
+                                ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            },
+                            shape = tokens.chipShape
                         )
                 )
 
@@ -522,10 +576,40 @@ fun CyberCompactTopBar(
                 )
             }
         }
-        HorizontalDivider(
-            thickness = if (tokens.mode == ThemeMode.PASTEL_POP) 2.dp else 1.dp,
-            color = topBarBorder
-        )
+        if (tokens.mode == ThemeMode.ABYSSAL_METAL) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(Color(0xFF050507))
+            ) {
+                val w = size.width
+                val h = size.height
+                val path = Path().apply {
+                    moveTo(0f, h * 0.5f)
+                    val segs = 24
+                    val step = w / segs
+                    for (i in 0 until segs) {
+                        val xMid = i * step + step * 0.5f
+                        val xNext = (i + 1) * step
+                        lineTo(xMid, if (i % 2 == 0) 0f else h)
+                        lineTo(xNext, h * 0.5f)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    brush = Brush.horizontalGradient(
+                        listOf(Color(0xFF565664), CyberColors.BloodGlow, Color(0xFF565664))
+                    ),
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+            }
+        } else {
+            HorizontalDivider(
+                thickness = if (tokens.mode == ThemeMode.PASTEL_POP) 2.dp else 1.dp,
+                color = topBarBorder
+            )
+        }
     }
 }
 
@@ -552,7 +636,7 @@ fun CyberDrawerContent(
     val drawerBg = if (tokens.mode == ThemeMode.PASTEL_POP) CyberColors.PastelCream else MaterialTheme.colorScheme.surfaceContainerLow
     val drawerBorder = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
-        ThemeMode.ABYSSAL_METAL -> Color(0xFF3A3A44)
+        ThemeMode.ABYSSAL_METAL -> Color(0xFF565664)
         ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     }
 
@@ -575,12 +659,17 @@ fun CyberDrawerContent(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
-                        painter = painterResource(id = R.drawable.rpe11_logo),
+                        painter = painterResource(id = tokens.logoResId),
                         contentDescription = "RPE 11 Logo",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(tokens.chipShape)
-                            .border(tokens.buttonBorderWidth, drawerBorder, tokens.chipShape)
+                            .border(
+                                tokens.buttonBorderWidth,
+                                if (tokens.mode == ThemeMode.ABYSSAL_METAL) CyberColors.BloodGlow else drawerBorder,
+                                tokens.chipShape
+                            )
                     )
                     Spacer(Modifier.width(10.dp))
                     Column {
@@ -609,6 +698,8 @@ fun CyberDrawerContent(
                         .then(
                             if (tokens.mode == ThemeMode.PASTEL_POP) {
                                 Modifier.border(1.5.dp, CyberColors.PastelPlum, tokens.buttonShape)
+                            } else if (tokens.mode == ThemeMode.ABYSSAL_METAL) {
+                                Modifier.border(1.5.dp, Color(0xFF565664), tokens.buttonShape)
                             } else {
                                 Modifier
                             }
@@ -624,7 +715,7 @@ fun CyberDrawerContent(
 
             HorizontalDivider(
                 thickness = if (tokens.mode == ThemeMode.PASTEL_POP) 1.5.dp else 1.dp,
-                color = drawerBorder.copy(alpha = if (tokens.mode == ThemeMode.PASTEL_POP) 1f else 0.4f),
+                color = drawerBorder.copy(alpha = if (tokens.mode == ThemeMode.PASTEL_POP) 1f else 0.55f),
                 modifier = Modifier.padding(vertical = 6.dp)
             )
 
