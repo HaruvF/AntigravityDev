@@ -16,7 +16,8 @@ class StatsCalculatorTest {
     @Test
     fun calculateOneRepMaxKg_epleyFormulaMatchesExpected() {
         assertEquals(100.0, StatsCalculator.calculateOneRepMaxKg(100.0, 1), 0.001)
-        assertEquals(120.0, StatsCalculator.calculateOneRepMaxKg(100.0, 6), 0.001)
+        assertEquals(116.0, StatsCalculator.calculateOneRepMaxKg(100.0, 6), 0.01)
+        assertTrue(StatsCalculator.calculateOneRepMaxKg(100.0, 15) < 135.0)
         assertEquals(0.0, StatsCalculator.calculateOneRepMaxKg(0.0, 10), 0.001)
     }
 
@@ -98,7 +99,7 @@ class StatsCalculatorTest {
         assertEquals(500.0, summary.weeklyBuckets.last().volumeKg, 0.001)
         assertEquals(2, summary.muscleGroupBreakdown.size)
         assertEquals("Barbell Squat", summary.personalRecords.first().exerciseName)
-        assertTrue(summary.personalRecords.first().estimatedOneRepMaxKg > 116.0)
+        assertTrue(summary.personalRecords.first().estimatedOneRepMaxKg in 112.0..115.0)
     }
 
     @Test

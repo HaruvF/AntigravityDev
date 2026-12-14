@@ -54,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import com.antigravity.ironlog.R
 import com.antigravity.ironlog.data.local.BodyMeasurementEntity
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
@@ -70,6 +72,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun ProfileScreen(
+    athleteName: String,
     measurements: List<BodyMeasurementEntity>,
     weightLogs: List<WeightLogEntity>,
     personalRecords: List<ExercisePersonalRecord>,
@@ -80,14 +83,29 @@ fun ProfileScreen(
     weightUnit: WeightUnit,
     calorieGoalMode: CalorieGoalMode,
     totalWorkouts: Int,
+    onUpdateAthleteName: (String) -> Unit,
+    onUpdateManualBodyFat: (Double) -> Unit,
     onUpdatePinnedLifts: (List<String>) -> Unit,
     onUpdatePinnedAchievements: (List<String>) -> Unit
 ) {
+    var showEditNameDialog by remember { mutableStateOf(false) }
+    var showEditBfDialog by remember { mutableStateOf(false) }
     var showEditLiftsDialog by remember { mutableStateOf(false) }
     var showEditTrophiesDialog by remember { mutableStateOf(false) }
 
     val latestBio = measurements.firstOrNull()
-    val currentWeightKg = weightLogs.firstOrNull()?.weightKg ?: latestBio?.weightKg
+    val latestWeightLog = weightLogs.firstOrNull()
+    val currentWeightKg = when {
+        latestWeightLog != null && latestBio != null ->
+            if (latestWeightLog.recordedAtEpochMs >= latestBio.recordedAtEpochMs) {
+                latestWeightLog.weightKg
+            } else {
+                latestBio.weightKg
+            }
+        latestWeightLog != null -> latestWeightLog.weightKg
+        latestBio != null -> latestBio.weightKg
+        else -> null
+    }
     val currentHeightCm = latestBio?.heightCm
     val currentBfPct = latestBio?.estimatedBodyFatPct
 
@@ -141,7 +159,7 @@ fun ProfileScreen(
             )
         }
 
-        // 1. Athlete Hero Banner with RPE 11 Skull Logo & Trophy Counts
+        // 1. Athlete Hero Banner with RPE 11 Skull Logo, Editable Name & Trophy Counts
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Row(
@@ -158,17 +176,46 @@ fun ProfileScreen(
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "RPE 11 ATHLETE",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = athleteName.ifBlank { "RPE 11 ATHLETE" },
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 18.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { showEditNameDialog = true }
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                onClick = { showEditNameDialog = true },
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Edit athlete name",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = "Phase: ${calorieGoalMode.label} • ${achievements.unlockedCount}/${achievements.totalCount} Trophies",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -182,14 +229,39 @@ fun ProfileScreen(
             }
         }
 
-        // 2. Current Weight / Height / BF Estimate
+        // 2. Current Weight / Height / BF Estimate (tap BF tile or pencil to manually edit BF%)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
-                Text(
-                    text = "CURRENT BIO-STATS",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "CURRENT BIO-STATS",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = { showEditBfDialog = true },
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Edit BF percentage",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -211,6 +283,7 @@ fun ProfileScreen(
                         label = "BF ESTIMATE",
                         value = currentBfPct?.let { "$it%" } ?: "--",
                         accent = MaterialTheme.colorScheme.secondary,
+                        onClick = { showEditBfDialog = true },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -442,6 +515,28 @@ fun ProfileScreen(
         }
     }
 
+    if (showEditNameDialog) {
+        EditAthleteNameDialog(
+            initialName = athleteName,
+            onDismiss = { showEditNameDialog = false },
+            onConfirm = { newName ->
+                onUpdateAthleteName(newName)
+                showEditNameDialog = false
+            }
+        )
+    }
+
+    if (showEditBfDialog) {
+        EditBodyFatDialog(
+            initialBfPct = currentBfPct,
+            onDismiss = { showEditBfDialog = false },
+            onConfirm = { newBf ->
+                onUpdateManualBodyFat(newBf)
+                showEditBfDialog = false
+            }
+        )
+    }
+
     if (showEditLiftsDialog) {
         SelectThreeExercisesDialog(
             initialSelected = pinnedLiftNames,
@@ -469,6 +564,93 @@ fun ProfileScreen(
 }
 
 @Composable
+private fun EditAthleteNameDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var nameInput by remember { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Athlete Name") },
+        text = {
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = { if (it.length <= 32) nameInput = it },
+                label = { Text("Display Name") },
+                placeholder = { Text("RPE 11 ATHLETE") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = nameInput.trim().isNotEmpty(),
+                onClick = { onConfirm(nameInput.trim()) }
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun EditBodyFatDialog(
+    initialBfPct: Double?,
+    onDismiss: () -> Unit,
+    onConfirm: (Double) -> Unit
+) {
+    var bfInput by remember {
+        mutableStateOf(initialBfPct?.toString() ?: "")
+    }
+    val parsed = bfInput.toDoubleOrNull()
+    val valid = parsed != null && parsed in 3.0..60.0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit BF Estimate (%)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Enter your body fat percentage (3% – 60%). Daily calorie maintenance updates automatically.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = bfInput,
+                    onValueChange = { raw ->
+                        bfInput = raw.filter { c -> c.isDigit() || c == '.' }
+                    },
+                    label = { Text("Body Fat (%)") },
+                    placeholder = { Text("e.g. 14.5") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = valid,
+                onClick = { parsed?.let(onConfirm) }
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
 private fun MiniTrophyStat(code: String, count: Int, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -491,12 +673,13 @@ private fun BioStatTile(
     label: String,
     value: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
+        modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -513,7 +696,9 @@ private fun BioStatTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

@@ -63,23 +63,24 @@ object ExerciseGuidanceEngine {
             ExerciseLoadTier.ISOLATION -> if (isLateralOrCore) "10–15 reps" else "8–12 reps"
         }
 
-        val estimated1Rm = userPr?.estimatedOneRepMaxKg
-        val (lightKg, heavyKg, basisNote) = if (estimated1Rm != null && estimated1Rm > 0.0) {
+        val lastSession1Rm = userPr?.lastEstimatedOneRepMaxKg
+        val (lightKg, heavyKg, basisNote) = if (userPr != null && lastSession1Rm != null && lastSession1Rm > 0.0) {
+            val lastRef = "${weightUnit.format(userPr.lastWeightKg)} × ${userPr.lastReps}"
             when (tier) {
                 ExerciseLoadTier.HEAVY_COMPOUND -> Triple(
-                    roundPlate(estimated1Rm * 0.72),
-                    roundPlate(estimated1Rm * 0.88),
-                    "Based on your ${weightUnit.format(estimated1Rm)} ${formula.label} 1RM"
+                    roundPlate(lastSession1Rm * 0.72),
+                    roundPlate(lastSession1Rm * 0.88),
+                    "Based on your last session ($lastRef • est. 1RM ${weightUnit.format(lastSession1Rm)})"
                 )
                 ExerciseLoadTier.MODERATE_COMPOUND -> Triple(
-                    roundPlate(estimated1Rm * 0.65),
-                    roundPlate(estimated1Rm * 0.80),
-                    "Based on your ${weightUnit.format(estimated1Rm)} ${formula.label} 1RM"
+                    roundPlate(lastSession1Rm * 0.65),
+                    roundPlate(lastSession1Rm * 0.80),
+                    "Based on your last session ($lastRef • est. 1RM ${weightUnit.format(lastSession1Rm)})"
                 )
                 ExerciseLoadTier.ISOLATION -> Triple(
-                    roundPlate(estimated1Rm * 0.58),
-                    roundPlate(estimated1Rm * 0.72),
-                    "Controlled hypertrophy load from your logged ${formula.label} 1RM"
+                    roundPlate(lastSession1Rm * 0.58),
+                    roundPlate(lastSession1Rm * 0.72),
+                    "Controlled hypertrophy load from your last session ($lastRef)"
                 )
             }
         } else {

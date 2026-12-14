@@ -83,6 +83,7 @@ import com.antigravity.ironlog.ui.components.RestTimerBanner
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.util.ExercisePersonalRecord
 import com.antigravity.ironlog.util.OverloadSuggestion
+import com.antigravity.ironlog.util.ProgressiveOverloadEngine
 import com.antigravity.ironlog.util.StatsCalculator
 import com.antigravity.ironlog.util.SuggestionActionType
 import com.antigravity.ironlog.viewmodel.RestTimerState
@@ -283,8 +284,11 @@ private fun WorkoutTemplatesDashboard(
                         }
                         val badgeColor = when (sug.actionType) {
                             SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
+                            SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
                             SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
                             SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
+                            SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
+                            SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
                             SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
                         }
                         Row(
@@ -687,9 +691,6 @@ private fun ActiveWorkoutContent(
     val prByName = remember(personalRecords) {
         personalRecords.associateBy { it.exerciseName.lowercase() }
     }
-    val suggestionByExercise = remember(overloadSuggestions) {
-        overloadSuggestions.associateBy { it.exerciseName.lowercase() }
-    }
 
     val groupedExercises = remember(activeWorkout.sets) {
         activeWorkout.sets
@@ -833,7 +834,9 @@ private fun ActiveWorkoutContent(
             }
         } else {
             items(groupedExercises, key = { it.first }) { (exerciseName, muscleGroup, sets) ->
-                val suggestion = suggestionByExercise[exerciseName.lowercase()]
+                val suggestion = remember(exerciseName, overloadSuggestions) {
+                    ProgressiveOverloadEngine.findSuggestionFor(exerciseName, overloadSuggestions)
+                }
                 ExerciseCard(
                     exerciseName = exerciseName,
                     muscleGroup = muscleGroup,
@@ -851,7 +854,9 @@ private fun ActiveWorkoutContent(
                             )
                     },
                     onApplySuggestion = {
-                        if (suggestion != null) onApplyOverloadSuggestion(suggestion)
+                        if (suggestion != null) {
+                            onApplyOverloadSuggestion(suggestion.copy(exerciseName = exerciseName))
+                        }
                     },
                     onAddSet = { onAddSet(exerciseName, muscleGroup) },
                     onUpdateSet = onUpdateSet,
@@ -879,10 +884,14 @@ private fun ActiveWorkoutContent(
     }
 
     inspectedExercise?.let { ex ->
+        val matchedPr = prByName[ex.name.lowercase()] ?: run {
+            val tokens = ProgressiveOverloadEngine.normalizeExerciseTokens(ex.name)
+            personalRecords.firstOrNull { ProgressiveOverloadEngine.normalizeExerciseTokens(it.exerciseName) == tokens }
+        }
         ExerciseDetailBottomSheet(
             exercise = ex,
             userBodyWeightKg = userBodyWeightKg,
-            userPr = prByName[ex.name.lowercase()],
+            userPr = matchedPr,
             weightUnit = weightUnit,
             showAddToWorkoutButton = false,
             onDismiss = { inspectedExercise = null }
@@ -1087,40 +1096,100 @@ private fun ExerciseCard(
             }
         }
 
-        // Inline Overload Coach suggestion banner
+        // Inline per-exercise last-session Coach suggestion strip
+        Spacer(Modifier.height(8.dp))
         if (suggestion != null) {
-            Spacer(Modifier.height(8.dp))
+            val sugColor = when (suggestion.actionType) {
+                SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
+                SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
+                SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
+                SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
+                SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
+                SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
+                SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
+            }
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
+                color = sugColor.copy(alpha = 0.12f),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "${suggestion.actionType.badge}: ${suggestion.headline}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                contentDescription = null,
+                                tint = sugColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = sugColor.copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = suggestion.actionType.badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = sugColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = suggestion.lastSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = onApplySuggestion,
+                            shape = RoundedCornerShape(6.dp),
+                            color = sugColor.copy(alpha = 0.22f)
+                        ) {
+                            Text(
+                                text = "APPLY",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = sugColor,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
-                    TextButton(onClick = onApplySuggestion) {
-                        Text("APPLY", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = suggestion.headline,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = sugColor
+                    )
                 }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onInspectExercise)
+            ) {
+                Text(
+                    text = "NEW LIFT // Log today's sets to unlock last-session coach targets • Tap for cues",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
             }
         }
 

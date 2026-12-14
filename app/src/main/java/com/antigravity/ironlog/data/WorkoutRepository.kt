@@ -2,7 +2,7 @@ package com.antigravity.ironlog.data
 
 import android.content.Context
 import com.antigravity.ironlog.data.backup.BackupManager
-import com.antigravity.ironlog.data.backup.StrongCsvImporter
+import com.antigravity.ironlog.data.backup.CsvWorkoutImporter
 import com.antigravity.ironlog.data.local.BodyMeasurementEntity
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.local.ExerciseDbLoader
@@ -41,6 +41,7 @@ class WorkoutRepository(
                 dao.insertCatalogExercises(bundled)
             }
         }
+        dao.normalizeImportedEquipment()
         if (dao.getTemplateCount() == 0) {
             seedDefaultTemplates()
         }
@@ -296,6 +297,10 @@ class WorkoutRepository(
         return dao.insertBodyMeasurement(measurement)
     }
 
+    suspend fun saveManualBodyFat(measurement: BodyMeasurementEntity): Long {
+        return dao.insertBodyMeasurement(measurement)
+    }
+
     suspend fun deleteBodyMeasurement(id: Long) {
         dao.deleteBodyMeasurementById(id)
     }
@@ -314,21 +319,21 @@ class WorkoutRepository(
         dao.deleteWeightLogById(id)
     }
 
-    suspend fun importStrongCsv(rawCsv: String): Result<Pair<Int, Int>> {
+    suspend fun importWorkoutCsv(rawCsv: String): Result<Pair<Int, Int>> {
         val catalog = dao.getExerciseCatalogOnce()
             .associateBy { it.name.lowercase(Locale.US) }
 
-        return StrongCsvImporter.parse(rawCsv, catalogLookup = catalog).map { parsed ->
+        return CsvWorkoutImporter.parse(rawCsv, catalogLookup = catalog).map { parsed ->
             val existingTimestamps = dao.getAllWorkoutStartTimestamps().toHashSet()
             val newWorkouts = parsed.workouts.filter {
                 it.workout.startedAtEpochMs !in existingTimestamps
             }
-            // Add any exercises discovered in Strong CSV into the local catalog
+            // Add any exercises discovered in CSV into the local catalog
             val newCatalogItems = parsed.discoveredExercises.map { (name, group) ->
                 ExerciseCatalogEntity(
                     name = name,
                     muscleGroup = group.name,
-                    equipment = "strong-import",
+                    equipment = "imported",
                     category = if (group == MuscleGroup.CARDIO) "cardio" else "strength",
                     metValue = BodyMetricsCalculator.inferExerciseMet(name, group),
                     isCompound = group in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST),

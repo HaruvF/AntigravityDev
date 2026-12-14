@@ -39,7 +39,11 @@ data class ExercisePersonalRecord(
     val repsAtMaxWeight: Int,
     val estimatedOneRepMaxKg: Double,
     val formulaUsed: OneRepMaxFormula,
-    val achievedAtEpochMs: Long
+    val achievedAtEpochMs: Long,
+    val lastWeightKg: Double = maxWeightKg,
+    val lastReps: Int = repsAtMaxWeight,
+    val lastEstimatedOneRepMaxKg: Double = estimatedOneRepMaxKg,
+    val lastPerformedAtEpochMs: Long = achievedAtEpochMs
 )
 
 data class WeeklyMuscleRecord(
@@ -89,8 +93,9 @@ object StatsCalculator {
     }
 
     /**
-     * Epley (default): 1RM = weight * (1 + reps / 30)
-     * Wathan (powerlifting/compounds): 1RM = (100 * weight) / (48.8 + 53.8 * e^(-0.075 * reps))
+     * Conservative 1RM estimate based on Epley (default) and Wathan (powerlifting/compounds).
+     * Applies diminishing returns above 10 reps and a 0.80 conservative damping factor on the
+     * rep-extrapolation bonus so high-rep sets don't overestimate true single-rep strength.
      */
     fun calculateOneRepMaxKg(
         weightKg: Double,
@@ -99,13 +104,20 @@ object StatsCalculator {
     ): Double {
         if (weightKg <= 0.0 || reps <= 0) return 0.0
         if (reps == 1) return weightKg
-        return when (formula) {
-            OneRepMaxFormula.EPLEY -> weightKg * (1.0 + reps / 30.0)
+        val effectiveReps = if (reps <= 10) {
+            reps.toDouble()
+        } else {
+            (10.0 + (reps - 10) * 0.45).coerceAtMost(16.0)
+        }
+        val raw1Rm = when (formula) {
+            OneRepMaxFormula.EPLEY -> weightKg * (1.0 + effectiveReps / 30.0)
             OneRepMaxFormula.WATHAN -> {
-                val denom = 48.8 + 53.8 * exp(-0.075 * reps)
+                val denom = 48.8 + 53.8 * exp(-0.075 * effectiveReps)
                 if (denom <= 0.0) weightKg else (100.0 * weightKg) / denom
             }
         }
+        val conservativeGain = (raw1Rm - weightKg).coerceAtLeast(0.0) * 0.80
+        return weightKg + conservativeGain
     }
 
     fun calculate(
@@ -178,7 +190,7 @@ object StatsCalculator {
             }
             .sortedByDescending { it.completedSets }
 
-        // Personal records using Wathan for powerlifting/compounds & Epley by default
+        // Personal records + last performed session per exercise
         val prList = cleanedWorkouts
             .flatMap { workout ->
                 workout.completedSets.map { set -> set to workout.workout.startedAtEpochMs }
@@ -197,6 +209,16 @@ object StatsCalculator {
                     calculateOneRepMaxKg(set.weightKg, set.reps, formula)
                 }
 
+                // Most recent session for this exercise (for last-session load recommendations)
+                val latestTimestamp = pairs.maxOf { it.second }
+                val latestSessionSets = pairs.filter { it.second == latestTimestamp }.map { it.first }
+                val latestTopSet = latestSessionSets.maxWithOrNull(
+                    compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
+                ) ?: bestByWeight.first
+                val latest1RM = latestSessionSets.maxOf { set ->
+                    calculateOneRepMaxKg(set.weightKg, set.reps, formula)
+                }
+
                 ExercisePersonalRecord(
                     exerciseName = exerciseName,
                     muscleGroup = MuscleGroup.fromNameOrDefault(bestByWeight.first.muscleGroup),
@@ -204,7 +226,11 @@ object StatsCalculator {
                     repsAtMaxWeight = bestByWeight.first.reps,
                     estimatedOneRepMaxKg = best1RM,
                     formulaUsed = formula,
-                    achievedAtEpochMs = bestByWeight.second
+                    achievedAtEpochMs = bestByWeight.second,
+                    lastWeightKg = latestTopSet.weightKg,
+                    lastReps = latestTopSet.reps,
+                    lastEstimatedOneRepMaxKg = latest1RM,
+                    lastPerformedAtEpochMs = latestTimestamp
                 )
             }
             .sortedByDescending { it.estimatedOneRepMaxKg }

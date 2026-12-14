@@ -20,6 +20,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
+        val ATHLETE_NAME = stringPreferencesKey("athlete_name")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
@@ -48,8 +49,10 @@ class UserPreferencesRepository(private val context: Context) {
             ?.filter { it.isNotEmpty() }
             ?.take(3)
             ?: emptyList()
+        val storedName = prefs[Keys.ATHLETE_NAME]?.trim().orEmpty()
 
         UserPreferences(
+            athleteName = storedName.ifEmpty { "RPE 11 ATHLETE" },
             themeMode = ThemeMode.fromName(prefs[Keys.THEME_MODE]),
             weightUnit = WeightUnit.fromName(prefs[Keys.WEIGHT_UNIT]),
             defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
@@ -61,6 +64,11 @@ class UserPreferencesRepository(private val context: Context) {
             profilePinnedLifts = pinnedLifts,
             profilePinnedAchievements = pinnedAchievements
         )
+    }
+
+    suspend fun setAthleteName(name: String) {
+        val cleaned = name.trim().take(32).ifEmpty { "RPE 11 ATHLETE" }
+        context.dataStore.edit { it[Keys.ATHLETE_NAME] = cleaned }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

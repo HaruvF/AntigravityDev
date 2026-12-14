@@ -52,7 +52,129 @@ data class AchievementsOverview(
     val items: List<AchievementItem>
 )
 
+enum class WeightGoalStatus(val badge: String) {
+    ON_GOAL("ON GOAL"),
+    OFF_GOAL("OFF GOAL"),
+    NEED_DATA("LOG 2+ WEIGHTS")
+}
+
+data class WeightGoalEvaluation(
+    val status: WeightGoalStatus,
+    val deltaKg: Double,
+    val weeklyRateKg: Double,
+    val headline: String,
+    val detail: String
+)
+
 object AchievementsEngine {
+
+    /**
+     * Evaluates whether the user's recent logged weight trend matches their selected
+     * Cutting / Maintaining / Bulking phase.
+     */
+    fun evaluateWeightGoal(
+        weightLogs: List<WeightLogEntity>,
+        goalMode: CalorieGoalMode,
+        weightUnit: WeightUnit = WeightUnit.KG
+    ): WeightGoalEvaluation {
+        if (weightLogs.size < 2) {
+            val phaseName = when {
+                goalMode.isCut -> "Cutting"
+                goalMode.isBulk -> "Bulking"
+                else -> "Maintaining"
+            }
+            return WeightGoalEvaluation(
+                status = WeightGoalStatus.NEED_DATA,
+                deltaKg = 0.0,
+                weeklyRateKg = 0.0,
+                headline = "$phaseName goal active",
+                detail = "Log at least 2 weigh-ins to see if your trend is on target."
+            )
+        }
+
+        val sorted = weightLogs.sortedBy { it.recordedAtEpochMs }
+        val latest = sorted.last()
+        val targetBaselineMs = latest.recordedAtEpochMs - (7L * 86_400_000L)
+        val earlierLogs = sorted.dropLast(1)
+        val baseline = earlierLogs.minByOrNull { kotlin.math.abs(it.recordedAtEpochMs - targetBaselineMs) }
+            ?: sorted.first()
+
+        val deltaKg = latest.weightKg - baseline.weightKg
+        val spanDays = ((latest.recordedAtEpochMs - baseline.recordedAtEpochMs) / 86_400_000.0)
+            .coerceAtLeast(1.0)
+        val weeklyRateKg = deltaKg / (spanDays / 7.0)
+
+        fun fmtSigned(kg: Double): String {
+            val converted = weightUnit.fromKg(kg)
+            val rounded = (converted * 10.0).roundToInt() / 10.0
+            val sign = if (rounded > 0) "+" else ""
+            return "$sign$rounded ${weightUnit.symbol}"
+        }
+
+        val deltaText = fmtSigned(deltaKg)
+        val rateText = "${fmtSigned(weeklyRateKg)}/wk"
+
+        return when {
+            goalMode.isCut -> {
+                if (deltaKg <= -0.1) {
+                    WeightGoalEvaluation(
+                        status = WeightGoalStatus.ON_GOAL,
+                        deltaKg = deltaKg,
+                        weeklyRateKg = weeklyRateKg,
+                        headline = "On track for your Cut ($deltaText)",
+                        detail = "Trend: $rateText • Keep protein high and stay locked in."
+                    )
+                } else {
+                    WeightGoalEvaluation(
+                        status = WeightGoalStatus.OFF_GOAL,
+                        deltaKg = deltaKg,
+                        weeklyRateKg = weeklyRateKg,
+                        headline = "Off Cut goal ($deltaText)",
+                        detail = "Weight isn't dropping yet ($rateText). Tighten calories or bump daily steps."
+                    )
+                }
+            }
+            goalMode.isBulk -> {
+                if (deltaKg >= 0.1) {
+                    WeightGoalEvaluation(
+                        status = WeightGoalStatus.ON_GOAL,
+                        deltaKg = deltaKg,
+                        weeklyRateKg = weeklyRateKg,
+                        headline = "On track for your Bulk ($deltaText)",
+                        detail = "Trend: $rateText • Fueling progressive overload cleanly."
+                    )
+                } else {
+                    WeightGoalEvaluation(
+                        status = WeightGoalStatus.OFF_GOAL,
+                        deltaKg = deltaKg,
+                        weeklyRateKg = weeklyRateKg,
+                        headline = "Off Bulk goal ($deltaText)",
+                        detail = "Weight isn't climbing yet ($rateText). Add 150–250 kcal/day."
+                    )
+                }
+            }
+            else -> {
+                if (abs(deltaKg) <= 0.75) {
+                    WeightGoalEvaluation(
+                        status = WeightGoalStatus.ON_GOAL,
+                        deltaKg = deltaKg,
+                        weeklyRateKg = weeklyRateKg,
+                        headline = "Holding Maintenance ($deltaText)",
+                        detail = "Weight is steady within ±${weightUnit.format(0.75)} ($rateText)."
+                    )
+                } else {
+                    val dir = if (deltaKg > 0) "above" else "below"
+                    WeightGoalEvaluation(
+                        status = WeightGoalStatus.OFF_GOAL,
+                        deltaKg = deltaKg,
+                        weeklyRateKg = weeklyRateKg,
+                        headline = "Drifting $dir Maintenance ($deltaText)",
+                        detail = "Trend: $rateText • Adjust intake slightly to stabilize."
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * Evaluates consecutive weeks where reported body weight moved in line with

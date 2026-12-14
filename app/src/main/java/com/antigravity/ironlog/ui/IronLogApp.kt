@@ -109,6 +109,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                     ) {
                         when (currentTab) {
                             SidebarTab.PROFILE -> ProfileScreen(
+                                athleteName = preferences.athleteName,
                                 measurements = bodyMeasurements,
                                 weightLogs = weightLogs,
                                 personalRecords = stats.personalRecords,
@@ -119,6 +120,8 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 weightUnit = preferences.weightUnit,
                                 calorieGoalMode = preferences.calorieGoalMode,
                                 totalWorkouts = stats.totalWorkouts,
+                                onUpdateAthleteName = { viewModel.setAthleteName(it) },
+                                onUpdateManualBodyFat = { viewModel.saveManualBodyFat(it) },
                                 onUpdatePinnedLifts = { viewModel.setProfilePinnedLifts(it) },
                                 onUpdatePinnedAchievements = { viewModel.setProfilePinnedAchievements(it) }
                             )
@@ -193,6 +196,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 weeklyMuscleRecords = stats.weeklyMuscleRecords,
                                 exerciseCatalog = exerciseCatalog,
                                 weightUnit = preferences.weightUnit,
+                                calorieGoalMode = preferences.calorieGoalMode,
                                 healthSteps = healthSteps,
                                 isRefreshingSteps = isRefreshingSteps,
                                 manualStepsToday = preferences.manualStepsToday,

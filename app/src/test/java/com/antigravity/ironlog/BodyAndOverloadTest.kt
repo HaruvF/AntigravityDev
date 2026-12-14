@@ -93,8 +93,12 @@ class BodyAndOverloadTest {
     fun oneRepMax_usesWathanForCompoundsAndEpleyByDefault() {
         assertEquals(OneRepMaxFormula.WATHAN, StatsCalculator.selectOneRepMaxFormula("Squat (Barbell)"))
         assertEquals(OneRepMaxFormula.EPLEY, StatsCalculator.selectOneRepMaxFormula("Lateral Raise (Cable)"))
-        assertEquals(116.6, StatsCalculator.calculateOneRepMaxKg(100.0, 5, OneRepMaxFormula.WATHAN), 0.5)
-        assertEquals(116.67, StatsCalculator.calculateOneRepMaxKg(100.0, 5, OneRepMaxFormula.EPLEY), 0.1)
+        assertEquals(113.3, StatsCalculator.calculateOneRepMaxKg(100.0, 5, OneRepMaxFormula.WATHAN), 0.5)
+        assertEquals(113.33, StatsCalculator.calculateOneRepMaxKg(100.0, 5, OneRepMaxFormula.EPLEY), 0.1)
+        assertTrue(
+            "High-rep 1RM should be conservatively damped",
+            StatsCalculator.calculateOneRepMaxKg(100.0, 15, OneRepMaxFormula.EPLEY) < 135.0
+        )
     }
 
     @Test
@@ -171,7 +175,8 @@ class BodyAndOverloadTest {
         val bench = suggestions.first { it.exerciseName == "Barbell Bench Press" }
         assertEquals(SuggestionActionType.INCREASE_WEIGHT, bench.actionType)
         assertEquals(82.5, bench.suggestedWeightKg, 0.001)
-        assertTrue(bench.headline.contains("Next workout you're hitting", ignoreCase = true))
+        assertTrue(bench.headline.contains("82.5 kg", ignoreCase = true))
+        assertTrue(bench.lastSummary.contains("80 kg", ignoreCase = true))
     }
 
     @Test
@@ -224,5 +229,124 @@ class BodyAndOverloadTest {
         assertEquals(1.0f, squatMap[BodyHeatmapRegion.QUADS] ?: 0f, 0.01f)
         assertTrue((squatMap[BodyHeatmapRegion.GLUTES_HAMS] ?: 0f) >= 0.5f)
         assertTrue((squatMap[BodyHeatmapRegion.ABS] ?: 0f) >= 0.5f)
+    }
+
+    @Test
+    fun overloadEngine_usesLastPerformedSessionNotAllTimePr() {
+        val olderPrSession = WorkoutWithSets(
+            workout = WorkoutEntity(1, "Old PR Day", startedAtEpochMs = 1_700_000_000_000L, finishedAtEpochMs = 1_700_003_600_000L, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(1, 1, "Barbell Bench Press", MuscleGroup.CHEST.name, 1, 5, 110.0, isCompleted = true),
+                ExerciseSetEntity(2, 1, "Barbell Bench Press", MuscleGroup.CHEST.name, 2, 5, 110.0, isCompleted = true),
+                ExerciseSetEntity(3, 1, "Barbell Bench Press", MuscleGroup.CHEST.name, 3, 5, 110.0, isCompleted = true)
+            )
+        )
+        val latestSession = WorkoutWithSets(
+            workout = WorkoutEntity(2, "Recent Push", startedAtEpochMs = 1_710_000_000_000L, finishedAtEpochMs = 1_710_003_600_000L, durationSeconds = 3600),
+            sets = listOf(
+                ExerciseSetEntity(4, 2, "Barbell Bench Press", MuscleGroup.CHEST.name, 1, 10, 60.0, isCompleted = true), // warmup
+                ExerciseSetEntity(5, 2, "Barbell Bench Press", MuscleGroup.CHEST.name, 2, 6, 85.0, isCompleted = true),
+                ExerciseSetEntity(6, 2, "Barbell Bench Press", MuscleGroup.CHEST.name, 3, 6, 85.0, isCompleted = true),
+                ExerciseSetEntity(7, 2, "Barbell Bench Press", MuscleGroup.CHEST.name, 4, 6, 85.0, isCompleted = true)
+            )
+        )
+
+        val suggestions = ProgressiveOverloadEngine.generateSuggestions(listOf(olderPrSession, latestSession))
+        val bench = suggestions.first { it.exerciseName == "Barbell Bench Press" }
+        // Must base next target on the 85kg x 6 recent working sets, NOT the older 110kg PR!
+        assertEquals(85.0, bench.lastWeightKg, 0.001)
+        assertEquals(6, bench.lastAvgReps)
+        assertEquals(85.0, bench.suggestedWeightKg, 0.001)
+        assertEquals(7, bench.suggestedReps)
+
+        // StatsCalculator & ExerciseGuidanceEngine must also track and use last session (85kg x 6), not 110kg PR
+        val stats = StatsCalculator.calculate(listOf(olderPrSession, latestSession))
+        val benchPr = stats.personalRecords.first { it.exerciseName == "Barbell Bench Press" }
+        assertEquals(110.0, benchPr.maxWeightKg, 0.001)
+        assertEquals(85.0, benchPr.lastWeightKg, 0.001)
+        assertEquals(6, benchPr.lastReps)
+        val benchCat = ExerciseCatalogEntity(name = "Barbell Bench Press", muscleGroup = MuscleGroup.CHEST.name, isCompound = true)
+        val guide = ExerciseGuidanceEngine.buildGuidance(benchCat, 80.0, benchPr, WeightUnit.KG)
+        assertTrue("Guidance should reference last session 85 kg", guide.loadAdvice.contains("85 kg"))
+    }
+
+    @Test
+    fun weightGoalTracker_evaluatesCuttingMaintainingBulkingOnGoal() {
+        val now = 1_750_000_000_000L
+        val weekMs = 7L * 86_400_000L
+        val droppingLogs = listOf(
+            WeightLogEntity(1, now - weekMs, 82.0),
+            WeightLogEntity(2, now, 81.2)
+        )
+        val risingLogs = listOf(
+            WeightLogEntity(1, now - weekMs, 80.0),
+            WeightLogEntity(2, now, 80.6)
+        )
+        val steadyLogs = listOf(
+            WeightLogEntity(1, now - weekMs, 80.0),
+            WeightLogEntity(2, now, 80.2)
+        )
+
+        assertEquals(
+            com.antigravity.ironlog.util.WeightGoalStatus.ON_GOAL,
+            AchievementsEngine.evaluateWeightGoal(droppingLogs, CalorieGoalMode.CUT).status
+        )
+        assertEquals(
+            com.antigravity.ironlog.util.WeightGoalStatus.OFF_GOAL,
+            AchievementsEngine.evaluateWeightGoal(risingLogs, CalorieGoalMode.CUT).status
+        )
+        assertEquals(
+            com.antigravity.ironlog.util.WeightGoalStatus.ON_GOAL,
+            AchievementsEngine.evaluateWeightGoal(risingLogs, CalorieGoalMode.BULK).status
+        )
+        assertEquals(
+            com.antigravity.ironlog.util.WeightGoalStatus.ON_GOAL,
+            AchievementsEngine.evaluateWeightGoal(steadyLogs, CalorieGoalMode.MAINTENANCE).status
+        )
+        assertEquals(
+            com.antigravity.ironlog.util.WeightGoalStatus.NEED_DATA,
+            AchievementsEngine.evaluateWeightGoal(listOf(WeightLogEntity(1, now, 80.0)), CalorieGoalMode.CUT).status
+        )
+    }
+
+    @Test
+    fun overloadCoach_hasMultipleVariationsAndFuzzyTokenMatching() {
+        val ts = 1_720_000_000_000L
+        val workout = WorkoutWithSets(
+            workout = WorkoutEntity(10, "Full Push/Pull", startedAtEpochMs = ts, finishedAtEpochMs = ts + 3600_000, durationSeconds = 3600),
+            sets = listOf(
+                // Compound at rep cap -> INCREASE_WEIGHT
+                ExerciseSetEntity(1, 10, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 10, 80.0, isCompleted = true),
+                ExerciseSetEntity(2, 10, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 2, 10, 80.0, isCompleted = true),
+                ExerciseSetEntity(3, 10, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 3, 10, 80.0, isCompleted = true),
+                // Isolation with 4 sets at 9 reps -> AMRAP_FINISHER
+                ExerciseSetEntity(4, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 1, 9, 12.0, isCompleted = true),
+                ExerciseSetEntity(5, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 2, 9, 12.0, isCompleted = true),
+                ExerciseSetEntity(6, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 3, 9, 12.0, isCompleted = true),
+                ExerciseSetEntity(7, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 4, 9, 12.0, isCompleted = true),
+                // Low volume (2 sets) -> ADD_SET
+                ExerciseSetEntity(8, 10, "Hammer Curl (Dumbbell)", MuscleGroup.ARMS.name, 1, 8, 16.0, isCompleted = true),
+                ExerciseSetEntity(9, 10, "Hammer Curl (Dumbbell)", MuscleGroup.ARMS.name, 2, 8, 16.0, isCompleted = true),
+                // Mid reps compound (6 reps x 3) -> ADD_REPS
+                ExerciseSetEntity(10, 10, "Squat (Barbell)", MuscleGroup.LEGS.name, 1, 6, 110.0, isCompleted = true),
+                ExerciseSetEntity(11, 10, "Squat (Barbell)", MuscleGroup.LEGS.name, 2, 6, 110.0, isCompleted = true),
+                ExerciseSetEntity(12, 10, "Squat (Barbell)", MuscleGroup.LEGS.name, 3, 6, 110.0, isCompleted = true)
+            )
+        )
+
+        val suggestions = ProgressiveOverloadEngine.generateSuggestions(listOf(workout))
+        val types = suggestions.map { it.actionType }.toSet()
+        assertTrue("Coach should produce multiple strategy variations, got $types", types.size >= 4)
+        assertTrue(SuggestionActionType.AMRAP_FINISHER in types)
+        assertTrue(suggestions.all { it.lastSummary.startsWith("Last:") })
+
+        // Fuzzy token matcher: template name "Barbell Bench Press" matches history "Bench Press (Barbell)"
+        val matchedBench = ProgressiveOverloadEngine.findSuggestionFor("Barbell Bench Press", suggestions)
+        assertNotNull(matchedBench)
+        assertEquals(82.5, matchedBench!!.suggestedWeightKg, 0.001)
+
+        val matchedLat = ProgressiveOverloadEngine.findSuggestionFor("Dumbbell Lateral Raise", suggestions)
+        assertNotNull(matchedLat)
+        assertEquals(SuggestionActionType.AMRAP_FINISHER, matchedLat!!.actionType)
     }
 }

@@ -73,9 +73,11 @@ import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberSectionHeader
 import com.antigravity.ironlog.ui.components.WeeklyBodyHeatmapCard
 import com.antigravity.ironlog.ui.theme.CyberColors
+import com.antigravity.ironlog.util.AchievementsEngine
 import com.antigravity.ironlog.util.BodyMetricsCalculator
 import com.antigravity.ironlog.util.DailyMaintenanceSummary
 import com.antigravity.ironlog.util.WeeklyMuscleRecord
+import com.antigravity.ironlog.util.WeightGoalStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -89,6 +91,7 @@ fun BodyOverviewScreen(
     weeklyMuscleRecords: List<WeeklyMuscleRecord>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     weightUnit: WeightUnit,
+    calorieGoalMode: CalorieGoalMode,
     healthSteps: HealthStepsSnapshot,
     isRefreshingSteps: Boolean,
     manualStepsToday: Int,
@@ -116,7 +119,21 @@ fun BodyOverviewScreen(
 ) {
     val context = LocalContext.current
     val latest = measurements.firstOrNull()
-    val latestWeightKg = weightLogs.firstOrNull()?.weightKg ?: latest?.weightKg
+    val latestWeightLog = weightLogs.firstOrNull()
+    val latestWeightKg = when {
+        latestWeightLog != null && latest != null ->
+            if (latestWeightLog.recordedAtEpochMs >= latest.recordedAtEpochMs) {
+                latestWeightLog.weightKg
+            } else {
+                latest.weightKg
+            }
+        latestWeightLog != null -> latestWeightLog.weightKg
+        latest != null -> latest.weightKg
+        else -> null
+    }
+    val weightGoalEval = remember(weightLogs, calorieGoalMode, weightUnit) {
+        AchievementsEngine.evaluateWeightGoal(weightLogs, calorieGoalMode, weightUnit)
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         onRefreshHealthSteps(false)
@@ -215,7 +232,7 @@ fun BodyOverviewScreen(
             )
         }
 
-        // 2. Quick Daily / Weekly Weight Check-In Card (powers Cut/Bulk achievements!)
+        // 2. Quick Daily / Weekly Weight Check-In Card + Cutting / Maintaining / Bulking Goal Status
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
                 Row(
@@ -223,7 +240,10 @@ fun BodyOverviewScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Scale,
                             contentDescription = null,
@@ -232,24 +252,95 @@ fun BodyOverviewScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "DAILY / WEEKLY WEIGHT LOG",
+                            text = "WEIGHT LOG",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary
+                            color = MaterialTheme.colorScheme.tertiary,
+                            maxLines = 1
                         )
                     }
                     Text(
-                        text = "$goalPhaseWeeksAdhered WK ON GOAL",
+                        text = "$goalPhaseWeeksAdhered WK STREAK",
                         style = MaterialTheme.typography.labelSmall,
-                        color = CyberColors.AcidMint
+                        color = CyberColors.AcidMint,
+                        maxLines = 1
                     )
                 }
 
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Report your weight daily or weekly to unlock Cut / Bulk streak trophies.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Spacer(Modifier.height(8.dp))
+
+                // Cutting / Maintaining / Bulking goal selector right on the Weight Log
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    FilterChip(
+                        selected = calorieGoalMode.isCut,
+                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.CUT) },
+                        label = { Text("Cutting", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = !calorieGoalMode.isCut && !calorieGoalMode.isBulk,
+                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.MAINTENANCE) },
+                        label = { Text("Maintaining", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = calorieGoalMode.isBulk,
+                        onClick = { onSelectCalorieGoalMode(CalorieGoalMode.BULK) },
+                        label = { Text("Bulking", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // Live On-Goal / Off-Goal Status Banner
+                val statusColor = when (weightGoalEval.status) {
+                    WeightGoalStatus.ON_GOAL -> CyberColors.AcidMint
+                    WeightGoalStatus.OFF_GOAL -> MaterialTheme.colorScheme.secondary
+                    WeightGoalStatus.NEED_DATA -> MaterialTheme.colorScheme.primary
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = statusColor.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = weightGoalEval.headline,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = statusColor.copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = weightGoalEval.status.badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = weightGoalEval.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
                 Spacer(Modifier.height(10.dp))
 

@@ -197,6 +197,7 @@ enum class WeightUnit(val symbol: String, val kgToUnitFactor: Double) {
 }
 
 data class UserPreferences(
+    val athleteName: String = "RPE 11 ATHLETE",
     val themeMode: ThemeMode = ThemeMode.BLOOD_RED,
     val weightUnit: WeightUnit = WeightUnit.KG,
     val defaultRestSeconds: Int = 90,

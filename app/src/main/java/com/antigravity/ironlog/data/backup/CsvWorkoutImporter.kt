@@ -12,13 +12,13 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-data class StrongImportResult(
+data class CsvImportResult(
     val workouts: List<WorkoutWithSets>,
     val totalSets: Int,
     val discoveredExercises: List<Pair<String, MuscleGroup>>
 )
 
-object StrongCsvImporter {
+object CsvWorkoutImporter {
 
     private val dateFormats = listOf(
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US),
@@ -32,7 +32,7 @@ object StrongCsvImporter {
         rawCsv: String,
         catalogLookup: Map<String, ExerciseCatalogEntity> = emptyMap(),
         fallbackZoneId: ZoneId = ZoneId.systemDefault()
-    ): Result<StrongImportResult> = runCatching {
+    ): Result<CsvImportResult> = runCatching {
         val cleaned = rawCsv.removePrefix("\uFEFF")
         val delimiter = detectDelimiter(cleaned)
         val rows = parseCsvRows(cleaned, delimiter)
@@ -62,7 +62,7 @@ object StrongCsvImporter {
         val workoutNotesIdx = col("workout notes")
 
         require(dateIdx >= 0 && exerciseIdx >= 0) {
-            "Unrecognized Strong CSV headers: ${rows.first().joinToString(", ")}"
+            "Unrecognized CSV headers: ${rows.first().joinToString(", ")}"
         }
 
         val isPounds = weightKgIdx < 0 && weightLbIdx >= 0
@@ -167,7 +167,7 @@ object StrongCsvImporter {
             WorkoutWithSets(workout = entity, sets = b.sets)
         }.sortedByDescending { it.workout.startedAtEpochMs }
 
-        StrongImportResult(
+        CsvImportResult(
             workouts = workouts,
             totalSets = workouts.sumOf { it.sets.size },
             discoveredExercises = discoveredExercises.entries.map { it.key to it.value }

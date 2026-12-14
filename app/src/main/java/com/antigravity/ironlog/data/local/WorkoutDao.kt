@@ -42,6 +42,9 @@ interface WorkoutDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCatalogExercise(exercise: ExerciseCatalogEntity): Long
 
+    @Query("UPDATE exercise_catalog SET equipment = 'imported' WHERE LOWER(equipment) LIKE '%import%' AND LOWER(equipment) != 'imported'")
+    suspend fun normalizeImportedEquipment()
+
     @Insert
     suspend fun insertWorkout(workout: WorkoutEntity): Long
 

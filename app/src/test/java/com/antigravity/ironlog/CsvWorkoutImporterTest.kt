@@ -1,6 +1,6 @@
 package com.antigravity.ironlog
 
-import com.antigravity.ironlog.data.backup.StrongCsvImporter
+import com.antigravity.ironlog.data.backup.CsvWorkoutImporter
 import com.antigravity.ironlog.util.BodyMetricsCalculator
 import com.antigravity.ironlog.util.OutlierFilter
 import com.antigravity.ironlog.util.ProgressiveOverloadEngine
@@ -13,22 +13,22 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-class StrongCsvImporterTest {
+class CsvWorkoutImporterTest {
 
     @Test
-    fun parse_strong2026Format_parsesSetsDurationNotesAndTimezone() {
+    fun parse_standard2026Format_parsesSetsDurationNotesAndTimezone() {
         val sample = """
             Date,Timezone,Workout,Workout Duration (s),Group,Exercise,Set,Weight (kg),Reps,RPE,Distance (m),Duration (s),Rest Timer (s),Workout Notes,Exercise Notes
-            2026-12-14 07:01:10,Europe/Prague (+01:00) [device],Morning Workout,3512,,Deadlift (Barbell),1,100,5,8.5,,,120,"Strong morning, felt great",
+            2026-12-14 07:01:10,Europe/Prague (+01:00) [device],Morning Workout,3512,,Deadlift (Barbell),1,100,5,8.5,,,120,"Great morning session, felt locked in",
             2026-12-14 07:01:10,Europe/Prague (+01:00) [device],Morning Workout,3512,,Plank,1,,,,,60,,,
         """.trimIndent()
 
-        val result = StrongCsvImporter.parse(sample).getOrThrow()
+        val result = CsvWorkoutImporter.parse(sample).getOrThrow()
         assertEquals(1, result.workouts.size)
         assertEquals(2, result.totalSets)
         assertEquals("Morning Workout", result.workouts[0].workout.name)
         assertEquals(3512L, result.workouts[0].workout.durationSeconds)
-        assertEquals("Strong morning, felt great", result.workouts[0].workout.notes)
+        assertEquals("Great morning session, felt locked in", result.workouts[0].workout.notes)
 
         val deadlift = result.workouts[0].sets[0]
         assertEquals(100.0, deadlift.weightKg, 0.001)
@@ -47,7 +47,7 @@ class StrongCsvImporterTest {
             2024-05-01 18:00:00;Push Day;1h 15m;Bench Press (Barbell);1;220.46;8;Clean rep
         """.trimIndent()
 
-        val result = StrongCsvImporter.parse(legacy, fallbackZoneId = ZoneOffset.UTC).getOrThrow()
+        val result = CsvWorkoutImporter.parse(legacy, fallbackZoneId = ZoneOffset.UTC).getOrThrow()
         assertEquals(1, result.workouts.size)
         assertEquals(4500L, result.workouts[0].workout.durationSeconds)
         assertEquals(100.0, result.workouts[0].sets[0].weightKg, 0.1)
@@ -59,7 +59,7 @@ class StrongCsvImporterTest {
         if (!realFile.exists()) return
 
         val raw = realFile.readText(Charsets.UTF_8)
-        val result = StrongCsvImporter.parse(raw).getOrThrow()
+        val result = CsvWorkoutImporter.parse(raw).getOrThrow()
 
         assertEquals(361, result.workouts.size)
         assertEquals(9121, result.totalSets)

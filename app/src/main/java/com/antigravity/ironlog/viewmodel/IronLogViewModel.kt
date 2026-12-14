@@ -132,7 +132,7 @@ class IronLogViewModel(
             completedWorkouts = workouts,
             catalogLookup = lookup,
             weightUnit = prefs.weightUnit,
-            limit = 12
+            limit = Int.MAX_VALUE
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -255,6 +255,49 @@ class IronLogViewModel(
     fun setWeeklyWorkoutGoal(daysPerWeek: Int) {
         viewModelScope.launch {
             preferencesRepository.setWeeklyWorkoutGoal(daysPerWeek)
+        }
+    }
+
+    fun setAthleteName(name: String) {
+        val cleaned = name.trim().take(32)
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            preferencesRepository.setAthleteName(cleaned)
+            _snackbarMessages.emit("Name updated to $cleaned")
+        }
+    }
+
+    fun saveManualBodyFat(bfPercent: Double) {
+        val roundedBf = (bfPercent.coerceIn(3.0, 60.0) * 10.0).toInt() / 10.0
+        val latestBio = bodyMeasurements.value.firstOrNull()
+        val latestWeightLog = weightLogs.value.firstOrNull()
+        val currentWeightKg = when {
+            latestWeightLog != null && latestBio != null ->
+                if (latestWeightLog.recordedAtEpochMs >= latestBio.recordedAtEpochMs) {
+                    latestWeightLog.weightKg
+                } else {
+                    latestBio.weightKg
+                }
+            latestWeightLog != null -> latestWeightLog.weightKg
+            latestBio != null -> latestBio.weightKg
+            else -> 78.0
+        }
+        val lbm = ((currentWeightKg * (1.0 - roundedBf / 100.0)) * 10.0).toInt() / 10.0
+        viewModelScope.launch {
+            repository.saveManualBodyFat(
+                BodyMeasurementEntity(
+                    weightKg = currentWeightKg,
+                    heightCm = latestBio?.heightCm ?: 178.0,
+                    waistCm = latestBio?.waistCm ?: 82.0,
+                    neckCm = latestBio?.neckCm ?: 39.0,
+                    hipCm = latestBio?.hipCm,
+                    age = latestBio?.age ?: 28,
+                    isFemale = latestBio?.isFemale ?: false,
+                    estimatedBodyFatPct = roundedBf,
+                    leanBodyMassKg = lbm
+                )
+            )
+            _snackbarMessages.emit("BF Estimate updated to $roundedBf%")
         }
     }
 
@@ -503,7 +546,7 @@ class IronLogViewModel(
 
     fun importCsvWorkouts(rawCsv: String) {
         viewModelScope.launch {
-            val result = repository.importStrongCsv(rawCsv)
+            val result = repository.importWorkoutCsv(rawCsv)
             result.onSuccess { (workouts, sets) ->
                 if (workouts == 0) {
                     _snackbarMessages.emit("CSV already imported (0 new workouts)")
