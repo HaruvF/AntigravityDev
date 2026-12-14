@@ -1,0 +1,562 @@
+package com.antigravity.ironlog.viewmodel
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.antigravity.ironlog.IronLogApplication
+import com.antigravity.ironlog.data.WorkoutRepository
+import com.antigravity.ironlog.data.health.HealthConnectManager
+import com.antigravity.ironlog.data.health.HealthStepsSnapshot
+import com.antigravity.ironlog.data.local.BodyMeasurementEntity
+import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
+import com.antigravity.ironlog.data.local.ExerciseSetEntity
+import com.antigravity.ironlog.data.local.WeightLogEntity
+import com.antigravity.ironlog.data.local.WorkoutEntity
+import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
+import com.antigravity.ironlog.data.local.WorkoutWithSets
+import com.antigravity.ironlog.data.model.CalorieGoalMode
+import com.antigravity.ironlog.data.model.MuscleGroup
+import com.antigravity.ironlog.data.model.TemplateExerciseDraft
+import com.antigravity.ironlog.data.model.ThemeMode
+import com.antigravity.ironlog.data.model.UserPreferences
+import com.antigravity.ironlog.data.model.WeightUnit
+import com.antigravity.ironlog.data.preferences.UserPreferencesRepository
+import com.antigravity.ironlog.util.AchievementsEngine
+import com.antigravity.ironlog.util.AchievementsOverview
+import com.antigravity.ironlog.util.BodyMetricsCalculator
+import com.antigravity.ironlog.util.DailyMaintenanceSummary
+import com.antigravity.ironlog.util.OutlierFilter
+import com.antigravity.ironlog.util.OverloadSuggestion
+import com.antigravity.ironlog.util.ProgressiveOverloadEngine
+import com.antigravity.ironlog.util.StatsCalculator
+import com.antigravity.ironlog.util.SuggestionActionType
+import com.antigravity.ironlog.util.WorkoutStatsSummary
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+class IronLogViewModel(
+    application: Application,
+    private val repository: WorkoutRepository,
+    private val preferencesRepository: UserPreferencesRepository,
+    val healthConnectManager: HealthConnectManager
+) : AndroidViewModel(application) {
+
+    val activeWorkout: StateFlow<WorkoutWithSets?> = repository.activeWorkout
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val completedWorkouts: StateFlow<List<WorkoutWithSets>> = repository.completedWorkouts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val exerciseCatalog: StateFlow<List<ExerciseCatalogEntity>> = repository.exerciseCatalog
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val workoutTemplates: StateFlow<List<WorkoutTemplateWithExercises>> = repository.workoutTemplates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val bodyMeasurements: StateFlow<List<BodyMeasurementEntity>> = repository.bodyMeasurements
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val weightLogs: StateFlow<List<WeightLogEntity>> = repository.weightLogs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val preferences: StateFlow<UserPreferences> = preferencesRepository.preferencesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
+
+    private val _healthSteps = MutableStateFlow(HealthStepsSnapshot())
+    val healthSteps: StateFlow<HealthStepsSnapshot> = _healthSteps.asStateFlow()
+
+    private val _isSyncingDb = MutableStateFlow(false)
+    val isSyncingDb: StateFlow<Boolean> = _isSyncingDb.asStateFlow()
+
+    val outlierSetIds: StateFlow<Set<Long>> = completedWorkouts
+        .map { workouts -> OutlierFilter.findOutlierSets(workouts).map { it.id }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val stats: StateFlow<WorkoutStatsSummary> = combine(
+        completedWorkouts,
+        exerciseCatalog
+    ) { workouts, catalog ->
+        val lookup = catalog.associateBy { it.name.lowercase(Locale.US) }
+        StatsCalculator.calculate(workouts, catalogLookup = lookup)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        StatsCalculator.calculate(emptyList())
+    )
+
+    val achievements: StateFlow<AchievementsOverview> = combine(
+        completedWorkouts,
+        preferences,
+        healthSteps,
+        weightLogs
+    ) { workouts, prefs, health, wLogs ->
+        val stepsToday = health.syncedStepsToday?.takeIf { it > 0 } ?: prefs.manualStepsToday
+        AchievementsEngine.evaluate(
+            completedWorkouts = workouts,
+            weeklyGoal = prefs.weeklyWorkoutGoal,
+            weightUnit = prefs.weightUnit,
+            stepsToday = stepsToday,
+            weightLogs = wLogs,
+            goalMode = prefs.calorieGoalMode
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        AchievementsEngine.evaluate(emptyList(), weeklyGoal = 4)
+    )
+
+    val overloadSuggestions: StateFlow<List<OverloadSuggestion>> = combine(
+        completedWorkouts,
+        exerciseCatalog,
+        preferences
+    ) { workouts, catalog, prefs ->
+        val lookup = catalog.associateBy { it.name.lowercase(Locale.US) }
+        ProgressiveOverloadEngine.generateSuggestions(
+            completedWorkouts = workouts,
+            catalogLookup = lookup,
+            weightUnit = prefs.weightUnit,
+            limit = 12
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dailyMaintenance: StateFlow<DailyMaintenanceSummary> = combine(
+        bodyMeasurements,
+        weightLogs,
+        healthSteps,
+        preferences,
+        completedWorkouts
+    ) { measurements, wLogs, health, prefs, workouts ->
+        val latest = measurements.firstOrNull()
+        val weightKg = wLogs.firstOrNull()?.weightKg ?: latest?.weightKg ?: 75.0
+        val heightCm = latest?.heightCm ?: 178.0
+        val age = latest?.age ?: 28
+        val isFemale = latest?.isFemale ?: false
+        val lbm = latest?.leanBodyMassKg
+        val stepsToday = health.syncedStepsToday?.takeIf { it > 0 } ?: prefs.manualStepsToday
+        val lookup = exerciseCatalog.value.associateBy { it.name.lowercase(Locale.US) }
+
+        BodyMetricsCalculator.calculateDailyMaintenance(
+            weightKg = weightKg,
+            heightCm = heightCm,
+            age = age,
+            isFemale = isFemale,
+            leanBodyMassKg = lbm,
+            stepsToday = stepsToday,
+            completedWorkouts = workouts,
+            catalogLookup = lookup,
+            goalMode = prefs.calorieGoalMode,
+            customDelta = prefs.customCalorieDelta
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        BodyMetricsCalculator.calculateDailyMaintenance(
+            weightKg = 75.0,
+            heightCm = 178.0,
+            age = 28,
+            isFemale = false,
+            leanBodyMassKg = null,
+            stepsToday = 6500,
+            completedWorkouts = emptyList(),
+            catalogLookup = emptyMap()
+        )
+    )
+
+    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 6)
+    val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+
+    val restTimerController = RestTimerController(
+        scope = viewModelScope,
+        onTimerFinished = {
+            vibrateRestFinished()
+            _snackbarMessages.tryEmit("REST OVER // GET UNDER THE BAR")
+        }
+    )
+
+    val restTimerState: StateFlow<RestTimerState> = restTimerController.state
+
+    init {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            refreshHealthSteps()
+        }
+    }
+
+    fun refreshHealthSteps() {
+        viewModelScope.launch {
+            _healthSteps.value = healthConnectManager.fetchTodaySteps()
+        }
+    }
+
+    fun setManualStepsToday(steps: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setManualStepsToday(steps)
+        }
+    }
+
+    fun setCalorieGoalMode(mode: CalorieGoalMode) {
+        viewModelScope.launch {
+            preferencesRepository.setCalorieGoalMode(mode)
+        }
+    }
+
+    fun setCustomCalorieDelta(delta: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setCustomCalorieDelta(delta)
+        }
+    }
+
+    fun setWeeklyWorkoutGoal(daysPerWeek: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setWeeklyWorkoutGoal(daysPerWeek)
+        }
+    }
+
+    fun setProfilePinnedLifts(lifts: List<String>) {
+        viewModelScope.launch {
+            preferencesRepository.setProfilePinnedLifts(lifts)
+            _snackbarMessages.emit("Profile top 3 lifts updated")
+        }
+    }
+
+    fun setProfilePinnedAchievements(ids: List<String>) {
+        viewModelScope.launch {
+            preferencesRepository.setProfilePinnedAchievements(ids)
+            _snackbarMessages.emit("Profile trophy showcase updated")
+        }
+    }
+
+    fun logBodyWeight(weightInDisplayUnit: Double, note: String = "") {
+        if (weightInDisplayUnit <= 0.0) return
+        val unit = preferences.value.weightUnit
+        val kg = unit.toKg(weightInDisplayUnit)
+        viewModelScope.launch {
+            repository.logBodyWeight(kg, note)
+            _snackbarMessages.emit("Weight logged: ${unit.format(kg)}")
+        }
+    }
+
+    fun deleteWeightLog(id: Long) {
+        viewModelScope.launch {
+            repository.deleteWeightLog(id)
+        }
+    }
+
+    fun syncOnlineExerciseDatabase() {
+        if (_isSyncingDb.value) return
+        viewModelScope.launch {
+            _isSyncingDb.value = true
+            val result = repository.syncExerciseDatabaseFromInternet()
+            _isSyncingDb.value = false
+            result.onSuccess { count ->
+                _snackbarMessages.emit("Synced $count exercises from online database")
+            }.onFailure { err ->
+                _snackbarMessages.emit("Online sync unavailable: ${err.message ?: "check network"}")
+            }
+        }
+    }
+
+    fun startEmptyWorkout(name: String = "Quick Session") {
+        viewModelScope.launch { repository.startEmptyWorkout(name) }
+    }
+
+    fun startFromTemplate(template: WorkoutTemplateWithExercises) {
+        viewModelScope.launch { repository.startFromTemplate(template) }
+    }
+
+    fun createCustomTemplate(
+        title: String,
+        subtitle: String,
+        exercises: List<TemplateExerciseDraft>
+    ) {
+        viewModelScope.launch {
+            repository.createCustomTemplate(title, subtitle, exercises)
+            _snackbarMessages.emit("Template \"$title\" saved")
+        }
+    }
+
+    fun deleteTemplate(templateId: Long) {
+        viewModelScope.launch {
+            repository.deleteTemplate(templateId)
+            _snackbarMessages.emit("Template removed")
+        }
+    }
+
+    fun saveHistoryAsTemplate(source: WorkoutWithSets) {
+        viewModelScope.launch {
+            repository.saveWorkoutAsTemplate(source)
+            _snackbarMessages.emit("Saved \"${source.workout.name}\" to Workout Templates")
+        }
+    }
+
+    fun repeatWorkout(source: WorkoutWithSets) {
+        viewModelScope.launch {
+            if (activeWorkout.value != null) {
+                _snackbarMessages.emit("Finish or discard your active workout first.")
+            } else {
+                repository.repeatWorkout(source)
+                _snackbarMessages.emit("Started \"${source.workout.name}\"")
+            }
+        }
+    }
+
+    fun renameActiveWorkout(newName: String) {
+        val current = activeWorkout.value?.workout ?: return
+        viewModelScope.launch { repository.renameWorkout(current, newName) }
+    }
+
+    fun finishActiveWorkout() {
+        val current = activeWorkout.value?.workout ?: return
+        viewModelScope.launch {
+            restTimerController.skip()
+            repository.finishWorkout(current)
+            _snackbarMessages.emit("Session crushed & logged!")
+        }
+    }
+
+    fun discardActiveWorkout() {
+        val current = activeWorkout.value?.workout ?: return
+        viewModelScope.launch {
+            restTimerController.skip()
+            repository.discardWorkout(current.id)
+            _snackbarMessages.emit("Active session discarded")
+        }
+    }
+
+    fun deleteHistoryWorkout(workout: WorkoutEntity) {
+        viewModelScope.launch {
+            repository.discardWorkout(workout.id)
+            _snackbarMessages.emit("Deleted \"${workout.name}\"")
+        }
+    }
+
+    fun addExerciseToActiveWorkout(name: String, muscleGroup: MuscleGroup) {
+        val workoutId = activeWorkout.value?.workout?.id ?: return
+        viewModelScope.launch {
+            repository.addExerciseToWorkout(workoutId, name, muscleGroup)
+        }
+    }
+
+    fun addCustomExerciseAndInsert(name: String, muscleGroup: MuscleGroup) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            repository.addCustomExercise(trimmed, muscleGroup)
+            val workoutId = activeWorkout.value?.workout?.id
+            if (workoutId != null) {
+                repository.addExerciseToWorkout(workoutId, trimmed, muscleGroup)
+            }
+        }
+    }
+
+    fun addCustomExerciseOnly(name: String, muscleGroup: MuscleGroup) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            repository.addCustomExercise(trimmed, muscleGroup)
+            _snackbarMessages.emit("Added \"$trimmed\" to Exercises database")
+        }
+    }
+
+    fun applyOverloadSuggestion(suggestion: OverloadSuggestion) {
+        val workoutId = activeWorkout.value?.workout?.id ?: return
+        viewModelScope.launch {
+            repository.applyOverloadSuggestionToActive(
+                workoutId = workoutId,
+                exerciseName = suggestion.exerciseName,
+                muscleGroup = suggestion.muscleGroup,
+                suggestedWeightKg = suggestion.suggestedWeightKg,
+                suggestedReps = suggestion.suggestedReps,
+                addExtraSet = suggestion.actionType == SuggestionActionType.ADD_SET
+            )
+            _snackbarMessages.emit("Locked in target for ${suggestion.exerciseName}")
+        }
+    }
+
+    fun addSetForExercise(exerciseName: String, muscleGroup: MuscleGroup) {
+        val workoutId = activeWorkout.value?.workout?.id ?: return
+        viewModelScope.launch {
+            repository.addExerciseToWorkout(workoutId, exerciseName, muscleGroup)
+        }
+    }
+
+    fun updateSetValues(set: ExerciseSetEntity, weightInDisplayUnit: Double, reps: Int) {
+        val unit = preferences.value.weightUnit
+        val weightKg = unit.toKg(weightInDisplayUnit.coerceAtLeast(0.0))
+        viewModelScope.launch {
+            repository.updateSet(set.copy(weightKg = weightKg, reps = reps.coerceAtLeast(0)))
+        }
+    }
+
+    fun toggleSetCompleted(set: ExerciseSetEntity) {
+        val newCompleted = !set.isCompleted
+        viewModelScope.launch {
+            repository.updateSet(
+                set.copy(
+                    isCompleted = newCompleted,
+                    completedAtEpochMs = if (newCompleted) System.currentTimeMillis() else null
+                )
+            )
+            if (newCompleted && preferences.value.autoStartRestTimer) {
+                restTimerController.start(preferences.value.defaultRestSeconds)
+            }
+        }
+    }
+
+    fun deleteSet(set: ExerciseSetEntity) {
+        viewModelScope.launch { repository.deleteSet(set) }
+    }
+
+    fun removeExercise(exerciseName: String) {
+        val workoutId = activeWorkout.value?.workout?.id ?: return
+        viewModelScope.launch { repository.removeExerciseFromWorkout(workoutId, exerciseName) }
+    }
+
+    fun saveBodyMeasurement(
+        weightKg: Double,
+        heightCm: Double,
+        waistCm: Double,
+        neckCm: Double,
+        hipCm: Double?,
+        age: Int,
+        isFemale: Boolean
+    ) {
+        val estimate = BodyMetricsCalculator.calculateArmyNavyAverageBodyFat(
+            weightKg = weightKg,
+            heightCm = heightCm,
+            waistCm = waistCm,
+            neckCm = neckCm,
+            isFemale = isFemale,
+            hipCm = hipCm
+        )
+        if (estimate == null) {
+            _snackbarMessages.tryEmit("Check measurements (waist must exceed neck)")
+            return
+        }
+        viewModelScope.launch {
+            repository.saveBodyMeasurement(
+                BodyMeasurementEntity(
+                    weightKg = weightKg,
+                    heightCm = heightCm,
+                    waistCm = waistCm,
+                    neckCm = neckCm,
+                    hipCm = hipCm,
+                    age = age.coerceIn(14, 100),
+                    isFemale = isFemale,
+                    estimatedBodyFatPct = estimate.bodyFatPercent,
+                    leanBodyMassKg = estimate.leanBodyMassKg
+                )
+            )
+            _snackbarMessages.emit("BF Estimate logged: ${estimate.bodyFatPercent}% • LBM ${estimate.leanBodyMassKg} kg")
+        }
+    }
+
+    fun deleteBodyMeasurement(id: Long) {
+        viewModelScope.launch { repository.deleteBodyMeasurement(id) }
+    }
+
+    fun importCsvWorkouts(rawCsv: String) {
+        viewModelScope.launch {
+            val result = repository.importStrongCsv(rawCsv)
+            result.onSuccess { (workouts, sets) ->
+                if (workouts == 0) {
+                    _snackbarMessages.emit("CSV already imported (0 new workouts)")
+                } else {
+                    _snackbarMessages.emit("CSV Import complete: $workouts workouts ($sets sets)")
+                }
+            }.onFailure { err ->
+                _snackbarMessages.emit("CSV Import failed: ${err.message ?: "Invalid CSV"}")
+            }
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
+    }
+
+    fun setWeightUnit(unit: WeightUnit) {
+        viewModelScope.launch { preferencesRepository.setWeightUnit(unit) }
+    }
+
+    fun setDefaultRestSeconds(seconds: Int) {
+        viewModelScope.launch { preferencesRepository.setDefaultRestSeconds(seconds) }
+    }
+
+    fun setAutoStartRestTimer(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoStartRestTimer(enabled) }
+    }
+
+    suspend fun buildJsonExport(): String = repository.exportJson()
+
+    suspend fun buildCsvExport(): String = repository.exportCsv(preferences.value.weightUnit)
+
+    fun importJsonBackup(rawJson: String) {
+        viewModelScope.launch {
+            val result = repository.importJson(rawJson)
+            result.onSuccess { count ->
+                _snackbarMessages.emit("Restored $count workouts from JSON backup")
+            }.onFailure { err ->
+                _snackbarMessages.emit("Import failed: ${err.message ?: "Invalid JSON"}")
+            }
+        }
+    }
+
+    fun seedSampleWorkouts() {
+        viewModelScope.launch {
+            repository.seedSampleWorkouts()
+            _snackbarMessages.emit("Loaded sample workouts")
+        }
+    }
+
+    fun notifyMessage(message: String) {
+        _snackbarMessages.tryEmit(message)
+    }
+
+    private fun vibrateRestFinished() {
+        runCatching {
+            val context = getApplication<Application>()
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                manager?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            vibrator?.vibrate(
+                VibrationEffect.createWaveform(longArrayOf(0, 180, 100, 180), -1)
+            )
+        }
+    }
+
+    companion object {
+        fun factory(application: IronLogApplication): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return IronLogViewModel(
+                        application = application,
+                        repository = application.workoutRepository,
+                        preferencesRepository = application.preferencesRepository,
+                        healthConnectManager = application.healthConnectManager
+                    ) as T
+                }
+            }
+    }
+}

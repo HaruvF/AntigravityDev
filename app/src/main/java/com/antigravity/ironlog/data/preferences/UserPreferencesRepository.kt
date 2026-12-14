@@ -1,0 +1,115 @@
+package com.antigravity.ironlog.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.antigravity.ironlog.data.model.CalorieGoalMode
+import com.antigravity.ironlog.data.model.ThemeMode
+import com.antigravity.ironlog.data.model.UserPreferences
+import com.antigravity.ironlog.data.model.WeightUnit
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ironlog_prefs")
+
+class UserPreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
+        val DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
+        val AUTO_START_REST_TIMER = booleanPreferencesKey("auto_start_rest_timer")
+        val MANUAL_STEPS_TODAY = intPreferencesKey("manual_steps_today")
+        val CALORIE_GOAL_MODE = stringPreferencesKey("calorie_goal_mode")
+        val CUSTOM_CALORIE_DELTA = intPreferencesKey("custom_calorie_delta")
+        val USE_CUSTOM_CALORIE_DELTA = booleanPreferencesKey("use_custom_calorie_delta")
+        val WEEKLY_WORKOUT_GOAL = intPreferencesKey("weekly_workout_goal")
+        val PROFILE_PINNED_LIFTS = stringPreferencesKey("profile_pinned_lifts")
+        val PROFILE_PINNED_ACHIEVEMENTS = stringPreferencesKey("profile_pinned_achievements")
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+        val useCustom = prefs[Keys.USE_CUSTOM_CALORIE_DELTA] ?: false
+        val pinnedLifts = prefs[Keys.PROFILE_PINNED_LIFTS]
+            ?.split("|")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.take(3)
+            ?.takeIf { it.isNotEmpty() }
+            ?: listOf("Bench Press", "Squat", "Deadlift")
+        val pinnedAchievements = prefs[Keys.PROFILE_PINNED_ACHIEVEMENTS]
+            ?.split("|")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.take(3)
+            ?: emptyList()
+
+        UserPreferences(
+            themeMode = ThemeMode.fromName(prefs[Keys.THEME_MODE]),
+            weightUnit = WeightUnit.fromName(prefs[Keys.WEIGHT_UNIT]),
+            defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
+            autoStartRestTimer = prefs[Keys.AUTO_START_REST_TIMER] ?: true,
+            manualStepsToday = prefs[Keys.MANUAL_STEPS_TODAY] ?: 6500,
+            calorieGoalMode = CalorieGoalMode.fromName(prefs[Keys.CALORIE_GOAL_MODE]),
+            customCalorieDelta = if (useCustom) prefs[Keys.CUSTOM_CALORIE_DELTA] else null,
+            weeklyWorkoutGoal = (prefs[Keys.WEEKLY_WORKOUT_GOAL] ?: 4).coerceIn(1, 7),
+            profilePinnedLifts = pinnedLifts,
+            profilePinnedAchievements = pinnedAchievements
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setWeightUnit(unit: WeightUnit) {
+        context.dataStore.edit { it[Keys.WEIGHT_UNIT] = unit.name }
+    }
+
+    suspend fun setDefaultRestSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.DEFAULT_REST_SECONDS] = seconds.coerceIn(15, 600) }
+    }
+
+    suspend fun setAutoStartRestTimer(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_START_REST_TIMER] = enabled }
+    }
+
+    suspend fun setManualStepsToday(steps: Int) {
+        context.dataStore.edit { it[Keys.MANUAL_STEPS_TODAY] = steps.coerceIn(0, 200_000) }
+    }
+
+    suspend fun setCalorieGoalMode(mode: CalorieGoalMode) {
+        context.dataStore.edit {
+            it[Keys.CALORIE_GOAL_MODE] = mode.name
+            it[Keys.USE_CUSTOM_CALORIE_DELTA] = false
+        }
+    }
+
+    suspend fun setCustomCalorieDelta(delta: Int) {
+        context.dataStore.edit {
+            it[Keys.CUSTOM_CALORIE_DELTA] = delta.coerceIn(-1000, 1000)
+            it[Keys.USE_CUSTOM_CALORIE_DELTA] = true
+        }
+    }
+
+    suspend fun setWeeklyWorkoutGoal(daysPerWeek: Int) {
+        context.dataStore.edit { it[Keys.WEEKLY_WORKOUT_GOAL] = daysPerWeek.coerceIn(1, 7) }
+    }
+
+    suspend fun setProfilePinnedLifts(lifts: List<String>) {
+        context.dataStore.edit {
+            it[Keys.PROFILE_PINNED_LIFTS] = lifts.take(3).joinToString("|")
+        }
+    }
+
+    suspend fun setProfilePinnedAchievements(ids: List<String>) {
+        context.dataStore.edit {
+            it[Keys.PROFILE_PINNED_ACHIEVEMENTS] = ids.take(3).joinToString("|")
+        }
+    }
+}

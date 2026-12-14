@@ -1,0 +1,20 @@
+# RPE 11 — Native Android Training & Bio-Metrics App
+
+Native Android strength, workout, and bio-metrics tracker built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Room**, **DataStore**, and **Android Health Connect**.
+
+## Features
+
+- **Custom UI Colorways & Hideable Sidebar**: 6 selectable colorways (**Crimson Red**, **Cyber Cyan**, **Toxic Green**, **Royal Purple**, **Solar Gold**, **Cyber Light**) with a slide-out modal drawer opened via a compact top-left button.
+- **Profile Tab**: Displays your RPE 11 athlete badge, Trophy Case counts, current Weight / Height / BF Estimate, customizable **Top 3 Highest-Weight Lifts** (default Bench / Squat / Deadlift), and **3 Featured Trophies**.
+- **Workout Templates & Aggressive Overload Coach**: Built-in and user-created custom workout templates, live session logger with circular rest timer, **887+ exercises** with form cues and MET values (with online refresh + custom exercise creation), and aggressive next-session load/rep/set directives.
+- **History / Charts & CSV Import**: Weekly volume bar chart, muscle group balance, PR leaderboard (**Wathan** 1RM for powerlifting/compound lifts, **Epley** default), sequential `>100 kg` outlier jump filtering, searchable history, and **CSV Import** / JSON backup.
+- **Body Overview**: Da Vinci / Vitruvian-style Front & Back interactive weekly muscle heatmap (including Abs & Core credit from heavy compounds and tap-on-muscle exercise suggestions), Daily/Weekly Weight check-ins, **BF Estimate** (average of 2023 Army & Classic Navy equations), **Health Connect** steps sync (with Samsung Health raw record deduplication), and Daily Maintenance + selectable Cut/Bulk calorie targets.
+- **Exercises Library**: Searchable 887-exercise directory with primary/secondary muscles, step-by-step form cues, and compound (`3–8 reps`) vs isolation (`8–12 / 10–15 reps`) load guidance.
+- **Achievements (PlayStation Trophy Tiers)**: Bronze, Silver, Gold, and Platinum trophies for configurable weekly workout goals, 10k+ daily steps, weight logging, Cut/Bulk goal streaks, strength milestones, and total iron volume.
+
+## Build & Test
+
+```bash
+./gradlew testDebugUnitTest
+./gradlew assembleRelease
+```

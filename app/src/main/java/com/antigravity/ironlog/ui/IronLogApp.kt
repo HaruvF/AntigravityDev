@@ -1,0 +1,257 @@
+package com.antigravity.ironlog.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
+import com.antigravity.ironlog.ui.components.CyberCompactTopBar
+import com.antigravity.ironlog.ui.components.CyberDrawerContent
+import com.antigravity.ironlog.ui.components.SidebarTab
+import com.antigravity.ironlog.ui.screens.AchievementsScreen
+import com.antigravity.ironlog.ui.screens.BodyOverviewScreen
+import com.antigravity.ironlog.ui.screens.ExercisesScreen
+import com.antigravity.ironlog.ui.screens.HistoryChartsScreen
+import com.antigravity.ironlog.ui.screens.ProfileScreen
+import com.antigravity.ironlog.ui.screens.SettingsScreen
+import com.antigravity.ironlog.ui.screens.WorkoutScreen
+import com.antigravity.ironlog.ui.theme.IronLogTheme
+import com.antigravity.ironlog.viewmodel.IronLogViewModel
+import kotlinx.coroutines.launch
+
+@Composable
+fun IronLogApp(viewModel: IronLogViewModel) {
+    val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
+    val completedWorkouts by viewModel.completedWorkouts.collectAsStateWithLifecycle()
+    val templates by viewModel.workoutTemplates.collectAsStateWithLifecycle()
+    val exerciseCatalog by viewModel.exerciseCatalog.collectAsStateWithLifecycle()
+    val bodyMeasurements by viewModel.bodyMeasurements.collectAsStateWithLifecycle()
+    val weightLogs by viewModel.weightLogs.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val achievements by viewModel.achievements.collectAsStateWithLifecycle()
+    val outlierSetIds by viewModel.outlierSetIds.collectAsStateWithLifecycle()
+    val overloadSuggestions by viewModel.overloadSuggestions.collectAsStateWithLifecycle()
+    val healthSteps by viewModel.healthSteps.collectAsStateWithLifecycle()
+    val dailyMaintenance by viewModel.dailyMaintenance.collectAsStateWithLifecycle()
+    val restTimerState by viewModel.restTimerState.collectAsStateWithLifecycle()
+    val isSyncingDb by viewModel.isSyncingDb.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableStateOf(SidebarTab.TEMPLATES) }
+    var pendingInspectExercise by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.snackbarMessages.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    IronLogTheme(themeMode = preferences.themeMode) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                CyberDrawerContent(
+                    selectedTab = currentTab,
+                    hasActiveWorkout = activeWorkout != null,
+                    unlockedAchievementsCount = achievements.unlockedCount,
+                    totalAchievementsCount = achievements.totalCount,
+                    onSelectTab = { tab ->
+                        currentTab = tab
+                        scope.launch { drawerState.close() }
+                    },
+                    onClose = { scope.launch { drawerState.close() } }
+                )
+            }
+        ) {
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbarHostState) }
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    CyberCompactTopBar(
+                        currentTab = currentTab,
+                        hasActiveWorkout = activeWorkout != null,
+                        onOpenMenu = { scope.launch { drawerState.open() } }
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    ) {
+                        when (currentTab) {
+                            SidebarTab.PROFILE -> ProfileScreen(
+                                measurements = bodyMeasurements,
+                                weightLogs = weightLogs,
+                                personalRecords = stats.personalRecords,
+                                exerciseCatalog = exerciseCatalog,
+                                achievements = achievements,
+                                pinnedLiftNames = preferences.profilePinnedLifts,
+                                pinnedAchievementIds = preferences.profilePinnedAchievements,
+                                weightUnit = preferences.weightUnit,
+                                calorieGoalMode = preferences.calorieGoalMode,
+                                totalWorkouts = stats.totalWorkouts,
+                                onUpdatePinnedLifts = { viewModel.setProfilePinnedLifts(it) },
+                                onUpdatePinnedAchievements = { viewModel.setProfilePinnedAchievements(it) }
+                            )
+
+                            SidebarTab.TEMPLATES -> WorkoutScreen(
+                                activeWorkout = activeWorkout,
+                                templates = templates,
+                                exerciseCatalog = exerciseCatalog,
+                                overloadSuggestions = overloadSuggestions,
+                                preferences = preferences,
+                                restTimerState = restTimerState,
+                                totalCompletedWorkouts = stats.totalWorkouts,
+                                weeklyStreak = stats.currentWeeklyStreak,
+                                onStartEmptyWorkout = { viewModel.startEmptyWorkout(it) },
+                                onStartTemplate = { viewModel.startFromTemplate(it) },
+                                onCreateTemplate = { title, sub, exs ->
+                                    viewModel.createCustomTemplate(title, sub, exs)
+                                },
+                                onDeleteTemplate = { viewModel.deleteTemplate(it) },
+                                onRenameWorkout = { viewModel.renameActiveWorkout(it) },
+                                onFinishWorkout = { viewModel.finishActiveWorkout() },
+                                onDiscardWorkout = { viewModel.discardActiveWorkout() },
+                                onAddExercise = { name, group ->
+                                    viewModel.addExerciseToActiveWorkout(name, group)
+                                },
+                                onAddCustomExercise = { name, group ->
+                                    viewModel.addCustomExerciseAndInsert(name, group)
+                                },
+                                onApplyOverloadSuggestion = { viewModel.applyOverloadSuggestion(it) },
+                                onAddSet = { name, group ->
+                                    viewModel.addSetForExercise(name, group)
+                                },
+                                onUpdateSet = { set, weight, reps ->
+                                    viewModel.updateSetValues(set, weight, reps)
+                                },
+                                onToggleSetCompleted = { viewModel.toggleSetCompleted(it) },
+                                onDeleteSet = { viewModel.deleteSet(it) },
+                                onRemoveExercise = { viewModel.removeExercise(it) },
+                                onShowRestTimer = {
+                                    viewModel.restTimerController.showPresetPanel(preferences.defaultRestSeconds)
+                                },
+                                onToggleRestPause = { viewModel.restTimerController.togglePause() },
+                                onAdjustRest = { viewModel.restTimerController.adjustSeconds(it) },
+                                onResetRest = { viewModel.restTimerController.reset() },
+                                onSkipRest = { viewModel.restTimerController.skip() },
+                                onStartRestPreset = { viewModel.restTimerController.start(it) }
+                            )
+
+                            SidebarTab.HISTORY_CHARTS -> HistoryChartsScreen(
+                                workouts = completedWorkouts,
+                                outlierSetIds = outlierSetIds,
+                                stats = stats,
+                                weightUnit = preferences.weightUnit,
+                                onRepeatWorkout = { session ->
+                                    viewModel.repeatWorkout(session)
+                                    if (activeWorkout == null) {
+                                        currentTab = SidebarTab.TEMPLATES
+                                    }
+                                },
+                                onSaveAsTemplate = { viewModel.saveHistoryAsTemplate(it) },
+                                onDeleteWorkout = { viewModel.deleteHistoryWorkout(it) },
+                                onImportCsv = { viewModel.importCsvWorkouts(it) },
+                                onSeedSampleWorkouts = { viewModel.seedSampleWorkouts() },
+                                onNotify = { viewModel.notifyMessage(it) }
+                            )
+
+                            SidebarTab.BODY_OVERVIEW -> BodyOverviewScreen(
+                                measurements = bodyMeasurements,
+                                weightLogs = weightLogs,
+                                weeklyMuscleRecords = stats.weeklyMuscleRecords,
+                                exerciseCatalog = exerciseCatalog,
+                                weightUnit = preferences.weightUnit,
+                                healthSteps = healthSteps,
+                                manualStepsToday = preferences.manualStepsToday,
+                                dailyMaintenance = dailyMaintenance,
+                                goalPhaseWeeksAdhered = achievements.goalPhaseWeeksAdhered,
+                                healthConnectManager = viewModel.healthConnectManager,
+                                onRefreshHealthSteps = { viewModel.refreshHealthSteps() },
+                                onSetManualSteps = { viewModel.setManualStepsToday(it) },
+                                onSelectCalorieGoalMode = { viewModel.setCalorieGoalMode(it) },
+                                onSetCustomCalorieDelta = { viewModel.setCustomCalorieDelta(it) },
+                                onLogQuickWeight = { weight, note -> viewModel.logBodyWeight(weight, note) },
+                                onDeleteWeightLog = { viewModel.deleteWeightLog(it) },
+                                onSaveMeasurement = { w, h, waist, neck, hip, age, female ->
+                                    viewModel.saveBodyMeasurement(w, h, waist, neck, hip, age, female)
+                                },
+                                onDeleteMeasurement = { viewModel.deleteBodyMeasurement(it) },
+                                onInspectExercise = { exercise ->
+                                    pendingInspectExercise = exercise
+                                    currentTab = SidebarTab.EXERCISES
+                                },
+                                onNotify = { viewModel.notifyMessage(it) }
+                            )
+
+                            SidebarTab.EXERCISES -> ExercisesScreen(
+                                catalog = exerciseCatalog,
+                                personalRecords = stats.personalRecords,
+                                userBodyWeightKg = weightLogs.firstOrNull()?.weightKg
+                                    ?: bodyMeasurements.firstOrNull()?.weightKg
+                                    ?: 78.0,
+                                weightUnit = preferences.weightUnit,
+                                hasActiveWorkout = activeWorkout != null,
+                                initialSelectedExercise = pendingInspectExercise,
+                                onClearInitialSelected = { pendingInspectExercise = null },
+                                onAddCustomExercise = { name, group ->
+                                    viewModel.addCustomExerciseOnly(name, group)
+                                },
+                                onAddExerciseToActiveWorkout = { name, group ->
+                                    viewModel.addExerciseToActiveWorkout(name, group)
+                                    currentTab = SidebarTab.TEMPLATES
+                                }
+                            )
+
+                            SidebarTab.ACHIEVEMENTS -> AchievementsScreen(
+                                overview = achievements,
+                                onSetWeeklyGoal = { viewModel.setWeeklyWorkoutGoal(it) }
+                            )
+
+                            SidebarTab.SETTINGS -> SettingsScreen(
+                                preferences = preferences,
+                                exerciseCatalogCount = exerciseCatalog.size,
+                                isSyncingDb = isSyncingDb,
+                                onSetThemeMode = { viewModel.setThemeMode(it) },
+                                onSetWeightUnit = { viewModel.setWeightUnit(it) },
+                                onSetDefaultRestSeconds = { viewModel.setDefaultRestSeconds(it) },
+                                onSetAutoStartRest = { viewModel.setAutoStartRestTimer(it) },
+                                onSyncOnlineExercises = { viewModel.syncOnlineExerciseDatabase() },
+                                onImportCsv = { viewModel.importCsvWorkouts(it) },
+                                onBuildJsonExport = { viewModel.buildJsonExport() },
+                                onBuildCsvExport = { viewModel.buildCsvExport() },
+                                onImportJson = { viewModel.importJsonBackup(it) },
+                                onSeedSampleWorkouts = { viewModel.seedSampleWorkouts() },
+                                onNotify = { viewModel.notifyMessage(it) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

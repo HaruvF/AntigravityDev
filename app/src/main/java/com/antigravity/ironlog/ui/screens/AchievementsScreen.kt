@@ -1,0 +1,377 @@
+package com.antigravity.ironlog.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.antigravity.ironlog.ui.components.CyberCard
+import com.antigravity.ironlog.ui.components.CyberSectionHeader
+import com.antigravity.ironlog.ui.theme.CyberColors
+import com.antigravity.ironlog.util.AchievementCategory
+import com.antigravity.ironlog.util.AchievementItem
+import com.antigravity.ironlog.util.AchievementsOverview
+import com.antigravity.ironlog.util.TrophyTier
+
+@Composable
+fun AchievementsScreen(
+    overview: AchievementsOverview,
+    onSetWeeklyGoal: (Int) -> Unit
+) {
+    var selectedCategory by remember { mutableStateOf<AchievementCategory?>(null) }
+    var selectedTier by remember { mutableStateOf<TrophyTier?>(null) }
+
+    val visibleItems = remember(overview.items, selectedCategory, selectedTier) {
+        overview.items
+            .filter { item ->
+                (selectedCategory == null || item.category == selectedCategory) &&
+                    (selectedTier == null || item.tier == selectedTier)
+            }
+            .sortedWith(
+                compareByDescending<AchievementItem> { it.isUnlocked }
+                    .thenByDescending { it.tier.rank }
+                    .thenByDescending { it.progress }
+            )
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            CyberSectionHeader(
+                title = "Achievements",
+                subtitle = "${overview.unlockedCount}/${overview.totalCount} TROPHIES // PLAYSTATION TIER SYSTEM",
+                accentColor = MaterialTheme.colorScheme.tertiary
+            )
+        }
+
+        // PlayStation-Style Trophy Cabinet Strip
+        item {
+            CyberCard(accentColor = CyberColors.PlatinumTrophy) {
+                Text(
+                    text = "TROPHY CASE",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CyberColors.PlatinumTrophy
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    TrophyCountPill("PLATINUM", overview.platinumCount, CyberColors.PlatinumTrophy, Modifier.weight(1f))
+                    TrophyCountPill("GOLD", overview.goldCount, CyberColors.GoldTrophy, Modifier.weight(1f))
+                    TrophyCountPill("SILVER", overview.silverCount, CyberColors.SilverTrophy, Modifier.weight(1f))
+                    TrophyCountPill("BRONZE", overview.bronzeCount, CyberColors.BronzeTrophy, Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Weekly Workout Goal Config Card
+        item {
+            CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        Text(
+                            text = "WEEKLY WORKOUT GOAL",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Streak: ${overview.consecutiveGoalWeeks} wk • Cut/Bulk on-goal: ${overview.goalPhaseWeeksAdhered} wk",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "${overview.workoutsThisWeek}/${overview.weeklyGoalTarget}",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 24.sp,
+                        color = if (overview.workoutsThisWeek >= overview.weeklyGoalTarget) {
+                            CyberColors.AcidMint
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                LinearProgressIndicator(
+                    progress = {
+                        (overview.workoutsThisWeek.toFloat() / overview.weeklyGoalTarget.coerceAtLeast(1))
+                            .coerceIn(0f, 1f)
+                    },
+                    color = if (overview.workoutsThisWeek >= overview.weeklyGoalTarget) {
+                        CyberColors.AcidMint
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    (2..7).forEach { days ->
+                        FilterChip(
+                            selected = overview.weeklyGoalTarget == days,
+                            onClick = { onSetWeeklyGoal(days) },
+                            label = { Text("${days}d", style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Category + Tier Filters
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    FilterChip(
+                        selected = selectedCategory == null,
+                        onClick = { selectedCategory = null },
+                        label = { Text("All", style = MaterialTheme.typography.labelSmall) }
+                    )
+                    AchievementCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
+                            label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    FilterChip(
+                        selected = selectedTier == null,
+                        onClick = { selectedTier = null },
+                        label = { Text("All Tiers", style = MaterialTheme.typography.labelSmall) }
+                    )
+                    TrophyTier.entries.reversed().forEach { tier ->
+                        val color = Color(tier.accentHex)
+                        FilterChip(
+                            selected = selectedTier == tier,
+                            onClick = { selectedTier = if (selectedTier == tier) null else tier },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
+                            },
+                            label = { Text(tier.label, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+        }
+
+        items(visibleItems, key = { it.id }) { item ->
+            val tierColor = Color(item.tier.accentHex)
+            val cardAccent = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.outline
+
+            CyberCard(accentColor = cardAccent) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (item.isUnlocked) tierColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (item.isUnlocked) Icons.Rounded.EmojiEvents else Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (item.isUnlocked) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Text(
+                                text = item.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Column(horizontalAlignment = Alignment.End) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = tierColor.copy(alpha = 0.18f)
+                        ) {
+                            Text(
+                                text = item.tier.label.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tierColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        if (item.isUnlocked) {
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = CyberColors.AcidMint,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Text(
+                                    text = "EARNED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyberColors.AcidMint
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.category.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${item.currentValueLabel} / ${item.targetValueLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                LinearProgressIndicator(
+                    progress = { item.progress },
+                    color = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrophyCountPill(
+    label: String,
+    count: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = color.copy(alpha = 0.13f),
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp)
+        ) {
+            Text(
+                text = count.toString(),
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Black,
+                fontSize = 18.sp,
+                color = color
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = color.copy(alpha = 0.85f)
+            )
+        }
+    }
+}
