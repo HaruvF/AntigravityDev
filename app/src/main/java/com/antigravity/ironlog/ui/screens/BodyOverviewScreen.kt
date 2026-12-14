@@ -271,7 +271,7 @@ fun BodyOverviewScreen(
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
                         color = if (achievements.workoutsThisWeek >= achievements.weeklyGoalTarget) {
-                            CyberColors.AcidMint
+                            com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent
                         } else {
                             MaterialTheme.colorScheme.primary
                         }
@@ -286,7 +286,7 @@ fun BodyOverviewScreen(
                             .coerceIn(0f, 1f)
                     },
                     color = if (achievements.workoutsThisWeek >= achievements.weeklyGoalTarget) {
-                        CyberColors.AcidMint
+                        com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent
                     } else {
                         MaterialTheme.colorScheme.primary
                     },
@@ -436,7 +436,7 @@ fun BodyOverviewScreen(
                         .clip(RoundedCornerShape(5.dp))
                 ) {
                     Box(Modifier.weight(baseW).height(10.dp).background(MaterialTheme.colorScheme.primary))
-                    Box(Modifier.weight(stepW).height(10.dp).background(CyberColors.AcidMint))
+                    Box(Modifier.weight(stepW).height(10.dp).background(com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent))
                     Box(Modifier.weight(wktW).height(10.dp).background(MaterialTheme.colorScheme.secondary))
                 }
 
@@ -447,7 +447,7 @@ fun BodyOverviewScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     EnergyPill("BASE", "${dailyMaintenance.baseDailyKcal}", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                    EnergyPill("STEPS", "+${dailyMaintenance.stepCaloriesKcal}", CyberColors.AcidMint, Modifier.weight(1f))
+                    EnergyPill("STEPS", "+${dailyMaintenance.stepCaloriesKcal}", com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent, Modifier.weight(1f))
                     EnergyPill("WORKOUT", "+${dailyMaintenance.workoutCaloriesKcal}", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
                 }
 
@@ -488,7 +488,7 @@ fun BodyOverviewScreen(
                 }
             }
 
-            CyberCard(accentColor = CyberColors.AcidMint) {
+            CyberCard(accentColor = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -501,14 +501,14 @@ fun BodyOverviewScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
                             contentDescription = null,
-                            tint = CyberColors.AcidMint,
+                            tint = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = "HEALTH CONNECT // STEPS",
                             style = MaterialTheme.typography.labelLarge,
-                            color = CyberColors.AcidMint,
+                            color = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                             maxLines = 1
                         )
                     }
@@ -519,7 +519,7 @@ fun BodyOverviewScreen(
                     ) {
                         if (isRefreshingSteps) {
                             CircularProgressIndicator(
-                                color = CyberColors.AcidMint,
+                                color = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -527,7 +527,7 @@ fun BodyOverviewScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Refresh daily steps",
-                                tint = CyberColors.AcidMint,
+                                tint = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -552,7 +552,7 @@ fun BodyOverviewScreen(
                         Text(
                             text = "SOURCE: ${healthSteps.sourceLabel.uppercase()}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = CyberColors.AcidMint,
+                            color = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                             maxLines = 1
                         )
                     }
@@ -569,7 +569,7 @@ fun BodyOverviewScreen(
                         CyberTonalButton(
                             enabled = !isRefreshingSteps,
                             onClick = triggerRefreshOrPermission,
-                            accentColor = CyberColors.AcidMint
+                            accentColor = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent
                         ) {
                             Text(if (isRefreshingSteps) "..." else "SYNC", maxLines = 1)
                         }
@@ -599,7 +599,7 @@ fun BodyOverviewScreen(
                                 onNotify("Health Connect Settings unavailable on this device")
                             }
                         },
-                        accentColor = CyberColors.AcidMint,
+                        accentColor = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -617,7 +617,7 @@ fun BodyOverviewScreen(
                                     onNotify("Samsung Health not installed")
                                 }
                             },
-                            accentColor = CyberColors.AcidMint,
+                            accentColor = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -672,7 +672,7 @@ fun BodyOverviewScreen(
                     Text(
                         text = "${achievements.goalPhaseWeeksAdhered} WK STREAK",
                         style = MaterialTheme.typography.labelSmall,
-                        color = CyberColors.AcidMint,
+                        color = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                         maxLines = 1
                     )
                 }
@@ -707,7 +707,7 @@ fun BodyOverviewScreen(
 
                 // Live On-Goal / Off-Goal Status Banner
                 val statusColor = when (weightGoalEval.status) {
-                    WeightGoalStatus.ON_GOAL -> CyberColors.AcidMint
+                    WeightGoalStatus.ON_GOAL -> com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent
                     WeightGoalStatus.OFF_GOAL -> MaterialTheme.colorScheme.secondary
                     WeightGoalStatus.NEED_DATA -> MaterialTheme.colorScheme.primary
                 }

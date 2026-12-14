@@ -216,14 +216,14 @@ fun AchievementsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
                                     contentDescription = null,
-                                    tint = CyberColors.AcidMint,
+                                    tint = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(Modifier.width(2.dp))
                                 Text(
                                     text = "EARNED",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = CyberColors.AcidMint
+                                    color = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent
                                 )
                             }
                         }

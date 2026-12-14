@@ -92,9 +92,12 @@ import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
 import com.antigravity.ironlog.data.local.WorkoutWithSets
 import com.antigravity.ironlog.data.model.CoachSuggestionFrequency
 import com.antigravity.ironlog.data.model.MuscleGroup
+import com.antigravity.ironlog.data.model.SetCompletionAnimationStyle
 import com.antigravity.ironlog.data.model.TemplateExerciseDraft
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
+import com.antigravity.ironlog.ui.components.AnimatedCompletionStatusBadge
+import com.antigravity.ironlog.ui.components.ConfettiBurstCanvasOverlay
 import com.antigravity.ironlog.ui.components.CyberButton
 import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
@@ -103,12 +106,15 @@ import com.antigravity.ironlog.ui.components.CyberOutlinedButton
 import com.antigravity.ironlog.ui.components.CyberTonalButton
 import com.antigravity.ironlog.ui.components.ExerciseDetailBottomSheet
 import com.antigravity.ironlog.ui.components.ExerciseFinishAnimatedContainer
-import com.antigravity.ironlog.ui.components.ExerciseFinishStyle
+import com.antigravity.ironlog.ui.components.GamifiedSetCompleteToast
 import com.antigravity.ironlog.ui.components.InlineRestDivider
 import com.antigravity.ironlog.ui.components.InlineRestTimerBar
 import com.antigravity.ironlog.ui.components.PrCelebrationEvent
 import com.antigravity.ironlog.ui.components.PrCelebrationOverlay
+import com.antigravity.ironlog.ui.components.SetCompleteAnimationEvent
+import com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter
 import com.antigravity.ironlog.ui.theme.CyberColors
+import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.ExercisePersonalRecord
 import com.antigravity.ironlog.util.OverloadSuggestion
 import com.antigravity.ironlog.util.ProgressiveOverloadEngine
@@ -181,10 +187,7 @@ fun WorkoutScreen(
             personalRecords = personalRecords,
             userBodyWeightKg = userBodyWeightKg,
             overloadSuggestions = overloadSuggestions,
-            coachSuggestionsEnabled = preferences.coachSuggestionsEnabled,
-            coachSuggestionFrequency = preferences.coachSuggestionFrequency,
-            weightUnit = preferences.weightUnit,
-            defaultRestSeconds = preferences.defaultRestSeconds,
+            preferences = preferences,
             restTimerState = restTimerState,
             onRenameWorkout = onRenameWorkout,
             onFinishWorkout = onFinishWorkout,
@@ -375,7 +378,7 @@ private fun WorkoutTemplatesDashboard(
                                 )
                             }
                             val badgeColor = when (sug.actionType) {
-                                SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
+                                SuggestionActionType.INCREASE_WEIGHT -> LocalRpeThemeTokens.current.positiveAccent
                                 SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
                                 SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
                                 SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
@@ -1150,10 +1153,7 @@ private fun ActiveWorkoutContent(
     personalRecords: List<ExercisePersonalRecord>,
     userBodyWeightKg: Double,
     overloadSuggestions: List<OverloadSuggestion>,
-    coachSuggestionsEnabled: Boolean,
-    coachSuggestionFrequency: CoachSuggestionFrequency,
-    weightUnit: WeightUnit,
-    defaultRestSeconds: Int,
+    preferences: UserPreferences,
     restTimerState: RestTimerState,
     onRenameWorkout: (String) -> Unit,
     onFinishWorkout: () -> Unit,
@@ -1175,6 +1175,11 @@ private fun ActiveWorkoutContent(
     onAdjustRest: (Int) -> Unit,
     onSkipRest: () -> Unit
 ) {
+    val weightUnit = preferences.weightUnit
+    val defaultRestSeconds = preferences.defaultRestSeconds
+    val coachSuggestionsEnabled = preferences.coachSuggestionsEnabled
+    val coachSuggestionFrequency = preferences.coachSuggestionFrequency
+
     var elapsedSeconds by remember(activeWorkout.workout.id) {
         mutableLongStateOf(
             ((System.currentTimeMillis() - activeWorkout.workout.startedAtEpochMs) / 1000L)
@@ -1196,7 +1201,27 @@ private fun ActiveWorkoutContent(
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
     var prCelebration by remember { mutableStateOf<PrCelebrationEvent?>(null) }
-    val styleOffsets = remember { mutableStateMapOf<String, Int>() }
+    var toastAnimEvent by remember { mutableStateOf<SetCompleteAnimationEvent?>(null) }
+    var confettiAnimEvent by remember { mutableStateOf<SetCompleteAnimationEvent?>(null) }
+    val exerciseAnimEvents = remember { mutableStateMapOf<String, SetCompleteAnimationEvent>() }
+    var animNonce by remember { mutableIntStateOf(0) }
+
+    fun triggerSetCompleteAnimation(exerciseName: String, overrideStyle: SetCompletionAnimationStyle? = null) {
+        val style = overrideStyle
+            ?: SetCompletionAnimationRouter.resolveStyle(preferences, animNonce++)
+            ?: return
+        val ev = SetCompleteAnimationEvent(
+            exerciseName = exerciseName,
+            style = style
+        )
+        exerciseAnimEvents[exerciseName] = ev
+        if (style == SetCompletionAnimationStyle.GAMIFIED_TOAST) {
+            toastAnimEvent = ev
+        }
+        if (style == SetCompletionAnimationStyle.CONFETTI) {
+            confettiAnimEvent = ev
+        }
+    }
 
     val catalogByName = remember(exerciseCatalog) {
         exerciseCatalog.associateBy { it.name.lowercase() }
@@ -1394,8 +1419,8 @@ private fun ActiveWorkoutContent(
             } else {
                 itemsIndexed(groupedExercises, key = { _, triple -> triple.first }) { index, (exerciseName, muscleGroup, sets) ->
                     val suggestion = activeSuggestionsByExercise[exerciseName]
-                    val finishStyleOffset = styleOffsets[exerciseName] ?: 0
-                    val finishStyle = ExerciseFinishStyle.forExercise(exerciseName, finishStyleOffset)
+                    val activeAnimEvent = exerciseAnimEvents[exerciseName]
+                    val fallbackStyle = preferences.themeMode.defaultAnimation
                     val prSetIds = remember(sets, personalRecords) {
                         sets.filter { it.isCompleted && isSetNewPr(it) }.map { it.id }.toSet()
                     }
@@ -1412,10 +1437,10 @@ private fun ActiveWorkoutContent(
                         showNewLiftHint = coachSuggestionsEnabled && coachSuggestionFrequency == CoachSuggestionFrequency.HIGH,
                         canMoveUp = index > 0,
                         canMoveDown = index < groupedExercises.lastIndex,
-                        finishStyle = finishStyle,
-                        finishReplayNonce = finishStyleOffset,
-                        onCycleFinishStyle = {
-                            styleOffsets[exerciseName] = finishStyleOffset + 1
+                        activeAnimEvent = activeAnimEvent,
+                        fallbackBadgeStyle = fallbackStyle,
+                        onReplayCompletionAnimation = {
+                            triggerSetCompleteAnimation(exerciseName)
                         },
                         onMoveUp = { onMoveExercise(exerciseName, -1) },
                         onMoveDown = { onMoveExercise(exerciseName, 1) },
@@ -1451,6 +1476,9 @@ private fun ActiveWorkoutContent(
                                     est1RmLabel = weightUnit.format(est1Rm)
                                 )
                             }
+                            if (willComplete && sets.all { it.id == set.id || it.isCompleted }) {
+                                triggerSetCompleteAnimation(exerciseName)
+                            }
                             onToggleSetCompleted(set)
                         },
                         onDeleteSet = onDeleteSet,
@@ -1479,11 +1507,24 @@ private fun ActiveWorkoutContent(
             }
         }
 
+        // Gamified "+1 Set Completed" floating toast at top of screen
+        GamifiedSetCompleteToast(
+            event = toastAnimEvent,
+            onFinished = { toastAnimEvent = null },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
         // Special PR celebration banner overlay at top of screen
         PrCelebrationOverlay(
             event = prCelebration,
             onDismiss = { prCelebration = null },
             modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        // Full-screen non-touch-blocking 60fps theme-aware Confetti Burst canvas
+        ConfettiBurstCanvasOverlay(
+            event = confettiAnimEvent,
+            onFinished = { confettiAnimEvent = null }
         )
     }
 
@@ -1630,9 +1671,9 @@ private fun ExerciseCard(
     showNewLiftHint: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
-    finishStyle: ExerciseFinishStyle,
-    finishReplayNonce: Int,
-    onCycleFinishStyle: () -> Unit,
+    activeAnimEvent: SetCompleteAnimationEvent?,
+    fallbackBadgeStyle: SetCompletionAnimationStyle,
+    onReplayCompletionAnimation: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onInspectExercise: () -> Unit,
@@ -1658,10 +1699,9 @@ private fun ExerciseCard(
 
     ExerciseFinishAnimatedContainer(
         isAllCompleted = allCompleted,
-        style = finishStyle,
-        replayNonce = finishReplayNonce
+        activeEvent = activeAnimEvent
     ) {
-        CyberCard(accentColor = if (allCompleted) Color(finishStyle.accentHex) else badgeColor) {
+        CyberCard(accentColor = if (allCompleted) MaterialTheme.colorScheme.primary else badgeColor) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1683,23 +1723,12 @@ private fun ExerciseCard(
                         )
                         if (allCompleted) {
                             Spacer(Modifier.width(6.dp))
-                            val stampColor = Color(finishStyle.accentHex)
-                            Surface(
-                                onClick = onCycleFinishStyle,
-                                shape = CyberChipShape,
-                                color = stampColor.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, stampColor)
-                            ) {
-                                Text(
-                                    text = finishStyle.stamp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Black,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = stampColor,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                            AnimatedCompletionStatusBadge(
+                                isAllCompleted = true,
+                                style = activeAnimEvent?.style ?: fallbackBadgeStyle,
+                                triggerId = activeAnimEvent?.id ?: 0L,
+                                onClick = onReplayCompletionAnimation
+                            )
                         }
                     }
                     Spacer(Modifier.height(3.dp))
@@ -1827,7 +1856,7 @@ private fun ExerciseCard(
             if (suggestion != null) {
                 Spacer(Modifier.height(8.dp))
                 val sugColor = when (suggestion.actionType) {
-                    SuggestionActionType.INCREASE_WEIGHT -> CyberColors.AcidMint
+                    SuggestionActionType.INCREASE_WEIGHT -> LocalRpeThemeTokens.current.positiveAccent
                     SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
                     SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
                     SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
@@ -2130,16 +2159,20 @@ private fun SetEditorRow(
         }
     }
 
+    val tokens = LocalRpeThemeTokens.current
     val baseSurface = MaterialTheme.colorScheme.surfaceContainer
     // Always composite over an opaque base surface so the swipe background NEVER shows underneath
     val opaqueRowBg = when {
-        isPr -> CyberColors.GoldTrophy.copy(alpha = 0.16f).compositeOver(baseSurface)
+        isPr -> CyberColors.GoldTrophy.copy(alpha = 0.18f).compositeOver(baseSurface)
+        set.isCompleted && tokens.useStarHeartAccents -> CyberColors.PastelButter.copy(alpha = 0.65f).compositeOver(baseSurface)
         set.isCompleted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(baseSurface)
         else -> baseSurface
     }
     val rowBorder = when {
-        isPr -> BorderStroke(1.dp, CyberColors.GoldTrophy.copy(alpha = 0.6f))
-        set.isCompleted -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+        isPr -> BorderStroke(tokens.buttonBorderWidth, CyberColors.GoldTrophy.copy(alpha = 0.8f))
+        set.isCompleted && tokens.useStarHeartAccents -> BorderStroke(1.5.dp, CyberColors.PastelPlum)
+        set.isCompleted -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        tokens.useStarHeartAccents -> BorderStroke(1.dp, CyberColors.PastelPlum.copy(alpha = 0.4f))
         else -> null
     }
 
@@ -2195,7 +2228,7 @@ private fun SetEditorRow(
                     val weightLabel = if (set.weightKg <= 0.0) "BW" else weightUnit.format(set.weightKg)
                     Text(
                         text = "$weightLabel  ×  ${set.reps} reps",
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = tokens.numberFontFamily,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (isPr) CyberColors.GoldTrophy else MaterialTheme.colorScheme.onSurface,
@@ -2230,16 +2263,30 @@ private fun SetEditorRow(
                     Surface(
                         onClick = onToggleCompleted,
                         shape = CyberChipShape,
-                        color = if (isPr) CyberColors.GoldTrophy else MaterialTheme.colorScheme.primary,
+                        color = when {
+                            isPr -> CyberColors.GoldTrophy
+                            tokens.useStarHeartAccents -> CyberColors.PastelLavender
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        border = if (tokens.useStarHeartAccents) BorderStroke(1.5.dp, CyberColors.PastelPlum) else null,
                         modifier = Modifier.size(30.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
-                                contentDescription = "Uncheck set",
-                                tint = if (isPr) Color.Black else MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            if (!isPr && tokens.useStarHeartAccents) {
+                                Text(
+                                    text = "★",
+                                    color = CyberColors.PastelPlum,
+                                    fontWeight = FontWeight.Black,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
+                                    contentDescription = "Uncheck set",
+                                    tint = if (isPr) Color.Black else MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }

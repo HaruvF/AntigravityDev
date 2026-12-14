@@ -222,9 +222,20 @@ fun InlineRestTimerBar(
     onSkip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current
     val isDone = state.remainingSeconds == 0 && !state.isRunning
     val progress = state.progress.coerceIn(0f, 1f)
     var showTimeDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
+    val trackBg = if (tokens.isLight) Color(0xFFE7DDFC) else InlineRestTrack
+    val doneBg = if (tokens.isLight) Color(0xFFE8DCE4) else InlineRestDoneBg
+    val doneText = if (tokens.isLight) Color(0xFF7A4463) else InlineRestDoneText
+    val activeFill = when (tokens.mode) {
+        com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP -> Color(0xFF8B6CE8)
+        com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL -> Color(0xFFD90429)
+        com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> InlineRestBlue
+    }
+    val barFg = if (tokens.isLight && !isDone && progress < 0.35f) Color(0xFF4A1936) else Color.White
 
     Box(
         modifier = modifier
@@ -232,16 +243,15 @@ fun InlineRestTimerBar(
             .padding(vertical = 4.dp)
             .height(34.dp)
             .clip(CyberChipShape)
-            .background(if (isDone) InlineRestDoneBg else InlineRestTrack)
+            .background(if (isDone) doneBg else trackBg)
     ) {
         if (!isDone) {
-            // Blue progress fill
             Box(
                 modifier = Modifier
                     .fillMaxWidth(progress)
                     .height(34.dp)
                     .background(
-                        if (state.isRunning) InlineRestBlue else InlineRestBlue.copy(alpha = 0.60f)
+                        if (state.isRunning) activeFill else activeFill.copy(alpha = 0.60f)
                     )
             )
         }
@@ -252,7 +262,7 @@ fun InlineRestTimerBar(
                 text = "-15s",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.88f),
+                color = barFg.copy(alpha = 0.9f),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .clickable { onAdjust(-15) }
@@ -278,7 +288,7 @@ fun InlineRestTimerBar(
                 text = if (isDone) "DONE" else formatShortRest(state.remainingSeconds),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = if (isDone) InlineRestDoneText else Color.White
+                color = if (isDone) doneText else barFg
             )
         }
 
@@ -292,7 +302,7 @@ fun InlineRestTimerBar(
                     text = "+15s",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = barFg.copy(alpha = 0.9f),
                     modifier = Modifier
                         .clickable { onAdjust(15) }
                         .padding(horizontal = 8.dp, vertical = 7.dp)
@@ -301,7 +311,7 @@ fun InlineRestTimerBar(
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Dismiss rest timer",
-                tint = if (isDone) InlineRestDoneText else Color.White.copy(alpha = 0.88f),
+                tint = if (isDone) doneText else barFg.copy(alpha = 0.9f),
                 modifier = Modifier
                     .size(28.dp)
                     .clickable(onClick = onSkip)

@@ -603,5 +603,58 @@ class BodyAndOverloadTest {
         assertEquals(105.0, squatRpe11.suggestedWeightKg, 0.001)
         assertTrue(squatRpe11.headline.contains("failure", ignoreCase = true))
     }
+
+    @Test
+    fun themeOverhaulAndCompletionAnimationRouter_pairsDefaultsAndRespectsModes() {
+        // Exact user-requested theme <-> default animation pairings
+        assertEquals(
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.GAMIFIED_TOAST,
+            com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK.defaultAnimation
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.HEAVY_SLAM,
+            com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL.defaultAnimation
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CONFETTI,
+            com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP.defaultAnimation
+        )
+
+        // Legacy theme names migrate cleanly without crashing
+        assertEquals(com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP, com.antigravity.ironlog.data.model.ThemeMode.fromName("SOFT_BLUSH"))
+        assertEquals(com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL, com.antigravity.ironlog.data.model.ThemeMode.fromName("HELLFIRE_DEMON"))
+        assertEquals(com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK, com.antigravity.ironlog.data.model.ThemeMode.fromName("CYBER_CYAN"))
+
+        // Router respects OFF, THEME_DEFAULT, SINGLE, and RANDOM
+        val disabled = com.antigravity.ironlog.data.model.UserPreferences(completionAnimationsEnabled = false)
+        assertEquals(null, com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(disabled))
+
+        val pastelDefault = com.antigravity.ironlog.data.model.UserPreferences(
+            themeMode = com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP,
+            completionAnimationMode = com.antigravity.ironlog.data.model.CompletionAnimationMode.THEME_DEFAULT
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CONFETTI,
+            com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(pastelDefault)
+        )
+
+        val singleOverride = pastelDefault.copy(
+            completionAnimationMode = com.antigravity.ironlog.data.model.CompletionAnimationMode.SINGLE,
+            selectedCompletionAnimation = com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CYBERPUNK_OVERDRIVE
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CYBERPUNK_OVERDRIVE,
+            com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(singleOverride)
+        )
+
+        val randomPrefs = pastelDefault.copy(
+            completionAnimationMode = com.antigravity.ironlog.data.model.CompletionAnimationMode.RANDOM
+        )
+        val distinctRandom = (0..15).mapNotNull {
+            com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter.resolveStyle(randomPrefs, it)
+        }.toSet()
+        assertTrue("Random mode should produce multiple animation styles", distinctRandom.size >= 5)
+    }
 }
+
 

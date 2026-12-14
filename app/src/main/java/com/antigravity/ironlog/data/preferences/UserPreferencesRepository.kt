@@ -10,7 +10,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.antigravity.ironlog.data.model.CalorieGoalMode
 import com.antigravity.ironlog.data.model.CoachSuggestionFrequency
+import com.antigravity.ironlog.data.model.CompletionAnimationMode
 import com.antigravity.ironlog.data.model.PrTimeRange
+import com.antigravity.ironlog.data.model.SetCompletionAnimationStyle
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
@@ -20,6 +22,17 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ironlog_prefs")
 
 class UserPreferencesRepository(private val context: Context) {
+
+    private val bootThemePrefs by lazy {
+        context.getSharedPreferences("rpe11_boot_theme", Context.MODE_PRIVATE)
+    }
+
+    /**
+     * Synchronous startup read so frame #0 renders with the exact persisted theme
+     * (zero flash of the wrong theme on launch).
+     */
+    fun getCachedThemeModeSync(): ThemeMode =
+        ThemeMode.fromName(bootThemePrefs.getString("theme_mode", null))
 
     private object Keys {
         val ATHLETE_NAME = stringPreferencesKey("athlete_name")
@@ -31,6 +44,9 @@ class UserPreferencesRepository(private val context: Context) {
         val COACH_SUGGESTIONS_ENABLED = booleanPreferencesKey("coach_suggestions_enabled")
         val COACH_SUGGESTION_FREQUENCY = stringPreferencesKey("coach_suggestion_frequency")
         val RPE11_MODE_ENABLED = booleanPreferencesKey("rpe11_mode_enabled")
+        val COMPLETION_ANIMATIONS_ENABLED = booleanPreferencesKey("completion_animations_enabled")
+        val COMPLETION_ANIMATION_MODE = stringPreferencesKey("completion_animation_mode")
+        val SELECTED_COMPLETION_ANIMATION = stringPreferencesKey("selected_completion_animation")
         val MANUAL_STEPS_TODAY = intPreferencesKey("manual_steps_today")
         val CALORIE_GOAL_MODE = stringPreferencesKey("calorie_goal_mode")
         val CUSTOM_CALORIE_DELTA = intPreferencesKey("custom_calorie_delta")
@@ -63,10 +79,11 @@ class UserPreferencesRepository(private val context: Context) {
             ?.distinct()
             ?: listOf("Powerlifting", "Hypertrophy", "Classic Splits")
         val storedName = prefs[Keys.ATHLETE_NAME]?.trim().orEmpty()
+        val theme = ThemeMode.fromName(prefs[Keys.THEME_MODE])
 
         UserPreferences(
             athleteName = storedName.ifEmpty { "RPE 11 ATHLETE" },
-            themeMode = ThemeMode.fromName(prefs[Keys.THEME_MODE]),
+            themeMode = theme,
             weightUnit = WeightUnit.fromName(prefs[Keys.WEIGHT_UNIT]),
             defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
             autoStartRestTimer = prefs[Keys.AUTO_START_REST_TIMER] ?: true,
@@ -74,6 +91,11 @@ class UserPreferencesRepository(private val context: Context) {
             coachSuggestionsEnabled = prefs[Keys.COACH_SUGGESTIONS_ENABLED] ?: true,
             coachSuggestionFrequency = CoachSuggestionFrequency.fromName(prefs[Keys.COACH_SUGGESTION_FREQUENCY]),
             rpe11ModeEnabled = prefs[Keys.RPE11_MODE_ENABLED] ?: false,
+            completionAnimationsEnabled = prefs[Keys.COMPLETION_ANIMATIONS_ENABLED] ?: true,
+            completionAnimationMode = CompletionAnimationMode.fromName(prefs[Keys.COMPLETION_ANIMATION_MODE]),
+            selectedCompletionAnimation = SetCompletionAnimationStyle.fromName(
+                prefs[Keys.SELECTED_COMPLETION_ANIMATION] ?: theme.defaultAnimation.name
+            ),
             manualStepsToday = prefs[Keys.MANUAL_STEPS_TODAY] ?: 6500,
             calorieGoalMode = CalorieGoalMode.fromName(prefs[Keys.CALORIE_GOAL_MODE]),
             customCalorieDelta = if (useCustom) prefs[Keys.CUSTOM_CALORIE_DELTA] else null,
@@ -90,6 +112,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
+        bootThemePrefs.edit().putString("theme_mode", mode.name).apply()
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
@@ -119,6 +142,21 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setRpe11ModeEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.RPE11_MODE_ENABLED] = enabled }
+    }
+
+    suspend fun setCompletionAnimationsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COMPLETION_ANIMATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setCompletionAnimationMode(mode: CompletionAnimationMode) {
+        context.dataStore.edit { it[Keys.COMPLETION_ANIMATION_MODE] = mode.name }
+    }
+
+    suspend fun setSelectedCompletionAnimation(style: SetCompletionAnimationStyle) {
+        context.dataStore.edit {
+            it[Keys.SELECTED_COMPLETION_ANIMATION] = style.name
+            it[Keys.COMPLETION_ANIMATION_MODE] = CompletionAnimationMode.SINGLE.name
+        }
     }
 
     suspend fun setManualStepsToday(steps: Int) {

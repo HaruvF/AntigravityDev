@@ -81,7 +81,11 @@ class IronLogViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val preferences: StateFlow<UserPreferences> = preferencesRepository.preferencesFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            UserPreferences(themeMode = preferencesRepository.getCachedThemeModeSync())
+        )
 
     private val _healthSteps = MutableStateFlow(HealthStepsSnapshot())
     val healthSteps: StateFlow<HealthStepsSnapshot> = _healthSteps.asStateFlow()
@@ -746,6 +750,27 @@ class IronLogViewModel(
                 if (enabled) "RPE 11 MODE ENGAGED // FAILURE EVERY SET"
                 else "RPE 11 MODE disengaged"
             )
+        }
+    }
+
+    fun setCompletionAnimationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setCompletionAnimationsEnabled(enabled)
+            _snackbarMessages.emit(if (enabled) "Completion animations enabled" else "Completion animations disabled")
+        }
+    }
+
+    fun setCompletionAnimationMode(mode: com.antigravity.ironlog.data.model.CompletionAnimationMode) {
+        viewModelScope.launch {
+            preferencesRepository.setCompletionAnimationMode(mode)
+            _snackbarMessages.emit("Animations: ${mode.label}")
+        }
+    }
+
+    fun setSelectedCompletionAnimation(style: com.antigravity.ironlog.data.model.SetCompletionAnimationStyle) {
+        viewModelScope.launch {
+            preferencesRepository.setSelectedCompletionAnimation(style)
+            _snackbarMessages.emit("Animation set to ${style.label}")
         }
     }
 
