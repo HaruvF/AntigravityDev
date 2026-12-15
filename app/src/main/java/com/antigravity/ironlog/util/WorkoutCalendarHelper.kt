@@ -1,9 +1,12 @@
 package com.antigravity.ironlog.util
 
 import com.antigravity.ironlog.data.local.ScheduledWorkoutEntity
+import com.antigravity.ironlog.data.local.WorkoutWithSets
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
 /**
@@ -11,6 +14,7 @@ import java.time.temporal.TemporalAdjusters
  * - Repeating a newly assigned workout in +X days (once or for the rest of the month)
  * - Copying the current week's scheduled workouts to next week (+7 days)
  * - Copying the previous month's routine calendar into a new month while preserving weekdays
+ * - Checking whether the user has already completed a workout on a given day
  */
 object WorkoutCalendarHelper {
 
@@ -99,5 +103,19 @@ object WorkoutCalendarHelper {
     ): Int = scheduledWorkouts.count { entry ->
         val date = runCatching { LocalDate.parse(entry.dateIso) }.getOrNull()
         date != null && YearMonth.from(date) == month
+    }
+
+    /**
+     * Returns true if at least one completed workout occurred on [date] (checking finishedAtEpochMs
+     * when available, falling back to startedAtEpochMs).
+     */
+    fun hasCompletedWorkoutOnDate(
+        completedWorkouts: List<WorkoutWithSets>,
+        date: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Boolean = completedWorkouts.any { session ->
+        val epochMs = session.workout.finishedAtEpochMs ?: session.workout.startedAtEpochMs
+        val sessionDate = Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate()
+        sessionDate == date
     }
 }

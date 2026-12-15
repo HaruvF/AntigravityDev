@@ -961,4 +961,51 @@ class BodyAndOverloadTest {
         assertEquals(3, benchSearch.size)
         assertEquals("Wide-Grip Barbell Bench Press", benchSearch.first().name)
     }
+
+    @Test
+    fun workoutCalendarHelper_detectsCompletedWorkoutTodayToClearHighlight() {
+        val zone = java.time.ZoneId.of("UTC")
+        val today = java.time.LocalDate.of(2026, 12, 15)
+        val yesterdayMs = today.minusDays(1).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        val todayMs = today.atTime(9, 30).atZone(zone).toInstant().toEpochMilli()
+
+        val yesterdaySession = WorkoutWithSets(
+            workout = WorkoutEntity(
+                id = 1L,
+                name = "Yesterday Pull",
+                startedAtEpochMs = yesterdayMs,
+                finishedAtEpochMs = yesterdayMs + 3600_000L,
+                durationSeconds = 3600L
+            ),
+            sets = emptyList()
+        )
+        val todaySession = WorkoutWithSets(
+            workout = WorkoutEntity(
+                id = 2L,
+                name = "Today Push",
+                startedAtEpochMs = todayMs,
+                finishedAtEpochMs = todayMs + 3600_000L,
+                durationSeconds = 3600L
+            ),
+            sets = emptyList()
+        )
+
+        assertFalse(
+            "Yesterday's workout must not clear today's highlight",
+            com.antigravity.ironlog.util.WorkoutCalendarHelper.hasCompletedWorkoutOnDate(
+                completedWorkouts = listOf(yesterdaySession),
+                date = today,
+                zoneId = zone
+            )
+        )
+        assertTrue(
+            "Completing a workout today must clear today's highlight",
+            com.antigravity.ironlog.util.WorkoutCalendarHelper.hasCompletedWorkoutOnDate(
+                completedWorkouts = listOf(yesterdaySession, todaySession),
+                date = today,
+                zoneId = zone
+            )
+        )
+    }
 }
+

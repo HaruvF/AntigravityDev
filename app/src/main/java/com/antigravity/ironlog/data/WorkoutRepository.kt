@@ -235,6 +235,39 @@ class WorkoutRepository(
         )
     }
 
+    suspend fun updateTemplate(
+        templateId: Long,
+        title: String,
+        subtitle: String,
+        exercises: List<TemplateExerciseDraft>,
+        folderName: String = ""
+    ) {
+        val cleanTitle = title.trim().ifEmpty { "Custom Workout" }
+        val cleanSub = subtitle.trim().ifEmpty {
+            exercises.map { it.muscleGroup.displayName }.distinct().joinToString(" • ").ifEmpty { "Custom Routine" }
+        }
+        exercises.forEach { ex ->
+            addCustomExercise(ex.name, ex.muscleGroup)
+        }
+        dao.updateTemplateWithExercises(
+            templateId = templateId,
+            title = cleanTitle,
+            subtitle = cleanSub,
+            folderName = folderName.trim(),
+            exercises = exercises.mapIndexed { idx, ex ->
+                TemplateExerciseEntity(
+                    templateId = templateId,
+                    orderIndex = idx,
+                    exerciseName = ex.name,
+                    muscleGroup = ex.muscleGroup.name,
+                    defaultSets = ex.defaultSets.coerceIn(1, 12),
+                    defaultReps = ex.defaultReps.coerceIn(1, 100),
+                    defaultWeightKg = ex.defaultWeightKg.coerceAtLeast(0.0)
+                )
+            }
+        )
+    }
+
     suspend fun moveTemplateToFolder(templateId: Long, folderName: String) {
         dao.updateTemplateFolder(templateId, folderName.trim())
     }

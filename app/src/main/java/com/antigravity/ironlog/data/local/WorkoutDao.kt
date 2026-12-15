@@ -182,6 +182,12 @@ interface WorkoutDao {
     @Query("DELETE FROM template_exercises WHERE id = :exerciseId")
     suspend fun deleteTemplateExerciseById(exerciseId: Long)
 
+    @Query("DELETE FROM template_exercises WHERE templateId = :templateId")
+    suspend fun deleteTemplateExercisesForTemplate(templateId: Long)
+
+    @Query("UPDATE workout_templates SET title = :title, subtitle = :subtitle, folderName = :folderName WHERE id = :templateId")
+    suspend fun updateTemplateMeta(templateId: Long, title: String, subtitle: String, folderName: String)
+
     @Transaction
     suspend fun createTemplateWithExercises(
         template: WorkoutTemplateEntity,
@@ -196,6 +202,25 @@ interface WorkoutDao {
             )
         }
         return templateId
+    }
+
+    @Transaction
+    suspend fun updateTemplateWithExercises(
+        templateId: Long,
+        title: String,
+        subtitle: String,
+        folderName: String,
+        exercises: List<TemplateExerciseEntity>
+    ) {
+        updateTemplateMeta(templateId, title, subtitle, folderName)
+        deleteTemplateExercisesForTemplate(templateId)
+        if (exercises.isNotEmpty()) {
+            insertTemplateExercises(
+                exercises.mapIndexed { idx, ex ->
+                    ex.copy(id = 0, templateId = templateId, orderIndex = idx)
+                }
+            )
+        }
     }
 
     // --- Scheduled Workout Calendar ---

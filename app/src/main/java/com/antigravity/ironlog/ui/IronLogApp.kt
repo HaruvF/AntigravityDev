@@ -81,6 +81,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val completedWorkouts by viewModel.completedWorkouts.collectAsStateWithLifecycle()
     val templates by viewModel.workoutTemplates.collectAsStateWithLifecycle()
     val scheduledWorkouts by viewModel.scheduledWorkouts.collectAsStateWithLifecycle()
+    val hasCompletedWorkoutToday by viewModel.hasCompletedWorkoutToday.collectAsStateWithLifecycle()
     val exerciseCatalog by viewModel.exerciseCatalog.collectAsStateWithLifecycle()
     val bodyMeasurements by viewModel.bodyMeasurements.collectAsStateWithLifecycle()
     val weightLogs by viewModel.weightLogs.collectAsStateWithLifecycle()
@@ -93,16 +94,17 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val healthSteps by viewModel.healthSteps.collectAsStateWithLifecycle()
     val isRefreshingSteps by viewModel.isRefreshingSteps.collectAsStateWithLifecycle()
     val dailyMaintenance by viewModel.dailyMaintenance.collectAsStateWithLifecycle()
-    val restTimerState by viewModel.restTimerState.collectAsStateWithLifecycle()
     val isSyncingDb by viewModel.isSyncingDb.collectAsStateWithLifecycle()
     val postWorkoutSummary by viewModel.postWorkoutSummary.collectAsStateWithLifecycle()
     val pendingSaveAsTemplate by viewModel.pendingSaveAsTemplateWorkout.collectAsStateWithLifecycle()
     val activeWeeklySummary by viewModel.activeWeeklySummary.collectAsStateWithLifecycle()
     val pendingNewMonthCalendarCopy by viewModel.pendingNewMonthCalendarCopy.collectAsStateWithLifecycle()
 
-    val latestUserWeightKg = weightLogs.firstOrNull()?.weightKg
-        ?: bodyMeasurements.firstOrNull()?.weightKg
-        ?: 78.0
+    val latestUserWeightKg = remember(weightLogs, bodyMeasurements) {
+        weightLogs.firstOrNull()?.weightKg
+            ?: bodyMeasurements.firstOrNull()?.weightKg
+            ?: 78.0
+    }
 
     var currentTab by rememberSaveable { mutableStateOf(SidebarTab.TEMPLATES) }
     var pendingInspectExercise by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
@@ -262,13 +264,14 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 activeWorkout = activeWorkout,
                                 templates = templates,
                                 scheduledWorkouts = scheduledWorkouts,
+                                hasCompletedWorkoutToday = hasCompletedWorkoutToday,
                                 templateFolders = preferences.templateFolders,
                                 exerciseCatalog = exerciseCatalog,
                                 personalRecords = stats.personalRecords,
                                 userBodyWeightKg = latestUserWeightKg,
                                 overloadSuggestions = overloadSuggestions,
                                 preferences = preferences,
-                                restTimerState = restTimerState,
+                                restTimerStateFlow = viewModel.restTimerState,
                                 onOpenCoachChat = { currentTab = SidebarTab.COACH_CHAT },
                                 onStartEmptyWorkout = { viewModel.startEmptyWorkout(it) },
                                 onStartTemplate = { viewModel.startFromTemplate(it) },
@@ -289,6 +292,9 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 },
                                 onCreateTemplate = { title, sub, exs, folder ->
                                     viewModel.createCustomTemplate(title, sub, exs, folder)
+                                },
+                                onUpdateTemplate = { id, title, sub, exs, folder ->
+                                    viewModel.updateTemplate(id, title, sub, exs, folder)
                                 },
                                 onCreateFolder = { viewModel.createTemplateFolder(it) },
                                 onDeleteFolder = { viewModel.deleteTemplateFolder(it) },

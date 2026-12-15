@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,16 +61,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -79,7 +77,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -138,76 +135,83 @@ fun Modifier.hardOffsetShadow(
 ): Modifier = if ((offsetX <= 0.dp && offsetY <= 0.dp) || color.alpha <= 0.01f) {
     this
 } else {
-    this.drawBehind {
+    this.drawWithCache {
         val px = offsetX.toPx()
         val py = offsetY.toPx()
         val outline = shape.createOutline(size, layoutDirection, this)
-        drawContext.canvas.save()
-        drawContext.canvas.translate(px, py)
-        drawOutline(outline = outline, color = color)
-        drawContext.canvas.restore()
+        onDrawBehind {
+            drawContext.canvas.save()
+            drawContext.canvas.translate(px, py)
+            drawOutline(outline = outline, color = color)
+            drawContext.canvas.restore()
+        }
     }
 }
 
 /**
  * Ambient low-opacity living-heat backdrop rendered behind screens when Abyssal Metal is active:
  * deep scorched obsidian base, slow-breathing furnace underglow, and drifting glowing ash embers.
+ * Uses drawWithCache + deferred State reads so ZERO recompositions or Brush allocations occur at 60fps!
  */
 @Composable
 fun AbyssalHellfireBackdrop(modifier: Modifier = Modifier) {
     val infinite = rememberInfiniteTransition(label = "hellfireBackdrop")
-    val drift by infinite.animateFloat(
+    val driftState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart),
         label = "emberDrift"
     )
-    val pulse by infinite.animateFloat(
+    val pulseState = infinite.animateFloat(
         initialValue = 0.65f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(3600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "furnacePulse"
     )
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        // Rich charred volcanic obsidian base
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF0A0606), Color(0xFF0F0908), Color(0xFF160B09))
-            )
-        )
-        // Slow-breathing deep crimson-to-orange magma underglow near bottom edge
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color(0xFF7A1200).copy(alpha = 0.14f * pulse),
-                    Color(0xFFB41400).copy(alpha = 0.22f * pulse)
-                ),
-                startY = h * 0.58f,
-                endY = h
-            )
-        )
-        // Subtle 24 rising glowing ash embers (low opacity so text stays ultra-crisp)
-        for (i in 0 until 24) {
-            val phase = (drift + i * 0.043f) % 1f
-            val baseX = ((i * 173 + 29) % 100) / 100f * w
-            val sway = sin(phase * PI * 3.5 + i * 1.1).toFloat() * 16.dp.toPx()
-            val x = baseX + sway
-            val y = h * (1.05f - phase * 1.14f)
-            val alpha = sin(phase * PI).toFloat().coerceIn(0f, 1f) * 0.44f
-            val r = (1.2f + (i % 3) * 0.9f).dp.toPx()
-            val col = when (i % 3) {
-                0 -> CyberColors.LavaCore
-                1 -> CyberColors.MoltenOrange
-                else -> Color(0xFFD62800)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val baseBrush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF0A0606), Color(0xFF0F0908), Color(0xFF160B09))
+                )
+                val magmaBrush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFF7A1200).copy(alpha = 0.14f),
+                        Color(0xFFB41400).copy(alpha = 0.22f)
+                    ),
+                    startY = h * 0.58f,
+                    endY = h
+                )
+                val emberCount = 16
+                val baseXs = FloatArray(emberCount) { i -> ((i * 173 + 29) % 100) / 100f * w }
+                val radii = FloatArray(emberCount) { i -> (1.2f + (i % 3) * 0.85f).dp.toPx() }
+                val swayAmp = 14.dp.toPx()
+                val palette = arrayOf(CyberColors.LavaCore, CyberColors.MoltenOrange, Color(0xFFD62800))
+
+                onDrawBehind {
+                    val drift = driftState.value
+                    val pulse = pulseState.value
+                    drawRect(brush = baseBrush)
+                    drawRect(brush = magmaBrush, alpha = pulse)
+                    for (i in 0 until emberCount) {
+                        val phase = (drift + i * 0.0625f) % 1f
+                        val sway = sin(phase * PI * 3.2 + i * 1.1).toFloat() * swayAmp
+                        val x = baseXs[i] + sway
+                        val y = h * (1.05f - phase * 1.14f)
+                        val alpha = sin(phase * PI).toFloat().coerceIn(0f, 1f) * 0.42f
+                        val r = radii[i]
+                        val col = palette[i % 3]
+                        drawCircle(col.copy(alpha = alpha * 0.26f), r * 2.6f, Offset(x, y))
+                        drawCircle(col.copy(alpha = alpha), r, Offset(x, y))
+                    }
+                }
             }
-            drawCircle(col.copy(alpha = alpha * 0.28f), r * 2.8f, Offset(x, y))
-            drawCircle(col.copy(alpha = alpha), r, Offset(x, y))
-        }
-    }
+    )
 }
 
 /**
@@ -232,8 +236,7 @@ private fun buildHeatWarpedPerimeterPath(
 
     return Path().apply {
         moveTo(l + cr, t)
-        // Top heat-warped edge
-        val topSegs = 12
+        val topSegs = 10
         for (i in 1..topSegs) {
             val u = i.toFloat() / topSegs
             val x = l + cr + (r - l - 2f * cr) * u
@@ -241,8 +244,7 @@ private fun buildHeatWarpedPerimeterPath(
             lineTo(x, y)
         }
         quadraticTo(r, t, r, t + cr)
-        // Right heat-warped edge
-        val sideSegs = 8
+        val sideSegs = 6
         for (i in 1..sideSegs) {
             val u = i.toFloat() / sideSegs
             val y = t + cr + (b - t - 2f * cr) * u
@@ -250,7 +252,6 @@ private fun buildHeatWarpedPerimeterPath(
             lineTo(x, y)
         }
         quadraticTo(r, b, r - cr, b)
-        // Bottom heat-warped edge
         for (i in 1..topSegs) {
             val u = i.toFloat() / topSegs
             val x = r - cr - (r - l - 2f * cr) * u
@@ -258,7 +259,6 @@ private fun buildHeatWarpedPerimeterPath(
             lineTo(x, y)
         }
         quadraticTo(l, b, l, b - cr)
-        // Left heat-warped edge
         for (i in 1..sideSegs) {
             val u = i.toFloat() / sideSegs
             val y = b - cr - (b - t - 2f * cr) * u
@@ -271,46 +271,34 @@ private fun buildHeatWarpedPerimeterPath(
 }
 
 /**
- * Draws scorched obsidian depth, 4% ash/slag micro-grain noise, warm inset rim-lighting,
- * multi-stop molten magma edge blooms (crimson halo -> fiery orange -> amber core),
- * organic branching cubic Bezier volcanic fissures (with soft glow underneath),
- * and a subtly heat-warped forged-iron border — strictly behind/around content so text stays crisp.
+ * Cached scorched-obsidian & molten-magma forged-iron card/CTA surface.
+ * Pre-computes ALL gradients, ash-grain coordinates, volcanic fissure paths, and the heat-warped
+ * perimeter path ONCE per size in drawWithCache so scrolling stays locked at 60fps!
  */
-private fun DrawScope.drawMoltenForgedCardSurface(
-    pulse: Float = 0.5f,
+private fun Modifier.moltenForgedCardSurface(
+    pulseState: State<Float>? = null,
     isCtaButton: Boolean = false
-) {
+): Modifier = this.drawWithCache {
     val w = size.width
     val h = size.height
 
-    // 1. Rich scorched obsidian gradient (#1C1311 -> #0E0908)
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = if (isCtaButton) {
-                listOf(Color(0xFF28130C), Color(0xFF170B08), Color(0xFF100705))
-            } else {
-                listOf(CyberColors.ScorchedTop, Color(0xFF140D0B), CyberColors.ScorchedBottom)
-            }
-        )
+    val obsidianBrush = Brush.verticalGradient(
+        colors = if (isCtaButton) {
+            listOf(Color(0xFF28130C), Color(0xFF170B08), Color(0xFF100705))
+        } else {
+            listOf(CyberColors.ScorchedTop, Color(0xFF140D0B), CyberColors.ScorchedBottom)
+        }
     )
 
-    // 2. Subtle 3–5% opacity deterministic ash/slag micro-grain noise overlay (breaks up flat surfaces)
-    val grainCount = if (isCtaButton) 28 else 52
-    for (i in 0 until grainCount) {
-        val gx = (((i * 97 + 13) % 100) / 100f) * w
-        val gy = (((i * 53 + 29) % 100) / 100f) * h
-        val gr = (0.9f + (i % 3) * 0.7f).dp.toPx()
-        val isWarmAsh = i % 3 == 0
-        drawCircle(
-            color = if (isWarmAsh) Color(0x0CFFD6B0) else Color(0x0E000000),
-            radius = gr,
-            center = Offset(gx, gy)
-        )
-    }
+    val grainCount = if (isCtaButton) 18 else 32
+    val grainX = FloatArray(grainCount) { i -> (((i * 97 + 13) % 100) / 100f) * w }
+    val grainY = FloatArray(grainCount) { i -> (((i * 53 + 29) % 100) / 100f) * h }
+    val grainR = FloatArray(grainCount) { i -> (0.9f + (i % 3) * 0.7f).dp.toPx() }
+    val warmAshColor = Color(0x0CFFD6B0)
+    val darkSlagColor = Color(0x0E000000)
 
-    // 3. Layered Molten Magma Blooms tucked organically behind corners & hottest seams
-    val bloomBoost = 0.78f + 0.28f * pulse
-    val corners = if (isCtaButton) {
+    data class CachedBloom(val center: Offset, val radius: Float, val brush: Brush)
+    val bloomSpecs = if (isCtaButton) {
         listOf(
             Triple(Offset(w * 0.08f, h * 0.92f), maxOf(w, h) * 0.42f, 0.95f),
             Triple(Offset(w * 0.92f, h * 0.12f), maxOf(w, h) * 0.40f, 0.90f),
@@ -322,63 +310,58 @@ private fun DrawScope.drawMoltenForgedCardSurface(
             Triple(Offset(w * 0.06f, h * 0.94f), minOf(w, h) * 0.78f, 0.72f)
         )
     }
-    corners.forEach { (centerPt, rad, weight) ->
+    val cachedBlooms = bloomSpecs.map { (centerPt, rad, weight) ->
         val safeRad = rad.coerceAtLeast(24f)
-        // Outer deep crimson halo -> fiery orange mid-glow -> tight warm amber seam
-        drawCircle(
+        CachedBloom(
+            center = centerPt,
+            radius = safeRad,
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to CyberColors.LavaCore.copy(alpha = (0.28f * weight * bloomBoost).coerceIn(0f, 0.55f)),
-                    0.28f to CyberColors.MagmaOrangeGlow.copy(alpha = (0.36f * weight * bloomBoost).coerceIn(0f, 0.55f)),
-                    0.62f to CyberColors.MagmaCrimsonHalo.copy(alpha = (0.34f * weight * bloomBoost).coerceIn(0f, 0.48f)),
+                    0.0f to CyberColors.LavaCore.copy(alpha = (0.30f * weight).coerceIn(0f, 0.55f)),
+                    0.28f to CyberColors.MagmaOrangeGlow.copy(alpha = (0.38f * weight).coerceIn(0f, 0.55f)),
+                    0.62f to CyberColors.MagmaCrimsonHalo.copy(alpha = (0.35f * weight).coerceIn(0f, 0.48f)),
                     1.0f to Color.Transparent
                 ),
                 center = centerPt,
                 radius = safeRad
-            ),
-            radius = safeRad,
-            center = centerPt
+            )
         )
     }
 
-    // 4. Organic, branching Bezier volcanic fissures with soft blur-like halo underneath (cards only, near edges)
-    if (!isCtaButton && h >= 72.dp.toPx() && w >= 160.dp.toPx()) {
-        val fissure1 = Path().apply {
-            moveTo(w * 0.82f, 0f)
-            cubicTo(w * 0.84f, h * 0.11f, w * 0.91f, h * 0.14f, w * 0.94f, h * 0.24f)
-            cubicTo(w * 0.95f, h * 0.29f, w * 0.98f, h * 0.31f, w, h * 0.35f)
-        }
-        val branch1 = Path().apply {
-            moveTo(w * 0.89f, h * 0.14f)
-            cubicTo(w * 0.85f, h * 0.20f, w * 0.86f, h * 0.24f, w * 0.81f, h * 0.27f)
-        }
-        val fissure2 = Path().apply {
-            moveTo(0f, h * 0.76f)
-            cubicTo(w * 0.06f, h * 0.80f, w * 0.09f, h * 0.87f, w * 0.15f, h * 0.92f)
-            cubicTo(w * 0.18f, h * 0.95f, w * 0.19f, h * 0.98f, w * 0.21f, h)
-        }
-        listOf(fissure1, branch1, fissure2).forEachIndexed { idx, path ->
-            val wScale = if (idx == 1) 0.65f else 1f
-            // Soft outer crimson blur glow
-            drawPath(path, CyberColors.MagmaCrimsonHalo.copy(alpha = 0.55f), style = Stroke(8.dp.toPx() * wScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            // Fiery orange mid-glow
-            drawPath(path, CyberColors.MagmaOrangeGlow.copy(alpha = 0.72f), style = Stroke(3.2.dp.toPx() * wScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            // Tight white-hot amber core
-            drawPath(path, CyberColors.LavaCore.copy(alpha = 0.82f), style = Stroke(1.1.dp.toPx() * wScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+    val fissures: List<Pair<Path, Float>> = if (!isCtaButton && h >= 72.dp.toPx() && w >= 160.dp.toPx()) {
+        listOf(
+            Path().apply {
+                moveTo(w * 0.82f, 0f)
+                cubicTo(w * 0.84f, h * 0.11f, w * 0.91f, h * 0.14f, w * 0.94f, h * 0.24f)
+                cubicTo(w * 0.95f, h * 0.29f, w * 0.98f, h * 0.31f, w, h * 0.35f)
+            } to 1f,
+            Path().apply {
+                moveTo(w * 0.89f, h * 0.14f)
+                cubicTo(w * 0.85f, h * 0.20f, w * 0.86f, h * 0.24f, w * 0.81f, h * 0.27f)
+            } to 0.65f,
+            Path().apply {
+                moveTo(0f, h * 0.76f)
+                cubicTo(w * 0.06f, h * 0.80f, w * 0.09f, h * 0.87f, w * 0.15f, h * 0.92f)
+                cubicTo(w * 0.18f, h * 0.95f, w * 0.19f, h * 0.98f, w * 0.21f, h)
+            } to 1f
+        )
+    } else {
+        emptyList()
     }
+    val fissureOuterColor = CyberColors.MagmaCrimsonHalo.copy(alpha = 0.55f)
+    val fissureMidColor = CyberColors.MagmaOrangeGlow.copy(alpha = 0.72f)
+    val fissureCoreColor = CyberColors.LavaCore.copy(alpha = 0.82f)
+    val fissureOuterPx = 8.dp.toPx()
+    val fissureMidPx = 3.2.dp.toPx()
+    val fissureCorePx = 1.1.dp.toPx()
 
-    // 5. Warm inset top rim-light (inset 0 1px 1px rgba(255, 130, 50, 0.22))
-    drawLine(
-        brush = Brush.horizontalGradient(
-            listOf(Color.Transparent, CyberColors.InsetRimLight, CyberColors.LavaCore.copy(alpha = 0.24f * bloomBoost), CyberColors.InsetRimLight, Color.Transparent)
-        ),
-        start = Offset(10.dp.toPx(), 1.5.dp.toPx()),
-        end = Offset(w - 10.dp.toPx(), 1.5.dp.toPx()),
-        strokeWidth = 1.4.dp.toPx()
+    val rimStart = Offset(10.dp.toPx(), 1.5.dp.toPx())
+    val rimEnd = Offset((w - 10.dp.toPx()).coerceAtLeast(10f), 1.5.dp.toPx())
+    val rimStrokePx = 1.4.dp.toPx()
+    val rimBrush = Brush.horizontalGradient(
+        listOf(Color.Transparent, CyberColors.InsetRimLight, CyberColors.LavaCore.copy(alpha = 0.26f), CyberColors.InsetRimLight, Color.Transparent)
     )
 
-    // 6. Subtle organic heat-warped forged-iron border stroke (applied strictly to frame, never text)
     val warpedPath = buildHeatWarpedPerimeterPath(
         w = w,
         h = h,
@@ -386,43 +369,60 @@ private fun DrawScope.drawMoltenForgedCardSurface(
         cornerR = (if (isCtaButton) 8.dp else 10.dp).toPx(),
         amplitudePx = (if (isCtaButton) 0.9.dp else 1.2.dp).toPx()
     )
-    // Molten crimson/orange outer glow seam
-    drawPath(
-        path = warpedPath,
-        brush = Brush.linearGradient(
-            colors = listOf(
-                CyberColors.MagmaCrimsonHalo.copy(alpha = if (isCtaButton) 0.78f * bloomBoost else 0.42f),
-                CyberColors.MagmaOrangeGlow.copy(alpha = if (isCtaButton) 0.92f * bloomBoost else 0.52f),
-                CyberColors.LavaCore.copy(alpha = if (isCtaButton) 0.75f * bloomBoost else 0.36f),
-                CyberColors.MagmaCrimsonHalo.copy(alpha = if (isCtaButton) 0.72f * bloomBoost else 0.40f)
-            ),
-            start = Offset.Zero,
-            end = Offset(w, h)
+    val outerGlowStroke = Stroke(width = if (isCtaButton) 3.4.dp.toPx() else 2.2.dp.toPx(), join = StrokeJoin.Round)
+    val innerRimStroke = Stroke(width = 1.1.dp.toPx(), join = StrokeJoin.Round)
+    val outerGlowBrush = Brush.linearGradient(
+        colors = listOf(
+            CyberColors.MagmaCrimsonHalo.copy(alpha = if (isCtaButton) 0.82f else 0.42f),
+            CyberColors.MagmaOrangeGlow.copy(alpha = if (isCtaButton) 0.95f else 0.52f),
+            CyberColors.LavaCore.copy(alpha = if (isCtaButton) 0.78f else 0.36f),
+            CyberColors.MagmaCrimsonHalo.copy(alpha = if (isCtaButton) 0.76f else 0.40f)
         ),
-        style = Stroke(width = if (isCtaButton) 3.4.dp.toPx() else 2.2.dp.toPx(), join = StrokeJoin.Round)
+        start = Offset.Zero,
+        end = Offset(w, h)
     )
-    // Crisp dark charred iron rim + hot amber glint
-    drawPath(
-        path = warpedPath,
-        brush = Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF4C2B20),
-                if (isCtaButton) lerpColor(CyberColors.MoltenOrange, CyberColors.LavaCore, pulse) else Color(0xFF8C3B1A),
-                Color(0xFF3E2219)
-            )
-        ),
-        style = Stroke(width = 1.1.dp.toPx(), join = StrokeJoin.Round)
+    val ironRimBrush = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF4C2B20),
+            if (isCtaButton) CyberColors.MoltenOrange else Color(0xFF8C3B1A),
+            Color(0xFF3E2219)
+        )
     )
-}
+    val hotAmberStrokeBrush = if (isCtaButton) {
+        Brush.linearGradient(listOf(CyberColors.MoltenOrange, CyberColors.LavaCore, CyberColors.MoltenOrange))
+    } else null
 
-private fun lerpColor(a: Color, b: Color, t: Float): Color {
-    val c = t.coerceIn(0f, 1f)
-    return Color(
-        red = a.red + (b.red - a.red) * c,
-        green = a.green + (b.green - a.green) * c,
-        blue = a.blue + (b.blue - a.blue) * c,
-        alpha = a.alpha + (b.alpha - a.alpha) * c
-    )
+    onDrawBehind {
+        val pulse = pulseState?.value ?: 0.55f
+        val bloomAlpha = if (isCtaButton) (0.72f + 0.28f * pulse).coerceIn(0f, 1f) else 0.92f
+
+        drawRect(brush = obsidianBrush)
+
+        for (i in 0 until grainCount) {
+            drawCircle(
+                color = if (i % 3 == 0) warmAshColor else darkSlagColor,
+                radius = grainR[i],
+                center = Offset(grainX[i], grainY[i])
+            )
+        }
+
+        for (b in cachedBlooms) {
+            drawCircle(brush = b.brush, radius = b.radius, center = b.center, alpha = bloomAlpha)
+        }
+
+        for ((path, wScale) in fissures) {
+            drawPath(path, fissureOuterColor, style = Stroke(fissureOuterPx * wScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, fissureMidColor, style = Stroke(fissureMidPx * wScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, fissureCoreColor, style = Stroke(fissureCorePx * wScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+
+        drawLine(brush = rimBrush, start = rimStart, end = rimEnd, strokeWidth = rimStrokePx)
+        drawPath(path = warpedPath, brush = outerGlowBrush, alpha = bloomAlpha, style = outerGlowStroke)
+        drawPath(path = warpedPath, brush = ironRimBrush, style = innerRimStroke)
+        if (hotAmberStrokeBrush != null && pulse > 0.05f) {
+            drawPath(path = warpedPath, brush = hotAmberStrokeBrush, alpha = pulse * 0.65f, style = innerRimStroke)
+        }
+    }
 }
 
 /**
@@ -430,7 +430,7 @@ private fun lerpColor(a: Color, b: Color, t: Float): Color {
  * - Zero Material3 minimumInteractiveComponentSize shadow mismatch!
  * - In Pastel Pop: exact-bounds sibling shadow (2dp x 3dp for pills/squares, 1.5dp x 2.5dp for circles)
  *   + genuine tactile press shift (translates onto shadow -> box-shadow: 0 0 0).
- * - In Abyssal Metal: breathing molten ember halo + organic heat-warped scorched iron frame.
+ * - In Abyssal Metal: breathing molten ember halo + cached organic heat-warped scorched iron frame.
  */
 @Composable
 private fun ThemedTactileButton(
@@ -454,17 +454,17 @@ private fun ThemedTactileButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val emberPulse = if (isAbyssal && isAbyssalPrimaryCta && enabled) {
+    // Deferred State<Float> read inside drawWithCache -> ZERO 60fps button recompositions!
+    val emberPulseState: State<Float>? = if (isAbyssal && isAbyssalPrimaryCta && enabled) {
         val inf = rememberInfiniteTransition(label = "emberBreathe")
-        val p by inf.animateFloat(
+        inf.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(3600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "emberPulse"
         )
-        p
     } else {
-        0.4f
+        null
     }
 
     val showPastelShadow = isPastel && enabled && (pastelShadowX > 0.dp || pastelShadowY > 0.dp)
@@ -475,7 +475,7 @@ private fun ThemedTactileButton(
         modifier.padding(end = pastelShadowX, bottom = pastelShadowY)
     } else if (isAbyssal && isAbyssalPrimaryCta && enabled) {
         modifier.shadow(
-            elevation = (6 + 4 * emberPulse).dp,
+            elevation = 8.dp,
             shape = shape,
             ambientColor = CyberColors.MoltenOrange,
             spotColor = CyberColors.BloodGlow
@@ -509,9 +509,7 @@ private fun ThemedTactileButton(
                 .background(containerColor)
                 .then(
                     if (isAbyssal && isAbyssalPrimaryCta && enabled) {
-                        Modifier.drawBehind {
-                            drawMoltenForgedCardSurface(pulse = emberPulse, isCtaButton = true)
-                        }
+                        Modifier.moltenForgedCardSurface(pulseState = emberPulseState, isCtaButton = true)
                     } else if (isAbyssal && enabled) {
                         Modifier
                             .background(Brush.verticalGradient(listOf(Color(0xFF1D1311), Color(0xFF110B0A))))
@@ -734,14 +732,17 @@ fun CyberCard(
         border = if (isAbyssal) null else BorderStroke(tokens.cardBorderWidth, borderColor),
         modifier = outerMod
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Organic heat-warped molten iron slab surface (strictly behind crisp inner text!)
-            if (isAbyssal) {
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    drawMoltenForgedCardSurface(pulse = 0.55f, isCtaButton = false)
-                }
-            }
-
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isAbyssal) {
+                        Modifier.moltenForgedCardSurface(pulseState = null, isCtaButton = false)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 when {
                     tokens.showRetroWindowDots -> {
@@ -886,30 +887,37 @@ fun CyberCompactTopBar(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth().background(topBarBg)) {
-            if (isAbyssal) {
-                // Scorched obsidian header with soft molten magma bloom behind logo
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            listOf(Color(0xFF1E1411), Color(0xFF100A08))
-                        )
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to CyberColors.LavaCore.copy(alpha = 0.22f),
-                                0.45f to CyberColors.MagmaOrangeGlow.copy(alpha = 0.26f),
-                                1.0f to Color.Transparent
-                            ),
-                            center = Offset(72.dp.toPx(), size.height * 0.6f),
-                            radius = 52.dp.toPx()
-                        ),
-                        radius = 52.dp.toPx(),
-                        center = Offset(72.dp.toPx(), size.height * 0.6f)
-                    )
-                }
-            }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(topBarBg)
+                .then(
+                    if (isAbyssal) {
+                        Modifier.drawWithCache {
+                            val bgBrush = Brush.verticalGradient(
+                                listOf(Color(0xFF1E1411), Color(0xFF100A08))
+                            )
+                            val center = Offset(72.dp.toPx(), size.height * 0.6f)
+                            val rad = 52.dp.toPx()
+                            val bloomBrush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to CyberColors.LavaCore.copy(alpha = 0.22f),
+                                    0.45f to CyberColors.MagmaOrangeGlow.copy(alpha = 0.26f),
+                                    1.0f to Color.Transparent
+                                ),
+                                center = center,
+                                radius = rad
+                            )
+                            onDrawBehind {
+                                drawRect(brush = bgBrush)
+                                drawCircle(brush = bloomBrush, radius = rad, center = center)
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -49,6 +49,7 @@ import com.antigravity.ironlog.util.WeeklySummaryReport
 import com.antigravity.ironlog.util.WorkoutCalendarHelper
 import com.antigravity.ironlog.util.WorkoutNotificationManager
 import com.antigravity.ironlog.util.WorkoutStatsSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +58,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -102,11 +106,22 @@ class IronLogViewModel(
     val exerciseCatalog: StateFlow<List<ExerciseCatalogEntity>> = repository.exerciseCatalog
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val catalogLookup: StateFlow<Map<String, ExerciseCatalogEntity>> = exerciseCatalog
+        .map { catalog -> catalog.associateBy { it.name.lowercase(Locale.US) } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     val workoutTemplates: StateFlow<List<WorkoutTemplateWithExercises>> = repository.workoutTemplates
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val scheduledWorkouts: StateFlow<List<ScheduledWorkoutEntity>> = repository.scheduledWorkouts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hasCompletedWorkoutToday: StateFlow<Boolean> = completedWorkouts
+        .map { workouts -> WorkoutCalendarHelper.hasCompletedWorkoutOnDate(workouts) }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val bodyMeasurements: StateFlow<List<BodyMeasurementEntity>> = repository.bodyMeasurements
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -143,31 +158,35 @@ class IronLogViewModel(
 
     val outlierSetIds: StateFlow<Set<Long>> = completedWorkouts
         .map { workouts -> OutlierFilter.findOutlierSets(workouts).map { it.id }.toSet() }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val stats: StateFlow<WorkoutStatsSummary> = combine(
         completedWorkouts,
-        exerciseCatalog,
-        preferences
-    ) { workouts, catalog, prefs ->
-        val lookup = catalog.associateBy { it.name.lowercase(Locale.US) }
+        catalogLookup,
+        preferences.map { it.prTimeRange }.distinctUntilChanged()
+    ) { workouts, lookup, prRange ->
         StatsCalculator.calculate(
             completedWorkouts = workouts,
             catalogLookup = lookup,
-            prTimeRange = prefs.prTimeRange
+            prTimeRange = prRange
         )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        StatsCalculator.calculate(emptyList())
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            StatsCalculator.calculate(emptyList())
+        )
 
     val achievements: StateFlow<AchievementsOverview> = combine(
         completedWorkouts,
-        preferences,
+        preferences.map {
+            listOf(it.weeklyWorkoutGoal, it.weightUnit, it.manualStepsToday, it.calorieGoalMode)
+        }.distinctUntilChanged(),
         healthSteps,
         weightLogs
-    ) { workouts, prefs, health, wLogs ->
+    ) { workouts, _, health, wLogs ->
+        val prefs = preferences.value
         val stepsToday = health.syncedStepsToday?.takeIf { it > 0 } ?: prefs.manualStepsToday
         AchievementsEngine.evaluate(
             completedWorkouts = workouts,
@@ -177,25 +196,27 @@ class IronLogViewModel(
             weightLogs = wLogs,
             goalMode = prefs.calorieGoalMode
         )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        AchievementsEngine.evaluate(emptyList(), weeklyGoal = 4)
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            AchievementsEngine.evaluate(emptyList(), weeklyGoal = 4)
+        )
 
     val overloadSuggestions: StateFlow<List<OverloadSuggestion>> = combine(
         completedWorkouts,
-        exerciseCatalog,
-        preferences
-    ) { workouts, catalog, prefs ->
-        val lookup = catalog.associateBy { it.name.lowercase(Locale.US) }
+        catalogLookup,
+        preferences.map { it.weightUnit to it.rpe11ModeEnabled }.distinctUntilChanged()
+    ) { workouts, lookup, (unit, rpe11) ->
         ProgressiveOverloadEngine.generateSuggestions(
             completedWorkouts = workouts,
             catalogLookup = lookup,
-            weightUnit = prefs.weightUnit,
+            weightUnit = unit,
+            rpe11Mode = rpe11,
             limit = Int.MAX_VALUE
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _isRefreshingSteps = MutableStateFlow(false)
     val isRefreshingSteps: StateFlow<Boolean> = _isRefreshingSteps.asStateFlow()
@@ -204,9 +225,11 @@ class IronLogViewModel(
         bodyMeasurements,
         weightLogs,
         healthSteps,
-        preferences,
+        preferences.map {
+            Triple(it.manualStepsToday, it.calorieGoalMode, it.customCalorieDelta)
+        }.distinctUntilChanged(),
         completedWorkouts
-    ) { measurements, wLogs, health, prefs, workouts ->
+    ) { measurements, wLogs, health, (manualSteps, goalMode, customDelta), workouts ->
         val latestBio = measurements.firstOrNull()
         val latestWeightLog = wLogs.firstOrNull()
         val weightKg = when {
@@ -227,8 +250,8 @@ class IronLogViewModel(
         val effectiveLbm = latestBio?.estimatedBodyFatPct?.let { bf ->
             weightKg * (1.0 - bf.coerceIn(3.0, 60.0) / 100.0)
         }
-        val stepsToday = health.syncedStepsToday?.takeIf { it > 0 } ?: prefs.manualStepsToday
-        val lookup = exerciseCatalog.value.associateBy { it.name.lowercase(Locale.US) }
+        val stepsToday = health.syncedStepsToday?.takeIf { it > 0 } ?: manualSteps
+        val lookup = catalogLookup.value
 
         BodyMetricsCalculator.calculateDailyMaintenance(
             weightKg = weightKg,
@@ -239,23 +262,24 @@ class IronLogViewModel(
             stepsToday = stepsToday,
             completedWorkouts = workouts,
             catalogLookup = lookup,
-            goalMode = prefs.calorieGoalMode,
-            customDelta = prefs.customCalorieDelta
+            goalMode = goalMode,
+            customDelta = customDelta
         )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        BodyMetricsCalculator.calculateDailyMaintenance(
-            weightKg = 75.0,
-            heightCm = 178.0,
-            age = 28,
-            isFemale = false,
-            leanBodyMassKg = null,
-            stepsToday = 6500,
-            completedWorkouts = emptyList(),
-            catalogLookup = emptyMap()
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            BodyMetricsCalculator.calculateDailyMaintenance(
+                weightKg = 75.0,
+                heightCm = 178.0,
+                age = 28,
+                isFemale = false,
+                leanBodyMassKg = null,
+                stepsToday = 6500,
+                completedWorkouts = emptyList(),
+                catalogLookup = emptyMap()
+            )
         )
-    )
 
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
@@ -278,33 +302,35 @@ class IronLogViewModel(
 
     init {
         WorkoutNotificationManager.ensureChannels(getApplication())
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             repository.ensureSeeded()
             refreshHealthSteps(showFeedback = false)
             delay(900L)
             checkAndTriggerWeeklySummaryIfDue()
             checkNewMonthCalendarCopyIfDue()
         }
-        // Keep ongoing active-workout notification updated every second (elapsed time, next set, depleting rest bar)
-        viewModelScope.launch {
-            var lastHadActive = false
-            while (isActive) {
-                val active = activeWorkout.value
-                if (active != null) {
-                    lastHadActive = true
-                    WorkoutNotificationManager.updateActiveWorkoutNotification(
-                        context = getApplication(),
-                        activeWorkout = active,
-                        restTimerState = restTimerState.value,
-                        weightUnit = preferences.value.weightUnit
-                    )
-                } else if (lastHadActive) {
-                    lastHadActive = false
-                    manuallyEditedSetIds.clear()
-                    WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
+        // Only run the 1s notification updater on Dispatchers.Default while a workout is actually live
+        viewModelScope.launch(Dispatchers.Default) {
+            activeWorkout
+                .map { it != null }
+                .distinctUntilChanged()
+                .collectLatest { isLive ->
+                    if (isLive) {
+                        while (isActive) {
+                            val active = activeWorkout.value ?: break
+                            WorkoutNotificationManager.updateActiveWorkoutNotification(
+                                context = getApplication(),
+                                activeWorkout = active,
+                                restTimerState = restTimerState.value,
+                                weightUnit = preferences.value.weightUnit
+                            )
+                            delay(1000L)
+                        }
+                    } else {
+                        manuallyEditedSetIds.clear()
+                        WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
+                    }
                 }
-                delay(1000L)
-            }
         }
     }
 
@@ -729,6 +755,22 @@ class IronLogViewModel(
             }
             repository.createCustomTemplate(title, subtitle, exercises, folderName)
             _snackbarMessages.emit("Template \"$title\" saved")
+        }
+    }
+
+    fun updateTemplate(
+        templateId: Long,
+        title: String,
+        subtitle: String,
+        exercises: List<TemplateExerciseDraft>,
+        folderName: String = ""
+    ) {
+        viewModelScope.launch {
+            if (folderName.isNotBlank()) {
+                preferencesRepository.addTemplateFolder(folderName)
+            }
+            repository.updateTemplate(templateId, title, subtitle, exercises, folderName)
+            _snackbarMessages.emit("Template \"$title\" updated")
         }
     }
 
