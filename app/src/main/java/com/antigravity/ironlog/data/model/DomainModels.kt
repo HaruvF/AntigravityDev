@@ -485,10 +485,28 @@ data class UserPreferences(
     }
 }
 
+data class TemplateSetPlan(
+    val reps: Int = 10,
+    val weightKg: Double = 0.0
+)
+
 data class TemplateExerciseDraft(
     val name: String,
     val muscleGroup: MuscleGroup,
     val defaultSets: Int = 3,
     val defaultReps: Int = 10,
-    val defaultWeightKg: Double = 20.0
-)
+    val defaultWeightKg: Double = 0.0,
+    val setPlans: List<TemplateSetPlan> = emptyList()
+) {
+    fun resolvedSetPlans(): List<TemplateSetPlan> =
+        if (setPlans.isNotEmpty()) {
+            setPlans
+        } else {
+            List(defaultSets.coerceIn(1, 12)) {
+                TemplateSetPlan(
+                    reps = defaultReps.coerceIn(1, 100),
+                    weightKg = defaultWeightKg.coerceAtLeast(0.0)
+                )
+            }
+        }
+}

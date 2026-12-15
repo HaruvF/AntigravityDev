@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -98,12 +99,18 @@ fun ExercisesScreen(
         )
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
+    val listState = rememberLazyListState()
+    LaunchedEffect(searchQuery, selectedGroup) {
+        listState.scrollToItem(0)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -127,9 +134,7 @@ fun ExercisesScreen(
                     Icon(Icons.Rounded.Add, contentDescription = "Add custom exercise", modifier = Modifier.size(22.dp))
                 }
             }
-        }
 
-        item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
@@ -151,7 +156,15 @@ fun ExercisesScreen(
             }
         }
 
-        items(filtered.take(120), key = { it.id }) { exercise ->
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            items(filtered.take(120), key = { it.id }) { exercise ->
             val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
             val accent = Color(group.accentHex)
             val pr = remember(exercise.name, personalRecords) {
@@ -232,6 +245,7 @@ fun ExercisesScreen(
                     )
                 }
             }
+        }
         }
     }
 

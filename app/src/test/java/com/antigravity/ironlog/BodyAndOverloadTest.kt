@@ -1007,5 +1007,46 @@ class BodyAndOverloadTest {
             )
         )
     }
+
+    @Test
+    fun templateDefaultsHelper_defaultsTo3SetsNormallyAnd5SetRampForHeavyCompounds() {
+        // 1. Standard exercise -> 3 sets default
+        val fly = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft(
+            name = "Cable Chest Fly",
+            muscleGroup = MuscleGroup.CHEST
+        )
+        assertEquals(3, fly.defaultSets)
+        assertEquals(3, fly.resolvedSetPlans().size)
+        assertTrue(fly.resolvedSetPlans().all { it.weightKg == 0.0 })
+
+        // 2. Heavy compound movements (Squat, Deadlift, Bench) -> 5 sets ramping 20, 40, 60, 80, 100 kg
+        val squat = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft("Barbell Squat", MuscleGroup.LEGS)
+        val deadlift = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft("Barbell Deadlift", MuscleGroup.BACK)
+        val bench = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft("Barbell Bench Press", MuscleGroup.CHEST)
+
+        listOf(squat, deadlift, bench).forEach { draft ->
+            assertEquals(5, draft.defaultSets)
+            assertEquals(
+                listOf(20.0, 40.0, 60.0, 80.0, 100.0),
+                draft.resolvedSetPlans().map { it.weightKg }
+            )
+        }
+
+        // Dumbbell/bodyweight variations stay at 3 sets
+        val goblet = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft("Goblet Squat", MuscleGroup.LEGS)
+        assertEquals(3, goblet.defaultSets)
+
+        // 3. Round-trip encode/decode preserves custom individual per-set weights & reps
+        val customPlans = listOf(
+            com.antigravity.ironlog.data.model.TemplateSetPlan(reps = 12, weightKg = 40.0),
+            com.antigravity.ironlog.data.model.TemplateSetPlan(reps = 8, weightKg = 70.0),
+            com.antigravity.ironlog.data.model.TemplateSetPlan(reps = 5, weightKg = 95.0),
+            com.antigravity.ironlog.data.model.TemplateSetPlan(reps = 10, weightKg = 75.0)
+        )
+        val encoded = com.antigravity.ironlog.util.TemplateDefaultsHelper.encodeSetPlans(customPlans)
+        val decoded = com.antigravity.ironlog.util.TemplateDefaultsHelper.decodeSetPlans(encoded, 3, 10, 0.0)
+        assertEquals(customPlans, decoded)
+    }
 }
+
 

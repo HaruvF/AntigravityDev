@@ -107,7 +107,8 @@ data class TemplateExerciseEntity(
     val muscleGroup: String,
     val defaultSets: Int = 3,
     val defaultReps: Int = 10,
-    val defaultWeightKg: Double = 20.0
+    val defaultWeightKg: Double = 20.0,
+    val setPlanSpec: String = ""
 )
 
 @Entity(tableName = "body_measurements")

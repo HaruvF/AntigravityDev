@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -51,7 +53,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
@@ -87,10 +88,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -104,6 +108,7 @@ import com.antigravity.ironlog.data.model.CoachSuggestionFrequency
 import com.antigravity.ironlog.data.model.MuscleGroup
 import com.antigravity.ironlog.data.model.SetCompletionAnimationStyle
 import com.antigravity.ironlog.data.model.TemplateExerciseDraft
+import com.antigravity.ironlog.data.model.TemplateSetPlan
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.AnimatedCompletionStatusBadge
@@ -131,6 +136,7 @@ import com.antigravity.ironlog.data.local.ScheduledWorkoutEntity
 import com.antigravity.ironlog.ui.components.TodayScheduledWorkoutCard
 import com.antigravity.ironlog.ui.components.WorkoutCalendarCard
 import com.antigravity.ironlog.util.SuggestionActionType
+import com.antigravity.ironlog.util.TemplateDefaultsHelper
 import com.antigravity.ironlog.viewmodel.RestTimerState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -197,6 +203,7 @@ fun WorkoutScreen(
             exerciseCatalog = exerciseCatalog,
             personalRecords = personalRecords,
             overloadSuggestions = overloadSuggestions,
+            weightUnit = preferences.weightUnit,
             coachSuggestionsEnabled = preferences.coachSuggestionsEnabled,
             onOpenCoachChat = onOpenCoachChat,
             onStartEmptyWorkout = onStartEmptyWorkout,
@@ -257,6 +264,7 @@ private fun WorkoutTemplatesDashboard(
     exerciseCatalog: List<ExerciseCatalogEntity>,
     personalRecords: List<ExercisePersonalRecord>,
     overloadSuggestions: List<OverloadSuggestion>,
+    weightUnit: WeightUnit,
     coachSuggestionsEnabled: Boolean,
     onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
@@ -786,6 +794,7 @@ private fun WorkoutTemplatesDashboard(
             catalog = exerciseCatalog,
             performedKeys = performedExerciseKeys,
             folders = allFolderNames,
+            weightUnit = weightUnit,
             onDismiss = { templateToManage = null },
             onDeleteRoutine = {
                 templateToManage = null
@@ -856,6 +865,7 @@ private fun WorkoutTemplatesDashboard(
             catalog = exerciseCatalog,
             performedKeys = performedExerciseKeys,
             folders = allFolderNames,
+            weightUnit = weightUnit,
             onDismiss = { showCreateTemplateDialog = false },
             onDeleteRoutine = null,
             onSave = { title, subtitle, exercises, folder ->
@@ -928,7 +938,15 @@ private fun TemplateRoutineCard(
                 Spacer(Modifier.height(5.dp))
                 val preview = item.exercises
                     .sortedBy { it.orderIndex }
-                    .joinToString(" • ") { "${it.exerciseName} (${it.defaultSets}×${it.defaultReps})" }
+                    .joinToString(" • ") { ex ->
+                        val plans = TemplateDefaultsHelper.decodeSetPlans(
+                            spec = ex.setPlanSpec,
+                            fallbackSets = ex.defaultSets,
+                            fallbackReps = ex.defaultReps,
+                            fallbackWeightKg = ex.defaultWeightKg
+                        )
+                        "${ex.exerciseName} (${TemplateDefaultsHelper.formatCompactSummary(plans)})"
+                    }
                 Text(
                     text = preview.ifEmpty { "Empty template — add exercises during session" },
                     style = MaterialTheme.typography.bodySmall,
@@ -1009,6 +1027,7 @@ private fun TemplateEditorDialog(
     catalog: List<ExerciseCatalogEntity>,
     performedKeys: Set<String>,
     folders: List<String>,
+    weightUnit: WeightUnit,
     onDismiss: () -> Unit,
     onDeleteRoutine: (() -> Unit)?,
     onSave: (String, String, List<TemplateExerciseDraft>, String) -> Unit
@@ -1029,13 +1048,20 @@ private fun TemplateEditorDialog(
                 initialTemplate.exercises
                     .sortedBy { it.orderIndex }
                     .forEach { ex ->
+                        val decoded = TemplateDefaultsHelper.decodeSetPlans(
+                            spec = ex.setPlanSpec,
+                            fallbackSets = ex.defaultSets,
+                            fallbackReps = ex.defaultReps,
+                            fallbackWeightKg = ex.defaultWeightKg
+                        )
                         add(
                             TemplateExerciseDraft(
                                 name = ex.exerciseName,
                                 muscleGroup = MuscleGroup.fromNameOrDefault(ex.muscleGroup),
-                                defaultSets = ex.defaultSets.coerceIn(1, 12),
-                                defaultReps = ex.defaultReps.coerceIn(1, 50),
-                                defaultWeightKg = ex.defaultWeightKg
+                                defaultSets = decoded.size,
+                                defaultReps = decoded.last().reps,
+                                defaultWeightKg = decoded.maxOf { it.weightKg },
+                                setPlans = decoded
                             )
                         )
                     }
@@ -1055,6 +1081,13 @@ private fun TemplateEditorDialog(
             selectedGroup = searchGroupFilter,
             performedKeys = performedKeys
         ).take(80)
+    }
+
+    val searchListState = rememberLazyListState()
+    LaunchedEffect(exerciseSearch, searchGroupFilter, isSearchingExercises) {
+        if (isSearchingExercises) {
+            searchListState.scrollToItem(0)
+        }
     }
 
     val tokens = LocalRpeThemeTokens.current
@@ -1087,7 +1120,7 @@ private fun TemplateEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .padding(horizontal = 12.dp, vertical = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Surface(
                 shape = tokens.cardShape,
@@ -1095,12 +1128,12 @@ private fun TemplateEditorDialog(
                 border = BorderStroke(tokens.cardBorderWidth, borderColor),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.94f)
+                    .fillMaxHeight(0.95f)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(14.dp)
+                        .padding(12.dp)
                 ) {
                     // Header
                     Row(
@@ -1115,7 +1148,7 @@ private fun TemplateEditorDialog(
                             if (isSearchingExercises) {
                                 IconButton(
                                     onClick = { isSearchingExercises = false },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -1148,7 +1181,7 @@ private fun TemplateEditorDialog(
                         } else {
                             IconButton(
                                 onClick = onDismiss,
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -1161,12 +1194,12 @@ private fun TemplateEditorDialog(
 
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        modifier = Modifier.padding(vertical = 6.dp)
                     )
 
                     if (isSearchingExercises) {
-                        // KEYBOARD-SAFE FULL-HEIGHT SEARCH MODE:
-                        // Search bar pinned at top, scrollable results fill remaining space above keyboard!
+                        // TOP-VISIBLE KEYBOARD-SAFE SEARCH MODE:
+                        // Search bar pinned at top, #1 top match immediately at index 0 with zero scrolling!
                         OutlinedTextField(
                             value = exerciseSearch,
                             onValueChange = { exerciseSearch = it },
@@ -1184,7 +1217,7 @@ private fun TemplateEditorDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1208,68 +1241,20 @@ private fun TemplateEditorDialog(
                             }
                         }
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
 
                         LazyColumn(
+                            state = searchListState,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
-                            if (exerciseSearch.isNotBlank() &&
-                                matchingCatalog.none { it.name.equals(exerciseSearch.trim(), ignoreCase = true) }
-                            ) {
-                                item(key = "create_custom_inline") {
-                                    Surface(
-                                        shape = CyberChipShape,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.padding(10.dp)
-                                        ) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.horizontalScroll(rememberScrollState())
-                                            ) {
-                                                MuscleGroup.entries.forEach { g ->
-                                                    FilterChip(
-                                                        selected = customGroup == g,
-                                                        onClick = { customGroup = g },
-                                                        label = { Text(g.displayName, style = MaterialTheme.typography.labelSmall) }
-                                                    )
-                                                }
-                                            }
-                                            CyberTonalButton(
-                                                onClick = {
-                                                    selectedExercises.add(
-                                                        TemplateExerciseDraft(
-                                                            name = exerciseSearch.trim(),
-                                                            muscleGroup = customGroup
-                                                        )
-                                                    )
-                                                    exerciseSearch = ""
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text(
-                                                    text = "Create & Add \"${exerciseSearch.trim()}\"",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
+                            // Top matching exercises ALWAYS render FIRST at index 0!
                             items(matchingCatalog, key = { it.id }) { ex ->
                                 val group = MuscleGroup.fromNameOrDefault(ex.muscleGroup)
                                 val isPerformed = com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey(ex.name) in performedKeys
+                                val isHeavy = TemplateDefaultsHelper.isHeavyCompoundMovement(ex.name)
                                 val addedCount = selectedExercises.count { it.name.equals(ex.name, ignoreCase = true) }
                                 val cleanEquip = ex.equipment.takeUnless { it.contains("import", ignoreCase = true) || it.isBlank() }
                                 Surface(
@@ -1288,10 +1273,7 @@ private fun TemplateEditorDialog(
                                         .fillMaxWidth()
                                         .clickable {
                                             selectedExercises.add(
-                                                TemplateExerciseDraft(
-                                                    name = ex.name,
-                                                    muscleGroup = group
-                                                )
+                                                TemplateDefaultsHelper.buildDefaultDraft(ex.name, group)
                                             )
                                         }
                                 ) {
@@ -1332,6 +1314,7 @@ private fun TemplateEditorDialog(
                                                 text = buildString {
                                                     append(group.displayName)
                                                     if (cleanEquip != null) append(" • $cleanEquip")
+                                                    if (isHeavy) append(" • 5-set ramp") else append(" • 3 sets")
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1364,11 +1347,69 @@ private fun TemplateEditorDialog(
                                     }
                                 }
                             }
+
+                            // Custom exercise creator placed AFTER matching catalog results so top hits are NEVER pushed down!
+                            if (exerciseSearch.isNotBlank() &&
+                                matchingCatalog.none { it.name.equals(exerciseSearch.trim(), ignoreCase = true) }
+                            ) {
+                                item(key = "create_custom_inline") {
+                                    Surface(
+                                        shape = CyberChipShape,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "CREATE CUSTOM EXERCISE",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                                            ) {
+                                                MuscleGroup.entries.forEach { g ->
+                                                    FilterChip(
+                                                        selected = customGroup == g,
+                                                        onClick = { customGroup = g },
+                                                        label = { Text(g.displayName, style = MaterialTheme.typography.labelSmall) }
+                                                    )
+                                                }
+                                            }
+                                            CyberTonalButton(
+                                                onClick = {
+                                                    selectedExercises.add(
+                                                        TemplateDefaultsHelper.buildDefaultDraft(
+                                                            name = exerciseSearch.trim(),
+                                                            muscleGroup = customGroup
+                                                        )
+                                                    )
+                                                    exerciseSearch = ""
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = "Create & Add \"${exerciseSearch.trim()}\"",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } else {
-                        // TEMPLATE EDITOR MODE: metadata + folder + add exercise CTA + reorderable exercises with sets/reps steppers
+                        // TEMPLATE EDITOR MODE: metadata + folder + add exercise CTA + reorderable exercises with per-set weight & reps editing!
                         LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -1431,7 +1472,7 @@ private fun TemplateEditorDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp)
+                                        .padding(top = 2.dp)
                                 ) {
                                     Text(
                                         text = "EXERCISES (${selectedExercises.size})",
@@ -1458,7 +1499,7 @@ private fun TemplateEditorDialog(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = "Tap \"ADD / SEARCH EXERCISES\" above to build your routine, reorder lifts, and set target sets × reps.",
+                                            text = "Tap \"ADD / SEARCH EXERCISES\" above to build your routine. Heavy compounds auto-ramp 5 sets (20→100 kg); standard lifts default to 3 sets. Edit any individual set below.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(12.dp)
@@ -1467,6 +1508,7 @@ private fun TemplateEditorDialog(
                                 }
                             } else {
                                 itemsIndexed(selectedExercises) { idx, draft ->
+                                    val plans = draft.resolvedSetPlans()
                                     Surface(
                                         shape = CyberChipShape,
                                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1475,7 +1517,7 @@ private fun TemplateEditorDialog(
                                     ) {
                                         Column(
                                             verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1491,9 +1533,9 @@ private fun TemplateEditorDialog(
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     Text(
-                                                        text = draft.muscleGroup.displayName,
+                                                        text = "${draft.muscleGroup.displayName} • ${TemplateDefaultsHelper.formatCompactSummary(plans, weightUnit)}",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        color = MaterialTheme.colorScheme.primary
                                                     )
                                                 }
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1547,32 +1589,116 @@ private fun TemplateEditorDialog(
                                                 }
                                             }
 
-                                            // Sets & Reps adjustable steppers
+                                            // Individual Set Table Header
                                             Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.fillMaxWidth()
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 2.dp)
                                             ) {
-                                                TemplateMetricStepper(
-                                                    label = "SETS",
-                                                    value = draft.defaultSets,
-                                                    minValue = 1,
-                                                    maxValue = 12,
-                                                    onChange = { newSets ->
-                                                        selectedExercises[idx] = draft.copy(defaultSets = newSets)
-                                                    },
-                                                    modifier = Modifier.weight(1f)
+                                                Text(
+                                                    text = "SET",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.width(34.dp),
+                                                    textAlign = TextAlign.Center
                                                 )
-                                                TemplateMetricStepper(
-                                                    label = "REPS",
-                                                    value = draft.defaultReps,
-                                                    minValue = 1,
-                                                    maxValue = 50,
-                                                    onChange = { newReps ->
-                                                        selectedExercises[idx] = draft.copy(defaultReps = newReps)
-                                                    },
-                                                    modifier = Modifier.weight(1f)
+                                                Text(
+                                                    text = "WEIGHT (${weightUnit.symbol.uppercase()})",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.weight(1f),
+                                                    textAlign = TextAlign.Center
                                                 )
+                                                Text(
+                                                    text = "REPS",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.weight(0.85f),
+                                                    textAlign = TextAlign.Center
+                                                )
+                                                Spacer(Modifier.width(28.dp))
+                                            }
+
+                                            // Individual Editable Sets
+                                            plans.forEachIndexed { setIdx, setPlan ->
+                                                key("${idx}_${draft.name}_set_${setIdx}_${plans.size}") {
+                                                    TemplateIndividualSetRow(
+                                                        setNumber = setIdx + 1,
+                                                        plan = setPlan,
+                                                        weightUnit = weightUnit,
+                                                        canRemove = plans.size > 1,
+                                                        onUpdate = { newWeightKg, newReps ->
+                                                            val updatedPlans = plans.toMutableList()
+                                                            updatedPlans[setIdx] = TemplateSetPlan(
+                                                                reps = newReps.coerceIn(1, 100),
+                                                                weightKg = newWeightKg.coerceAtLeast(0.0)
+                                                            )
+                                                            selectedExercises[idx] = draft.copy(
+                                                                defaultSets = updatedPlans.size,
+                                                                defaultReps = updatedPlans.last().reps,
+                                                                defaultWeightKg = updatedPlans.maxOf { it.weightKg },
+                                                                setPlans = updatedPlans
+                                                            )
+                                                        },
+                                                        onRemove = {
+                                                            if (plans.size > 1) {
+                                                                val updatedPlans = plans.toMutableList().apply { removeAt(setIdx) }
+                                                                selectedExercises[idx] = draft.copy(
+                                                                    defaultSets = updatedPlans.size,
+                                                                    defaultReps = updatedPlans.last().reps,
+                                                                    defaultWeightKg = updatedPlans.maxOf { it.weightKg },
+                                                                    setPlans = updatedPlans
+                                                                )
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+
+                                            // Add Individual Set Button
+                                            if (plans.size < 12) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            val last = plans.lastOrNull() ?: TemplateSetPlan(10, 0.0)
+                                                            val updatedPlans = plans + last
+                                                            selectedExercises[idx] = draft.copy(
+                                                                defaultSets = updatedPlans.size,
+                                                                defaultReps = updatedPlans.last().reps,
+                                                                defaultWeightKg = updatedPlans.maxOf { it.weightKg },
+                                                                setPlans = updatedPlans
+                                                            )
+                                                        }
+                                                ) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.Center,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.padding(vertical = 5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Add,
+                                                            contentDescription = "Add set",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text(
+                                                            text = "ADD SET",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1632,65 +1758,139 @@ private fun TemplateEditorDialog(
 }
 
 @Composable
-private fun TemplateMetricStepper(
-    label: String,
-    value: Int,
-    minValue: Int,
-    maxValue: Int,
-    onChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
+private fun TemplateIndividualSetRow(
+    setNumber: Int,
+    plan: TemplateSetPlan,
+    weightUnit: WeightUnit,
+    canRemove: Boolean,
+    onUpdate: (weightKg: Double, reps: Int) -> Unit,
+    onRemove: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier
+    var weightText by remember(setNumber, weightUnit) {
+        mutableStateOf(
+            if (plan.weightKg <= 0.0) "0" else weightUnit.formatInput(plan.weightKg)
+        )
+    }
+    var repsText by remember(setNumber) {
+        mutableStateOf(plan.reps.toString())
+    }
+
+    val fieldBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val fieldBorder = MaterialTheme.colorScheme.outlineVariant
+    val textColor = MaterialTheme.colorScheme.onSurface
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+            modifier = Modifier
+                .width(34.dp)
+                .height(32.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Bold
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { if (value > minValue) onChange(value - 1) },
-                    enabled = value > minValue,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Remove,
-                        contentDescription = "Decrease $label",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+            Box(contentAlignment = Alignment.Center) {
                 Text(
-                    text = "$value",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "$setNumber",
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    color = MaterialTheme.colorScheme.primary
                 )
-                IconButton(
-                    onClick = { if (value < maxValue) onChange(value + 1) },
-                    enabled = value < maxValue,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Increase $label",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
             }
+        }
+
+        // Editable Weight box
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = fieldBg,
+            border = BorderStroke(1.dp, fieldBorder),
+            modifier = Modifier
+                .weight(1f)
+                .height(32.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp)
+            ) {
+                BasicTextField(
+                    value = weightText,
+                    onValueChange = { raw ->
+                        val cleaned = raw.filter { it.isDigit() || it == '.' }.take(6)
+                        weightText = cleaned
+                        val parsedUnit = cleaned.toDoubleOrNull() ?: 0.0
+                        val kgVal = weightUnit.toKg(parsedUnit).coerceAtLeast(0.0)
+                        val repsVal = repsText.toIntOrNull()?.coerceIn(1, 100) ?: plan.reps
+                        onUpdate(kgVal, repsVal)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    textStyle = TextStyle(
+                        color = textColor,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // Editable Reps box
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = fieldBg,
+            border = BorderStroke(1.dp, fieldBorder),
+            modifier = Modifier
+                .weight(0.85f)
+                .height(32.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp)
+            ) {
+                BasicTextField(
+                    value = repsText,
+                    onValueChange = { raw ->
+                        val cleaned = raw.filter { it.isDigit() }.take(3)
+                        repsText = cleaned
+                        val repsVal = cleaned.toIntOrNull()?.coerceIn(1, 100) ?: 1
+                        val parsedUnit = weightText.toDoubleOrNull() ?: 0.0
+                        val kgVal = weightUnit.toKg(parsedUnit).coerceAtLeast(0.0)
+                        onUpdate(kgVal, repsVal)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = TextStyle(
+                        color = textColor,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onRemove,
+            enabled = canRemove,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Remove set $setNumber",
+                tint = if (canRemove) MaterialTheme.colorScheme.onSurfaceVariant else Color.Transparent,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
@@ -3075,6 +3275,11 @@ private fun ExercisePickerSheet(
         ).take(80)
     }
 
+    val pickerListState = rememberLazyListState()
+    LaunchedEffect(searchQuery, selectedGroup) {
+        pickerListState.scrollToItem(0)
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
@@ -3148,6 +3353,7 @@ private fun ExercisePickerSheet(
             Spacer(Modifier.height(8.dp))
 
             LazyColumn(
+                state = pickerListState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)

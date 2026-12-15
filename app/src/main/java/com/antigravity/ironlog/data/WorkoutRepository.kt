@@ -222,14 +222,16 @@ class WorkoutRepository(
                 isCustom = true
             ),
             exercises = exercises.mapIndexed { idx, ex ->
+                val plans = ex.resolvedSetPlans()
                 TemplateExerciseEntity(
                     templateId = 0,
                     orderIndex = idx,
                     exerciseName = ex.name,
                     muscleGroup = ex.muscleGroup.name,
-                    defaultSets = ex.defaultSets.coerceIn(1, 12),
-                    defaultReps = ex.defaultReps.coerceIn(1, 100),
-                    defaultWeightKg = ex.defaultWeightKg.coerceAtLeast(0.0)
+                    defaultSets = plans.size.coerceIn(1, 12),
+                    defaultReps = plans.last().reps.coerceIn(1, 100),
+                    defaultWeightKg = plans.maxOf { it.weightKg }.coerceAtLeast(0.0),
+                    setPlanSpec = com.antigravity.ironlog.util.TemplateDefaultsHelper.encodeSetPlans(plans)
                 )
             }
         )
@@ -255,14 +257,16 @@ class WorkoutRepository(
             subtitle = cleanSub,
             folderName = folderName.trim(),
             exercises = exercises.mapIndexed { idx, ex ->
+                val plans = ex.resolvedSetPlans()
                 TemplateExerciseEntity(
                     templateId = templateId,
                     orderIndex = idx,
                     exerciseName = ex.name,
                     muscleGroup = ex.muscleGroup.name,
-                    defaultSets = ex.defaultSets.coerceIn(1, 12),
-                    defaultReps = ex.defaultReps.coerceIn(1, 100),
-                    defaultWeightKg = ex.defaultWeightKg.coerceAtLeast(0.0)
+                    defaultSets = plans.size.coerceIn(1, 12),
+                    defaultReps = plans.last().reps.coerceIn(1, 100),
+                    defaultWeightKg = plans.maxOf { it.weightKg }.coerceAtLeast(0.0),
+                    setPlanSpec = com.antigravity.ironlog.util.TemplateDefaultsHelper.encodeSetPlans(plans)
                 )
             }
         )
@@ -345,15 +349,30 @@ class WorkoutRepository(
         val sets = buildList {
             template.exercises.sortedBy { it.orderIndex }.forEachIndexed { exIdx, ex ->
                 val performedBefore = hasPerformedExercise(ex.exerciseName)
-                val initWeight = if (performedBefore) ex.defaultWeightKg else 0.0
-                val initReps = if (performedBefore) ex.defaultReps else 12
-                for (setNum in 1..ex.defaultSets) {
+                val hasCustomSetPlan = ex.setPlanSpec.isNotBlank()
+                val plans = com.antigravity.ironlog.util.TemplateDefaultsHelper.decodeSetPlans(
+                    spec = ex.setPlanSpec,
+                    fallbackSets = ex.defaultSets,
+                    fallbackReps = ex.defaultReps,
+                    fallbackWeightKg = ex.defaultWeightKg
+                )
+                plans.forEachIndexed { idx, plan ->
+                    val initWeight = when {
+                        hasCustomSetPlan -> plan.weightKg
+                        performedBefore -> plan.weightKg
+                        else -> 0.0
+                    }
+                    val initReps = when {
+                        hasCustomSetPlan -> plan.reps
+                        performedBefore -> plan.reps
+                        else -> 12
+                    }
                     add(
                         ExerciseSetEntity(
                             workoutId = workoutId,
                             exerciseName = ex.exerciseName,
                             muscleGroup = ex.muscleGroup,
-                            setNumber = setNum,
+                            setNumber = idx + 1,
                             reps = initReps,
                             weightKg = initWeight,
                             exerciseOrder = exIdx,
