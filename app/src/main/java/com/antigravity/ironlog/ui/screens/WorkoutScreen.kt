@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
@@ -179,6 +180,7 @@ fun WorkoutScreen(
             scheduledWorkouts = scheduledWorkouts,
             templateFolders = templateFolders,
             exerciseCatalog = exerciseCatalog,
+            personalRecords = personalRecords,
             overloadSuggestions = overloadSuggestions,
             coachSuggestionsEnabled = preferences.coachSuggestionsEnabled,
             onOpenCoachChat = onOpenCoachChat,
@@ -236,6 +238,7 @@ private fun WorkoutTemplatesDashboard(
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
     templateFolders: List<String>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
+    personalRecords: List<ExercisePersonalRecord>,
     overloadSuggestions: List<OverloadSuggestion>,
     coachSuggestionsEnabled: Boolean,
     onOpenCoachChat: () -> Unit,
@@ -882,6 +885,9 @@ private fun WorkoutTemplatesDashboard(
     if (showCreateTemplateDialog) {
         CreateTemplateDialog(
             catalog = exerciseCatalog,
+            performedKeys = remember(personalRecords) {
+                com.antigravity.ironlog.util.ExerciseSearchEngine.buildPerformedKeys(personalRecords)
+            },
             folders = allFolderNames,
             onDismiss = { showCreateTemplateDialog = false },
             onSave = { title, subtitle, exercises, folder ->
@@ -1032,6 +1038,7 @@ private fun TemplateRoutineCard(
 @Composable
 private fun CreateTemplateDialog(
     catalog: List<ExerciseCatalogEntity>,
+    performedKeys: Set<String>,
     folders: List<String>,
     onDismiss: () -> Unit,
     onSave: (String, String, List<TemplateExerciseDraft>, String) -> Unit
@@ -1043,12 +1050,12 @@ private fun CreateTemplateDialog(
     var customGroup by remember { mutableStateOf(MuscleGroup.FULL_BODY) }
     val selectedExercises = remember { mutableStateListOf<TemplateExerciseDraft>() }
 
-    val matchingCatalog = remember(catalog, exerciseSearch) {
-        if (exerciseSearch.isBlank()) {
-            catalog.take(6)
-        } else {
-            catalog.filter { it.name.contains(exerciseSearch.trim(), ignoreCase = true) }.take(8)
-        }
+    val matchingCatalog = remember(catalog, exerciseSearch, performedKeys) {
+        com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = exerciseSearch,
+            performedKeys = performedKeys
+        ).take(if (exerciseSearch.isBlank()) 6 else 8)
     }
 
     AlertDialog(
@@ -1599,6 +1606,9 @@ private fun ActiveWorkoutContent(
     if (showExerciseSheet) {
         ExercisePickerSheet(
             catalog = exerciseCatalog,
+            performedKeys = remember(personalRecords) {
+                com.antigravity.ironlog.util.ExerciseSearchEngine.buildPerformedKeys(personalRecords)
+            },
             onDismiss = { showExerciseSheet = false },
             onSelectExercise = { name, group ->
                 onAddExercise(name, group)
@@ -2547,6 +2557,7 @@ private fun SetEditorRow(
 @Composable
 private fun ExercisePickerSheet(
     catalog: List<ExerciseCatalogEntity>,
+    performedKeys: Set<String>,
     onDismiss: () -> Unit,
     onSelectExercise: (String, MuscleGroup) -> Unit,
     onCreateCustom: (String, MuscleGroup) -> Unit
@@ -2556,15 +2567,13 @@ private fun ExercisePickerSheet(
     var selectedGroup by remember { mutableStateOf<MuscleGroup?>(null) }
     var showCustomDialog by remember { mutableStateOf(false) }
 
-    val filtered = remember(catalog, searchQuery, selectedGroup) {
-        catalog.filter { item ->
-            val matchesGroup = selectedGroup == null ||
-                MuscleGroup.fromNameOrDefault(item.muscleGroup) == selectedGroup
-            val matchesQuery = searchQuery.isBlank() ||
-                item.name.contains(searchQuery.trim(), ignoreCase = true) ||
-                item.equipment.contains(searchQuery.trim(), ignoreCase = true)
-            matchesGroup && matchesQuery
-        }.take(80)
+    val filtered = remember(catalog, searchQuery, selectedGroup, performedKeys) {
+        com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = searchQuery,
+            selectedGroup = selectedGroup,
+            performedKeys = performedKeys
+        ).take(80)
     }
 
     ModalBottomSheet(
@@ -2662,6 +2671,8 @@ private fun ExercisePickerSheet(
 
                 items(filtered, key = { it.id }) { exercise ->
                     val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
+                    val isPerformed = com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey(exercise.name) in performedKeys
+                    val cleanEquip = exercise.equipment.takeUnless { it.contains("import", ignoreCase = true) || it.isBlank() }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2671,13 +2682,39 @@ private fun ExercisePickerSheet(
                             .padding(vertical = 10.dp, horizontal = 4.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = exercise.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isPerformed) {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = "LOGGED",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
                             Text(
-                                text = exercise.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "${group.displayName} • ${exercise.equipment} • ${exercise.metValue} MET",
+                                text = buildString {
+                                    append(group.displayName)
+                                    if (cleanEquip != null) append(" • $cleanEquip")
+                                    append(" • ${exercise.metValue} MET")
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(group.accentHex)
                             )

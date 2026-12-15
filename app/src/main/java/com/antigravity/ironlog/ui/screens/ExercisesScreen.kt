@@ -85,21 +85,17 @@ fun ExercisesScreen(
         }
     }
 
-    val prByName = remember(personalRecords) {
-        personalRecords.associateBy { it.exerciseName.lowercase() }
+    val performedKeys = remember(personalRecords) {
+        com.antigravity.ironlog.util.ExerciseSearchEngine.buildPerformedKeys(personalRecords)
     }
 
-    val filtered = remember(catalog, searchQuery, selectedGroup) {
-        val q = searchQuery.trim()
-        catalog.filter { ex ->
-            val groupMatch = selectedGroup == null ||
-                MuscleGroup.fromNameOrDefault(ex.muscleGroup) == selectedGroup
-            val queryMatch = q.isEmpty() ||
-                ex.name.contains(q, ignoreCase = true) ||
-                ex.primaryMuscle.contains(q, ignoreCase = true) ||
-                ex.equipment.contains(q, ignoreCase = true)
-            groupMatch && queryMatch
-        }
+    val filtered = remember(catalog, searchQuery, selectedGroup, performedKeys) {
+        com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = searchQuery,
+            selectedGroup = selectedGroup,
+            performedKeys = performedKeys
+        )
     }
 
     LazyColumn(
@@ -161,6 +157,7 @@ fun ExercisesScreen(
             val pr = remember(exercise.name, personalRecords) {
                 com.antigravity.ironlog.util.StatsCalculator.findPersonalRecordFor(exercise.name, personalRecords)
             }
+            val isPerformed = pr != null
             val guidance = remember(exercise.id, userBodyWeightKg, pr, weightUnit) {
                 ExerciseGuidanceEngine.buildGuidance(exercise, userBodyWeightKg, pr, weightUnit)
             }
@@ -175,13 +172,33 @@ fun ExercisesScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = exercise.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = exercise.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (isPerformed) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                ) {
+                                    Text(
+                                        text = "LOGGED",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(3.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),

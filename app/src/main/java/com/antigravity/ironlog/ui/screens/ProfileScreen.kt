@@ -817,7 +817,9 @@ private fun SelectThreeExercisesDialog(
     val filtered = remember(allOptions, query) {
         val q = query.trim()
         if (q.isEmpty()) allOptions.take(50)
-        else allOptions.filter { it.contains(q, ignoreCase = true) }.take(50)
+        else allOptions.filter {
+            com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(q, it)
+        }.take(50)
     }
 
     AlertDialog(

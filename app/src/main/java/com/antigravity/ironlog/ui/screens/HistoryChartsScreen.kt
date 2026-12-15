@@ -153,8 +153,11 @@ fun HistoryChartsScreen(
             performedLifts.take(25)
         } else {
             performedLifts.filter {
-                it.exerciseName.contains(q, ignoreCase = true) ||
-                    it.muscleGroup.displayName.contains(q, ignoreCase = true)
+                com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(
+                    q,
+                    it.exerciseName,
+                    it.muscleGroup.displayName
+                )
             }.take(50)
         }
     }

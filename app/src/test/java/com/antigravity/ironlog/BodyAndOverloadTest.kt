@@ -907,6 +907,58 @@ class BodyAndOverloadTest {
         assertTrue(janCopied.all { java.time.LocalDate.parse(it.dateIso).dayOfWeek == java.time.DayOfWeek.TUESDAY })
         assertTrue(janCopied.all { it.templateId == 10L })
     }
+
+    @Test
+    fun exerciseSearchEngine_matchesOrderIndependentlyAndPrioritizesPerformedExercises() {
+        val catalog = listOf(
+            ExerciseCatalogEntity(id = 1, name = "Wide-Grip Barbell Bench Press", muscleGroup = MuscleGroup.CHEST.name, primaryMuscle = "Chest", equipment = "barbell"),
+            ExerciseCatalogEntity(id = 2, name = "Barbell Bench Press", muscleGroup = MuscleGroup.CHEST.name, primaryMuscle = "Chest", equipment = "barbell"),
+            ExerciseCatalogEntity(id = 3, name = "Cable Chest Fly", muscleGroup = MuscleGroup.CHEST.name, primaryMuscle = "Chest", equipment = "cable"),
+            ExerciseCatalogEntity(id = 4, name = "Dumbbell Bicep Curl", muscleGroup = MuscleGroup.ARMS.name, primaryMuscle = "Biceps", equipment = "dumbbell"),
+            ExerciseCatalogEntity(id = 5, name = "Close-Grip Barbell Bench Press", muscleGroup = MuscleGroup.CHEST.name, primaryMuscle = "Chest", equipment = "barbell")
+        )
+
+        // 1. Order-independent keywords: "bench press wide" matches "Wide-Grip Barbell Bench Press"
+        val wideSearch = com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = "bench press wide"
+        )
+        assertEquals(1, wideSearch.size)
+        assertEquals("Wide-Grip Barbell Bench Press", wideSearch.first().name)
+
+        // 2. Order-independent multi-token: "fly chest cable" matches "Cable Chest Fly"
+        val flySearch = com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = "fly chest cable"
+        )
+        assertEquals(1, flySearch.size)
+        assertEquals("Cable Chest Fly", flySearch.first().name)
+
+        // 3. Shorthand alias: "db curl" matches "Dumbbell Bicep Curl"
+        val dbCurl = com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = "db curl"
+        )
+        assertEquals(1, dbCurl.size)
+        assertEquals("Dumbbell Bicep Curl", dbCurl.first().name)
+
+        // 4. Previously performed exercises rank strictly first (both empty query and active query)
+        val performedKeys = setOf(
+            com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey("Wide-Grip Barbell Bench Press")
+        )
+        val browseDefault = com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = "",
+            performedKeys = performedKeys
+        )
+        assertEquals("Wide-Grip Barbell Bench Press", browseDefault.first().name)
+
+        val benchSearch = com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
+            catalog = catalog,
+            query = "bench press",
+            performedKeys = performedKeys
+        )
+        assertEquals(3, benchSearch.size)
+        assertEquals("Wide-Grip Barbell Bench Press", benchSearch.first().name)
+    }
 }
-
-
