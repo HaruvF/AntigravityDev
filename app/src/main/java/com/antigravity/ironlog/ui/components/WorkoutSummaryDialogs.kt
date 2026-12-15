@@ -449,7 +449,7 @@ fun WeeklySummaryDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("LET'S GOOO!! 🔥", maxLines = 1)
+                    Text("Let’s keep it pushin!", maxLines = 1)
                 }
             }
         }

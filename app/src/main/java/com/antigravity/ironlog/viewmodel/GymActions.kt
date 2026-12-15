@@ -57,10 +57,6 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         }
     }
 
-    fun nudge(set: ExerciseSetEntity, kg: Double = 0.0, reps: Int = 0) = edit(set) { _, s ->
-        dao.updateSetTargets(s.id, (s.weightKg + kg).coerceAtLeast(0.0), (s.reps + reps).coerceIn(0,9999))
-    }
-
     fun accept(set: ExerciseSetEntity, ghost: ExerciseSetEntity) = edit(set) { _, s ->
         dao.updateSet(s.copy(weightKg = ghost.weightKg, reps = ghost.reps, rpe = ghost.rpe))
     }
@@ -74,20 +70,17 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         saveRated(s.copy(tags = tags))
     }
 
-    fun warmup(set: ExerciseSetEntity) {
-        val prefs = equipment.value
-        scope.launch {
-            val ramp = withContext(Dispatchers.Default) { LiftingMath.warmups(set.weightKg, prefs) }
-            if (ramp.isEmpty()) { notify("Working load must exceed the bar weight."); return@launch }
-            edit(set) { all, s ->
-                val rows = all.filter { it.exerciseName == s.exerciseName }
-                if (rows.any { it.isWarmup || it.isCompleted }) { notify("Generate warmups before logging this exercise."); return@edit }
-                rows.forEach { dao.updateSet(it.copy(setNumber = it.setNumber + ramp.size)) }
-                dao.insertSets(ramp.mapIndexed { i, (kg, reps) ->
-                    s.copy(id = 0, setNumber = i + 1, weightKg = kg, reps = reps, tags = 1, rpe = null, isPr = false, prMask = 0, prDelta = 0.0)
-                })
-            }
+    fun warmup(set: ExerciseSetEntity, ramp: List<Pair<Double, Int>>) = edit(set) { all, s ->
+        val rows = all.filter { it.exerciseName == s.exerciseName && it.exerciseOrder == s.exerciseOrder }
+        if (ramp.isEmpty() || s.weightKg != set.weightKg || rows.any { it.isWarmup || it.isCompleted }) {
+            notify("Sets changed. Review the exercise before adding warmups.")
+            return@edit
         }
+        rows.forEach { dao.updateSet(it.copy(setNumber = it.setNumber + ramp.size)) }
+        dao.insertSets(ramp.mapIndexed { i, (kg, reps) ->
+            s.copy(id = 0, setNumber = i + 1, weightKg = kg, reps = reps, tags = 1, rpe = null,
+                isPr = false, prMask = 0, prDelta = 0.0)
+        })
     }
 
     fun backoff(set: ExerciseSetEntity, kg: Double, reps: Int?, count: Int?) = edit(set) { all, s ->

@@ -9,7 +9,7 @@ import com.antigravity.ironlog.data.model.TemplateSetPlan
 
 object WorkoutPlans {
     private fun plans(sets: List<ExerciseSetEntity>) =
-        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg) }
+        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg, it.isWarmup) }
 
     // Skipped sets aren't performances. A partially completed session still supersedes an older one.
     fun history(workouts: List<WorkoutWithSets>): Map<String, List<TemplateSetPlan>> = buildMap {
@@ -28,7 +28,7 @@ object WorkoutPlans {
 
     // Keep unchecked targets in the plan. Completion, PR flags and RPE belong to the log.
     fun drafts(workout: WorkoutWithSets, source: WorkoutTemplateWithExercises? = null) =
-        workout.sets.filterNot { it.isWarmup }
+        workout.sets
         .sortedWith(compareBy({ it.exerciseOrder }, { it.id }))
         .groupBy { it.exerciseOrder to it.exerciseName }.values.map { rows ->
             val first = rows.first()

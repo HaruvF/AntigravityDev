@@ -1,9 +1,27 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
+}
+
+val updateKey = file(System.getProperty("user.home") + "/.android/rpe11.keystore")
+val preview = providers.gradleProperty("sideBySide").isPresent
+val checkUpdateKey by tasks.registering {
+    doLast {
+        check(updateKey.isFile) { "Install the original RPE 11 keystore in ~/.android or use -PsideBySide for preview builds." }
+        val store = KeyStore.getInstance(updateKey, "android".toCharArray())
+        val cert = store.getCertificate("androiddebugkey")
+        val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        check(digest.joinToString("") { "%02x".format(it) } ==
+            "31caa174864f29fb9155accbd359bfc84c4b4bfde0530408147b7033866bd294") {
+            "Wrong RPE 11 signing certificate"
+        }
+    }
 }
 
 android {
@@ -16,8 +34,8 @@ android {
         manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "2.5.0"
+        versionCode = 20
+        versionName = "2.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -25,7 +43,14 @@ android {
         }
     }
 
+    val original = signingConfigs.create("original") {
+        storeFile = updateKey
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+    }
     buildTypes {
+        if (!preview) configureEach { signingConfig = original }
         if (providers.gradleProperty("sideBySide").isPresent) {
             configureEach {
                 applicationIdSuffix = ".preview"
@@ -40,9 +65,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Sign release builds with debug keystore if no release keystore is configured
-            // so assembled release APKs can also be side-loaded for testing.
-            signingConfig = signingConfigs.getByName("debug")
+            if (preview) signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -65,6 +88,8 @@ android {
         }
     }
 }
+
+if (!preview) tasks.matching { it.name.startsWith("validateSigning") }.configureEach { dependsOn(checkUpdateKey) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")

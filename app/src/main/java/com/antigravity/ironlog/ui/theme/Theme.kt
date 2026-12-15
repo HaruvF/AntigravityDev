@@ -55,14 +55,43 @@ object CyberColors {
     val PlatinumTrophy = Color(0xFF8BE9FD)
 }
 
-/**
- * Softened, heat-forged molten iron shapes for Abyssal Metal —
- * melted organic corners instead of artificial laser-cut zigzags.
- * (Organic heat-warped irregularity is applied strictly to border Canvas strokes, never text.)
- */
-val JaggedMetalCardShape: Shape = RoundedCornerShape(20.dp)
-val JaggedMetalButtonShape: Shape = RoundedCornerShape(15.dp)
-val JaggedMetalChipShape: Shape = RoundedCornerShape(12.dp)
+// Shallow chips along each edge keep the content area and touch targets intact.
+private fun forgedShape(corner: Dp) = object : Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) = with(density) {
+        androidx.compose.ui.graphics.Outline.Generic(androidx.compose.ui.graphics.Path().apply {
+            val c = minOf(corner.toPx(), size.minDimension / 5f)
+            val d = minOf(2.dp.toPx(), c * 0.4f)
+            val w = size.width
+            val h = size.height
+            moveTo(c, 0f)
+            fun edge(length: Float, seed: Int, point: (Float, Float) -> Unit) {
+                val count = (length / 17.dp.toPx()).toInt().coerceIn(2, 60)
+                for (i in 1 until count) {
+                    val x = c + (length - 2 * c) * i / count
+                    val depth = d * ((i * 13 + seed) % 7 + 1) / 8f
+                    point(x - minOf(d * 2, length / count / 3), 0f)
+                    point(x, depth)
+                    point(x + minOf(d, length / count / 4), 0f)
+                }
+                point(length - c, 0f)
+            }
+            edge(w, 1) { x, y -> lineTo(x, y) }
+            lineTo(w - c * .25f, c * .35f)
+            lineTo(w, c)
+            edge(h, 2) { x, y -> lineTo(w - y, x) }
+            lineTo(w - c, h)
+            edge(w, 3) { x, y -> lineTo(w - x, h - y) }
+            lineTo(c * .35f, h - c * .6f)
+            lineTo(0f, h - c)
+            edge(h, 4) { x, y -> lineTo(y, h - x) }
+            close()
+        })
+    }
+}
+
+val JaggedMetalCardShape: Shape = forgedShape(8.dp)
+val JaggedMetalButtonShape: Shape = forgedShape(5.dp)
+val JaggedMetalChipShape: Shape = forgedShape(3.dp)
 
 fun logoResForTheme(mode: ThemeMode): Int = when (mode) {
     ThemeMode.CYBERPUNK -> R.drawable.rpe11_logo_cyberpunk
@@ -317,11 +346,11 @@ private fun shapesForTokens(tokens: RpeThemeTokens): Shapes = when (tokens.mode)
         extraLarge = RoundedCornerShape(28.dp)
     )
     ThemeMode.ABYSSAL_METAL -> Shapes(
-        extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(16.dp),
-        large = RoundedCornerShape(20.dp),
-        extraLarge = RoundedCornerShape(26.dp)
+        extraSmall = CutCornerShape(2.dp),
+        small = CutCornerShape(3.dp),
+        medium = CutCornerShape(4.dp),
+        large = CutCornerShape(6.dp),
+        extraLarge = CutCornerShape(8.dp)
     )
 }
 

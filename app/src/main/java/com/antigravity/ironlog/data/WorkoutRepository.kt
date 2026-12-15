@@ -363,6 +363,7 @@ class WorkoutRepository(
                             setNumber = idx + 1,
                             reps = plan.reps,
                             weightKg = plan.weightKg,
+                            tags = if (plan.isWarmup) 1 else 0,
                             notes = ex.notes,
                             exerciseOrder = exIdx,
                             isCompleted = false

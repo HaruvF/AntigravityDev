@@ -1037,10 +1037,10 @@ class IronLogViewModel(
             else repository.updateSetTargets(set.id, weightKg, cleanReps)
 
             // First-time exercise auto-cascade: Set 1 weight (+20%) & reps (-30%) applied to next uncompleted sets
-            if (set.setNumber == 1 && cleanDisplayWeight > 0.0 && cleanReps > 0 &&
+            if (!set.isWarmup && set.setNumber == 1 && cleanDisplayWeight > 0.0 && cleanReps > 0 &&
                 activeWorkout.value?.workout?.sourceTemplateId == null && set.exerciseName.lowercase() !in previousPlans.value) {
                 val activeSets = activeWorkout.value?.sets
-                    ?.filter { it.exerciseName == set.exerciseName && it.setNumber > 1 && !it.isCompleted && it.id !in manuallyEditedSetIds }
+                    ?.filter { it.exerciseName == set.exerciseName && it.setNumber > 1 && !it.isWarmup && !it.isCompleted && it.id !in manuallyEditedSetIds }
                     .orEmpty()
                 if (activeSets.isNotEmpty()) {
                     val step = if (unit == WeightUnit.KG) 0.5 else 2.5

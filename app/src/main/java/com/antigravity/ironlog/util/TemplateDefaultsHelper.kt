@@ -6,23 +6,7 @@ import com.antigravity.ironlog.data.model.TemplateSetPlan
 import com.antigravity.ironlog.data.model.WeightUnit
 import java.util.Locale
 
-/**
- * Pure helper for template exercise defaults & per-set plan serialization:
- * - Standard exercises added to a template default to 3 sets (10 reps, 0 kg).
- * - Heavy compound movements (Barbell Squat, Deadlift, Bench Press variants) default to
- *   5 sets with ramping weights: 20, 40, 60, 80, 100 kg (10, 8, 6, 5, 5 reps).
- * - Encodes/decodes individual per-set weights and reps in a compact, ProGuard-safe format.
- */
 object TemplateDefaultsHelper {
-
-    private val HEAVY_COMPOUND_RAMP_SETS = listOf(
-        TemplateSetPlan(reps = 10, weightKg = 20.0),
-        TemplateSetPlan(reps = 8, weightKg = 40.0),
-        TemplateSetPlan(reps = 6, weightKg = 60.0),
-        TemplateSetPlan(reps = 5, weightKg = 80.0),
-        TemplateSetPlan(reps = 5, weightKg = 100.0)
-    )
-
     private val NON_HEAVY_MODIFIERS = listOf(
         "dumbbell",
         "kettlebell",
@@ -59,27 +43,14 @@ object TemplateDefaultsHelper {
             n.contains("floor press")
     }
 
-    fun buildDefaultDraft(name: String, muscleGroup: MuscleGroup): TemplateExerciseDraft {
-        return if (isHeavyCompoundMovement(name)) {
-            TemplateExerciseDraft(
-                name = name,
-                muscleGroup = muscleGroup,
-                defaultSets = HEAVY_COMPOUND_RAMP_SETS.size,
-                defaultReps = HEAVY_COMPOUND_RAMP_SETS.last().reps,
-                defaultWeightKg = HEAVY_COMPOUND_RAMP_SETS.last().weightKg,
-                setPlans = HEAVY_COMPOUND_RAMP_SETS
-            )
-        } else {
-            val defaultPlans = List(3) { TemplateSetPlan(reps = 10, weightKg = 0.0) }
-            TemplateExerciseDraft(
-                name = name,
-                muscleGroup = muscleGroup,
-                defaultSets = 3,
-                defaultReps = 10,
-                defaultWeightKg = 0.0,
-                setPlans = defaultPlans
-            )
-        }
+    fun buildDefaultDraft(
+        name: String, muscleGroup: MuscleGroup, compound: Boolean = isHeavyCompoundMovement(name),
+        weightKg: Double = 0.0, warmups: List<Pair<Double, Int>> = emptyList()
+    ): TemplateExerciseDraft {
+        val reps = if (compound) 5 else 8
+        val plans = warmups.map { (kg, count) -> TemplateSetPlan(count, kg, true) } +
+            List(3) { TemplateSetPlan(reps, weightKg) }
+        return TemplateExerciseDraft(name, muscleGroup, plans.size, reps, weightKg, plans)
     }
 
     fun encodeSetPlans(plans: List<TemplateSetPlan>): String {
@@ -87,7 +58,7 @@ object TemplateDefaultsHelper {
         return plans.joinToString(";") { set ->
             val r = set.reps.coerceAtLeast(0)
             val w = set.weightKg.coerceAtLeast(0.0)
-            "$r:$w"
+            if (set.isWarmup) "$r:$w:w" else "$r:$w"
         }
     }
 
@@ -101,10 +72,10 @@ object TemplateDefaultsHelper {
         if (trimmed.isNotEmpty()) {
             val parsed = trimmed.split(";").mapNotNull { entry ->
                 val parts = entry.split(":")
-                if (parts.size != 2) return@mapNotNull null
+                if (parts.size != 2 && !(parts.size == 3 && parts[2] == "w")) return@mapNotNull null
                 val reps = parts[0].trim().toIntOrNull()?.coerceAtLeast(0) ?: return@mapNotNull null
                 val weight = parts[1].trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: return@mapNotNull null
-                TemplateSetPlan(reps = reps, weightKg = weight)
+                TemplateSetPlan(reps, weight, parts.size == 3)
             }
             if (parsed.isNotEmpty()) return parsed
         }

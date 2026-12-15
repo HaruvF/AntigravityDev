@@ -1009,7 +1009,7 @@ class BodyAndOverloadTest {
     }
 
     @Test
-    fun templateDefaultsHelper_defaultsTo3SetsNormallyAnd5SetRampForHeavyCompounds() {
+    fun templateDefaultsHelper_defaultsToThreeWorkingSets() {
         // 1. Standard exercise -> 3 sets default
         val fly = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft(
             name = "Cable Chest Fly",
@@ -1019,17 +1019,14 @@ class BodyAndOverloadTest {
         assertEquals(3, fly.resolvedSetPlans().size)
         assertTrue(fly.resolvedSetPlans().all { it.weightKg == 0.0 })
 
-        // 2. Heavy compound movements (Squat, Deadlift, Bench) -> 5 sets ramping 20, 40, 60, 80, 100 kg
+        assertEquals(8, fly.defaultReps)
         val squat = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft("Barbell Squat", MuscleGroup.LEGS)
         val deadlift = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft("Barbell Deadlift", MuscleGroup.BACK)
         val bench = com.antigravity.ironlog.util.TemplateDefaultsHelper.buildDefaultDraft("Barbell Bench Press", MuscleGroup.CHEST)
 
         listOf(squat, deadlift, bench).forEach { draft ->
-            assertEquals(5, draft.defaultSets)
-            assertEquals(
-                listOf(20.0, 40.0, 60.0, 80.0, 100.0),
-                draft.resolvedSetPlans().map { it.weightKg }
-            )
+            assertEquals(3, draft.defaultSets)
+            assertTrue(draft.resolvedSetPlans().all { it.reps == 5 && !it.isWarmup })
         }
 
         // Dumbbell/bodyweight variations stay at 3 sets

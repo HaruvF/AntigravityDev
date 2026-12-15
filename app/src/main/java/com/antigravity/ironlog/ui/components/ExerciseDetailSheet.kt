@@ -167,15 +167,7 @@ fun ExerciseDetailBottomSheet(
                         modifier = Modifier.padding(vertical = 3.dp)
                     )
                 }
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(vertical = 10.dp)
-                )
-                ExerciseFormAnimation(
-                    exerciseName = exercise.name,
-                    muscleGroup = group,
-                    accentColor = accent
-                )
+                ExerciseFormAnimation(exercise.name)
             }
 
             if (showAddToWorkoutButton) {

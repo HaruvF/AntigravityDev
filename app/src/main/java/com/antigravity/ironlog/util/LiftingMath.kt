@@ -59,9 +59,17 @@ object LiftingMath {
         return Load(prefs.barKg + 2 * side.sum(), side)
     }
 
-    fun warmups(target: Double, prefs: Equipment) = listOf(0.0 to 10, 0.5 to 5, 0.7 to 3, 0.85 to 1)
-        .map { (proportion, reps) -> load(target * proportion, prefs).total to reps }
-        .distinctBy { it.first }.filter { it.first < target - 0.001 }
+    fun warmups(target: Double, prefs: Equipment, barbell: Boolean = true): List<Pair<Double, Int>> {
+        if (!target.isFinite() || target <= 0) return emptyList()
+        return listOf(0.2 to 8, 0.4 to 8, 0.6 to 5, 0.8 to 5).mapIndexed { i, (fraction, reps) ->
+            val weight = when {
+                barbell && i == 0 -> prefs.barKg
+                barbell -> load(target * fraction, prefs).total
+                else -> kotlin.math.round(target * fraction / prefs.incrementKg) * prefs.incrementKg
+            }
+            weight to reps
+        }.distinctBy { it.first }.filter { it.first > 0 && it.first < target - 0.001 }
+    }
 
     fun ghosts(active: WorkoutWithSets, history: List<WorkoutWithSets>): Map<Long, ExerciseSetEntity> {
         val template = active.workout.sourceTemplateId ?: return emptyMap()

@@ -18,3 +18,11 @@ Native Android strength, workout, and bio-metrics tracker built with **Kotlin**,
 ./gradlew testDebugUnitTest
 ./gradlew assembleRelease
 ```
+
+### Signing Android updates
+
+Install the original RPE 11 keystore privately at `~/.android/rpe11.keystore`. Both normal build types check the certificate against v2.4.0 before packaging. Keep a separate encrypted backup. For development without this key, run `./gradlew -PsideBySide assembleDebug` to install a separate preview app with its own storage.
+
+### Exercise demonstrations
+
+The 861 offline GIFs pair start and finish photos from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db/tree/1970b4a8326c2e2f65d289aca7f9b7420fddf48e) (Unlicense). To regenerate them on macOS, run `swift tools/forms.swift /path/to/free-exercise-db` from the project root using that revision. The generator matches catalog names exactly and skips missing, duplicate and incompatible image pairs. The app also recognizes three common aliases for Arnold dumbbell press, leg extensions and wide-grip lat pulldown. Exercises without a match retain their written cues.

@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,20 +30,36 @@ private fun Pill(label: String, click: () -> Unit) {
 }
 
 @Composable
-internal fun ExerciseTools(sets: List<ExerciseSetEntity>, others: List<String>, swap: () -> Unit) {
+internal fun ExerciseTools(
+    sets: List<ExerciseSetEntity>, others: List<String>, unit: WeightUnit, barbell: Boolean,
+    swap: () -> Unit, up: (() -> Unit)?, down: (() -> Unit)?, note: () -> Unit,
+    inspect: () -> Unit, remove: () -> Unit
+) {
     val gym = LocalGym.current
     val first = sets.first()
     val group = first.supersetGroupId
     var link by remember { mutableStateOf(false) }
-    if (group != null) {
-        Text("SUPERSET · " + group.take(4).uppercase(), color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelMedium)
+    var menu by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Exercise options") }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            @Composable fun action(label: String, click: () -> Unit) {
+                DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; click() })
+            }
+            if (sets.none { it.isWarmup || it.isCompleted }) action("Generate warmup") { preview = true }
+            action("Exercise notes", note)
+            action("Form & muscles", inspect)
+            if (sets.none { it.isCompleted }) action("Swap for today only", swap)
+            if (others.isNotEmpty() || group != null) action("Link superset") { link = true }
+            up?.let { action("Move up", it) }
+            down?.let { action("Move down", it) }
+            action("Remove exercise", remove)
+        }
     }
-    if (first.originalExercise != null) Text("Today only · replaces ${first.originalExercise}", style = MaterialTheme.typography.bodySmall)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (sets.none { it.isWarmup || it.isCompleted }) Pill("Generate warmup") { gym.warmup(first) }
-        if (sets.none { it.isCompleted }) Pill("Swap for today only", swap)
-        if (others.isNotEmpty() || group != null) Pill("Link superset") { link = true }
+    if (preview) WarmupPreview(first.weightKg, unit, barbell, false, { preview = false }) {
+        gym.warmup(first, it)
+        preview = false
     }
     if (link) AlertDialog(onDismissRequest = { link = false }, title = { Text("Link superset") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -59,32 +76,22 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit) {
     val ghost = ghosts[set.id]
     var open by remember { mutableStateOf(false) }
     var plates by remember { mutableStateOf(false) }
-    if (!set.isCompleted && ghost != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Last · ${unit.format(ghost.weightKg)} × ${ghost.reps}" + (ghost.rpe?.let { " @ $it" } ?: ""),
-                Modifier.weight(1f).alpha(0.65f), style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = { gym.accept(set, ghost) }) { Text("Accept ghost") }
-        }
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp),
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
+        val tags = LiftingMath.tagNames.filterIndexed { index, _ -> set.tags and (1 shl index) != 0 }
+        val effort = set.rpe?.let { "RPE $it" } ?: if (tags.isEmpty()) "RPE · Tags" else ""
+        Pill((tags + effort).filter { it.isNotBlank() }.joinToString(" · ")) { open = true }
         if (!set.isCompleted) {
-            val step = equipment.incrementKg
-            Pill("−${unit.formatInput(step)}") { gym.nudge(set, -step) }
-            Pill("+${unit.formatInput(step)}") { gym.nudge(set, step) }
-            IconButton(onClick = { plates = true }) { Icon(Icons.Rounded.FitnessCenter, "Load plates") }
-            Pill("−1") { gym.nudge(set, reps = -1) }
-            Pill("+1") { gym.nudge(set, reps = 1) }
+            IconButton(onClick = { plates = true }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.FitnessCenter, "Load plates", Modifier.size(18.dp))
+            }
+            if (ghost != null) {
+                TextButton(onClick = { gym.accept(set, ghost) }) {
+                    Text("Use last · ${unit.format(ghost.weightKg)} × ${ghost.reps}" + (ghost.rpe?.let { " @ $it" } ?: ""))
+                }
+            }
         }
-        Pill(set.rpe?.let { "RPE $it" } ?: "RPE / RIR") { open = true }
         if (set.isCompleted && !set.isWarmup) TextButton(onClick = { open = true }) { Text("Backoff") }
-        if (set.isWarmup) Text("Warmup", color = MaterialTheme.colorScheme.primary)
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        LiftingMath.tagNames.forEachIndexed { index, name ->
-            val bit = 1 shl index
-            FilterChip(set.tags and bit != 0, { gym.tag(set, bit) }, { Text(name) })
-        }
     }
     if (set.isCompleted && set.prMask != 0) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -119,7 +126,14 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit) {
                         FilterChip(set.rpe == value, { gym.rate(set, value) }, { Text((if (rir) 10 - value else value).toString()) })
                     }
                 }
-                FilterChip(set.tags and 2 != 0, { gym.tag(set, 2) }, { Text("Top set") })
+                LiftingMath.tagNames.indices.chunked(2).forEach { indices ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        indices.forEach { index ->
+                            val bit = 1 shl index
+                            FilterChip(set.tags and bit != 0, { gym.tag(set, bit) }, { Text(LiftingMath.tagNames[index]) })
+                        }
+                    }
+                }
                 if (!set.isWarmup && max > 0) {
                     Text("Estimated max · ${unit.format(max)}", style = MaterialTheme.typography.titleMedium)
                     Row(Modifier.horizontalScroll(rememberScrollState())) {

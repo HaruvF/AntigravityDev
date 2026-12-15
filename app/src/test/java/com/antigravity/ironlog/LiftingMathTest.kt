@@ -13,7 +13,17 @@ class LiftingMathTest {
         assertEquals(20.0,LiftingMath.load(10.0,prefs).total,0.001)
         assertEquals(70.0,LiftingMath.load(300.0,prefs).total,0.001)
         assertTrue(LiftingMath.warmups(20.0,prefs).isEmpty())
-        assertEquals(listOf(20.0,50.0,70.0,85.0), LiftingMath.warmups(100.0,Equipment()).map { it.first })
+        assertEquals(listOf(20.0 to 8, 40.0 to 8, 60.0 to 5, 80.0 to 5),
+            LiftingMath.warmups(100.0, Equipment()))
+    }
+
+    @Test fun rampAdaptsToEquipmentAndSkipsDuplicateOrWorkingLoads() {
+        assertEquals(listOf(15.0, 60.0, 90.0, 120.0),
+            LiftingMath.warmups(150.0, Equipment(barKg = 15.0)).map { it.first })
+        assertEquals(listOf(20.0 to 8), LiftingMath.warmups(22.5, Equipment()))
+        assertEquals(listOf(5.0, 10.0, 15.0, 20.0),
+            LiftingMath.warmups(25.0, Equipment(), false).map { it.first })
+        assertTrue(LiftingMath.warmups(0.0, Equipment(), false).isEmpty())
     }
     @Test fun effortAndFormula() {
         assertEquals(0.863,LiftingMath.fraction(5,10.0),0.0001)

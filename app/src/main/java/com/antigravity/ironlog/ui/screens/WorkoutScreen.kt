@@ -138,7 +138,6 @@ import com.antigravity.ironlog.ui.components.TodayScheduledWorkoutCard
 import com.antigravity.ironlog.ui.components.WorkoutCalendarCard
 import com.antigravity.ironlog.util.SuggestionActionType
 import com.antigravity.ironlog.util.TemplateDefaultsHelper
-import com.antigravity.ironlog.util.WorkoutPlans
 import com.antigravity.ironlog.viewmodel.RestTimerState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -1079,8 +1078,17 @@ private fun TemplateEditorDialog(
         }
     }
 
-    var isSearchingExercises by remember { mutableStateOf(false) }
     var exerciseSearch by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
+    pending?.let { ex ->
+        TemplateSetup(ex, previousPlans[ex.name.lowercase()]?.lastOrNull()?.weightKg, weightUnit,
+            close = { pending = null }) { draft ->
+            selectedExercises.add(draft)
+            if (ex.isCustom) exerciseSearch = ""
+            pending = null
+        }
+    }
+    var isSearchingExercises by remember { mutableStateOf(false) }
     var searchGroupFilter by remember { mutableStateOf<MuscleGroup?>(null) }
     var customGroup by remember { mutableStateOf(MuscleGroup.FULL_BODY) }
 
@@ -1258,7 +1266,6 @@ private fun TemplateEditorDialog(
                                 val group = MuscleGroup.fromNameOrDefault(ex.muscleGroup)
                                 val isPerformed = com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey(ex.name) in performedKeys
                                 val previous = previousPlans[ex.name.lowercase()].orEmpty()
-                                val isHeavy = TemplateDefaultsHelper.isHeavyCompoundMovement(ex.name)
                                 val addedCount = selectedExercises.count { it.name.equals(ex.name, ignoreCase = true) }
                                 val cleanEquip = ex.equipment.takeUnless { it.contains("import", ignoreCase = true) || it.isBlank() }
                                 Surface(
@@ -1276,9 +1283,7 @@ private fun TemplateEditorDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            selectedExercises.add(
-                                                WorkoutPlans.draft(ex.name, group, previous)
-                                            )
+                                            pending = ex
                                         }
                                 ) {
                                     Row(
@@ -1320,8 +1325,8 @@ private fun TemplateEditorDialog(
                                                     if (cleanEquip != null) append(" • $cleanEquip")
                                                     when {
                                                         previous.isNotEmpty() -> append(" • Last time: ${TemplateDefaultsHelper.formatCompactSummary(previous, weightUnit)}")
-                                                        isHeavy -> append(" • 5-set ramp")
-                                                        else -> append(" • 3 sets")
+                                                        ex.isCompound -> append(" • 3 × 5")
+                                                        else -> append(" • 3 × 8")
                                                     }
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
@@ -1391,13 +1396,9 @@ private fun TemplateEditorDialog(
                                             }
                                             CyberTonalButton(
                                                 onClick = {
-                                                    selectedExercises.add(
-                                                        WorkoutPlans.draft(
-                                                            exerciseSearch.trim(), customGroup,
-                                                            previousPlans[exerciseSearch.trim().lowercase()].orEmpty()
-                                                        )
-                                                    )
-                                                    exerciseSearch = ""
+                                                    pending = ExerciseCatalogEntity(name = exerciseSearch.trim(),
+                                                        muscleGroup = customGroup.name, isCustom = true,
+                                                        isCompound = TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseSearch))
                                                 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
@@ -1507,7 +1508,7 @@ private fun TemplateEditorDialog(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = "Tap \"ADD / SEARCH EXERCISES\" above to build your routine. Heavy compounds auto-ramp 5 sets (20→100 kg); standard lifts default to 3 sets. Edit any individual set below.",
+                                            text = "Tap \"ADD / SEARCH EXERCISES\" above to build your routine. Choose your working weight and optional warmups. Edit each set below.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(12.dp)
@@ -1639,10 +1640,10 @@ private fun TemplateEditorDialog(
                                                         setNumber = setIdx + 1,
                                                         plan = setPlan,
                                                         weightUnit = weightUnit,
-                                                        canRemove = plans.size > 1,
+                                                        canRemove = setPlan.isWarmup || plans.count { !it.isWarmup } > 1,
                                                         onUpdate = { newWeightKg, newReps ->
                                                             val updatedPlans = plans.toMutableList()
-                                                            updatedPlans[setIdx] = TemplateSetPlan(
+                                                            updatedPlans[setIdx] = setPlan.copy(
                                                                 reps = newReps.coerceAtLeast(0),
                                                                 weightKg = newWeightKg.coerceAtLeast(0.0)
                                                             )
@@ -1807,7 +1808,7 @@ private fun TemplateIndividualSetRow(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
-                    text = "$setNumber",
+                    text = if (plan.isWarmup) "W$setNumber" else "$setNumber",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
@@ -2170,6 +2171,8 @@ private fun ActiveWorkoutContent(
                     val exerciseRestSec = preferences.restSecondsForExercise(exerciseName)
                     val hasCustomRest = preferences.exerciseRestSeconds.containsKey(exerciseName.trim().lowercase())
                     ExerciseCard(
+                        barbell = exerciseCatalog.firstOrNull { it.name == exerciseName }?.usesBar()
+                            ?: TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseName),
                         otherExercises = groupedExercises.map { it.first }.filterNot { it == exerciseName },
                         onSwap = { swapSet = sets.first(); showExerciseSheet = true },
                         exerciseName = exerciseName,
@@ -2418,6 +2421,7 @@ private fun LiveElapsedMetricPill(
 
 @Composable
 private fun ExerciseCard(
+    barbell: Boolean,
     otherExercises: List<String>,
     onSwap: () -> Unit,
     exerciseName: String,
@@ -2551,69 +2555,9 @@ private fun ExerciseCard(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (canMoveUp) {
-                        IconButton(
-                            onClick = onMoveUp,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowUp,
-                                contentDescription = "Move exercise up",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                    if (canMoveDown) {
-                        IconButton(
-                            onClick = onMoveDown,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Move exercise down",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { showNoteDialog = true },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.EditNote,
-                            contentDescription = "Exercise note",
-                            tint = if (currentNote.isNotBlank()) {
-                                MaterialTheme.colorScheme.tertiary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onInspectExercise,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = "Exercise cues & muscle activation",
-                            tint = badgeColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onRemoveExercise,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Remove exercise",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    ExerciseTools(sets, otherExercises, weightUnit, barbell, onSwap,
+                        onMoveUp.takeIf { canMoveUp }, onMoveDown.takeIf { canMoveDown },
+                        { showNoteDialog = true }, onInspectExercise, onRemoveExercise)
                 }
             }
 
@@ -2748,7 +2692,10 @@ private fun ExerciseCard(
                 }
             }
 
-            ExerciseTools(sets, otherExercises, onSwap)
+            sets.first().supersetGroupId?.let {
+                Text("Superset · ${it.take(4).uppercase()}", color = MaterialTheme.colorScheme.primary)
+            }
+            sets.first().originalExercise?.let { Text("Today only · replaces $it") }
             Spacer(Modifier.height(10.dp))
 
             Row(
@@ -3189,7 +3136,7 @@ private fun SetEditorRow(
                 OutlinedTextField(
                     value = weightText,
                     onValueChange = { raw ->
-                        val filtered = raw.filter { it.isDigit() || it == '.' }
+                        val filtered = raw.replace(',', '.').filter { it.isDigit() || it == '.' }.take(8)
                         if (filtered.count { it == '.' } <= 1) {
                             weightText = filtered
                             onUpdate(filtered.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0)

@@ -487,7 +487,8 @@ data class UserPreferences(
 
 data class TemplateSetPlan(
     val reps: Int = 10,
-    val weightKg: Double = 0.0
+    val weightKg: Double = 0.0,
+    val isWarmup: Boolean = false
 )
 
 data class TemplateExerciseDraft(

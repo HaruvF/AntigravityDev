@@ -38,7 +38,21 @@ class WorkoutPlansTest {
         val session = workout.copy(sets = listOf(first.copy(tags = 1), second))
         assertEquals(300.0, session.totalVolumeKg, 0.001)
         assertEquals(listOf(second), session.completedSets)
-        assertEquals(targets.takeLast(1), WorkoutPlans.drafts(session).single().setPlans)
+        val tagged = listOf(targets.first().copy(isWarmup = true), targets.last())
+        assertEquals(tagged, WorkoutPlans.drafts(session).single().setPlans)
+        val saved = template.copy(exercises = listOf(exercise.copy(setPlanSpec = TemplateDefaultsHelper.encodeSetPlans(tagged))))
+        assertFalse(WorkoutPlans.changed(session, saved))
+        assertEquals(targets.takeLast(1), WorkoutPlans.history(listOf(session))["bench press"])
+    }
+
+    @Test fun warmupTemplateRoundTripAndLegacyPlans() {
+        val ramp = com.antigravity.ironlog.util.LiftingMath.warmups(100.0, com.antigravity.ironlog.data.local.Equipment())
+        val plans = TemplateDefaultsHelper.buildDefaultDraft("Bench Press", MuscleGroup.CHEST, true, 100.0, ramp).setPlans
+        assertEquals(7, plans.size)
+        assertTrue(plans.take(4).all { it.isWarmup })
+        assertEquals(List(3) { TemplateSetPlan(5, 100.0) }, plans.drop(4))
+        assertEquals(plans, TemplateDefaultsHelper.decodeSetPlans(TemplateDefaultsHelper.encodeSetPlans(plans), 3, 10, 0.0))
+        assertEquals(targets, TemplateDefaultsHelper.decodeSetPlans("8:45.359237;5:60.0", 3, 10, 0.0))
     }
 
     @Test fun historyUsesOneLatestPerformanceInSetOrder() {
@@ -49,7 +63,7 @@ class WorkoutPlansTest {
         val history = WorkoutPlans.history(listOf(skipped, older, active, workout))
         assertEquals(targets, history["bench press"])
         assertEquals(targets, WorkoutPlans.draft("Bench Press", MuscleGroup.CHEST, history.getValue("bench press")).setPlans)
-        assertEquals(5, WorkoutPlans.draft("Bench Press", MuscleGroup.CHEST, emptyList()).defaultSets)
+        assertEquals(3, WorkoutPlans.draft("Bench Press", MuscleGroup.CHEST, emptyList()).defaultSets)
     }
 
     @Test fun skippedTargetsStayInTemplateButDoNotBecomePerformedDefaults() {
