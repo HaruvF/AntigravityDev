@@ -1,6 +1,13 @@
 package com.antigravity.ironlog.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +64,8 @@ fun AchievementsScreen(
     var selectedCategory by remember { mutableStateOf<AchievementCategory?>(null) }
     var selectedTier by remember { mutableStateOf<TrophyTier?>(null) }
 
-    val visibleItems = remember(overview.items, selectedCategory, selectedTier) {
+    var newest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val visibleItems = remember(overview.items, selectedCategory, selectedTier, newest) {
         overview.items
             .filter { item ->
                 (selectedCategory == null || item.category == selectedCategory) &&
@@ -65,6 +73,7 @@ fun AchievementsScreen(
             }
             .sortedWith(
                 compareByDescending<AchievementItem> { it.isUnlocked }
+                    .thenByDescending { if (newest) it.acquiredAt ?: 0L else it.tier.rank.toLong() }
                     .thenByDescending { it.tier.rank }
                     .thenByDescending { it.progress }
             )
@@ -147,6 +156,14 @@ fun AchievementsScreen(
                         )
                     }
                 }
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sort by", style = MaterialTheme.typography.labelMedium)
+                FilterChip(!newest, { newest = false }, { Text("Rarity") })
+                FilterChip(newest, { newest = true }, { Text("Date acquired") })
             }
         }
 
@@ -243,7 +260,9 @@ fun AchievementsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${item.currentValueLabel} / ${item.targetValueLabel}",
+                        text = if (item.isUnlocked) item.acquiredAt?.let {
+                            java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it))
+                        } ?: "Date unavailable" else "${item.currentValueLabel} / ${item.targetValueLabel}",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.primary
                     )
@@ -293,6 +312,53 @@ private fun TrophyCountPill(
                 style = MaterialTheme.typography.labelSmall,
                 color = color.copy(alpha = 0.85f)
             )
+        }
+    }
+}
+
+@Composable
+internal fun TrophyPopup(item: AchievementItem, remaining: Int, dismiss: () -> Unit) {
+    val burst = remember(item.id) { Animatable(0f) }
+    val accent = Color(item.tier.accentHex)
+    val colors = MaterialTheme.colorScheme
+    LaunchedEffect(item.id) { burst.animateTo(1f, tween(1050)) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = dismiss) {
+        Surface(shape = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.cardShape,
+            color = colors.surfaceContainerHigh, border = androidx.compose.foundation.BorderStroke(2.dp, accent)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ACHIEVEMENT UNLOCKED", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(135.dp)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val t = burst.value
+                        drawCircle(accent.copy(alpha = .14f), 51.dp.toPx())
+                        repeat(24) { i ->
+                            val angle = i * Math.PI / 12
+                            val dir = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+                            val radius = (34 + t * (32 + 11 * (i % 3))).dp.toPx()
+                            drawLine((if (i % 2 == 0) accent else colors.primary).copy(alpha = 1f - .8f*t),
+                                center + dir * radius, center + dir * (radius + 8.dp.toPx()), 3.dp.toPx())
+                        }
+                    }
+                    Icon(Icons.Rounded.EmojiEvents, null, tint = accent,
+                        modifier = Modifier.size(74.dp).graphicsLayer {
+                            val t = (burst.value * 2.4f).coerceAtMost(1f)
+                            scaleX = t + .32f * kotlin.math.sin(t * Math.PI).toFloat()
+                            scaleY = scaleX
+                            rotationZ = -18f * (1f - t)
+                        })
+                }
+                Surface(shape = CircleShape, color = accent) {
+                    Text(item.tier.label.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        color = Color.Black, style = MaterialTheme.typography.labelLarge)
+                }
+                Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(item.description, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                androidx.compose.material3.Button(onClick = dismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (remaining > 0) "Next trophy ($remaining)" else "Continue")
+                }
+            }
         }
     }
 }

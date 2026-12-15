@@ -25,7 +25,7 @@ internal fun TemplateSetup(
     close: () -> Unit, add: (TemplateExerciseDraft) -> Unit
 ) {
     if (exercise.isCompound) {
-        WarmupPreview(previous ?: 0.0, unit, exercise.usesBar(), 5, true, close) { plan ->
+        WarmupPreview(previous ?: 0.0, unit, exercise.usesBar(), true, close) { plan ->
             add(TemplateExerciseDraft(exercise.name, MuscleGroup.fromNameOrDefault(exercise.muscleGroup),
                 plan.size, 5, plan.first { !it.isWarmup }.weightKg, plan))
         }
@@ -48,9 +48,10 @@ internal fun TemplateSetup(
 
 @Composable
 internal fun WarmupPreview(
-    weight: Double, unit: WeightUnit, barbell: Boolean, reps: Int, template: Boolean,
+    weight: Double, unit: WeightUnit, barbell: Boolean, template: Boolean,
     close: () -> Unit, apply: (List<TemplateSetPlan>) -> Unit
 ) {
+    val reps = 5
     val prefs by LocalGym.current.equipment.collectAsState()
     val initial = unit.formatInput(weight).ifBlank { if (template) "0" else "" }
     var input by remember { mutableStateOf(initial) }

@@ -63,6 +63,23 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_CALENDAR_MONTH_PROMPTED = stringPreferencesKey("last_calendar_month_prompted")
     }
 
+    // First observation after upgrading establishes a silent baseline. Zero means unknown legacy date.
+    suspend fun recordTrophies(earned: Map<String, Long?>): Pair<Map<String, Long>, Set<String>> {
+        val key = androidx.datastore.preferences.core.stringSetPreferencesKey("earned_trophies_v1")
+        var added = emptySet<String>()
+        val saved = context.dataStore.edit { prefs ->
+            val old = prefs[key]
+            val seen = old.orEmpty().map { it.substringBefore(':') }.toSet()
+            val fresh = com.antigravity.ironlog.util.AchievementsEngine.newlyEarned(seen, earned.keys)
+            if (old != null) added = fresh
+            if (old == null || fresh.isNotEmpty()) {
+                val now = if (old == null) 0L else System.currentTimeMillis()
+                prefs[key] = old.orEmpty() + fresh.map { "$it:${earned[it] ?: now}" }
+            }
+        }
+        return saved[key].orEmpty().associate { it.substringBefore(':') to it.substringAfter(':').toLong() } to added
+    }
+
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         val useCustom = prefs[Keys.USE_CUSTOM_CALORIE_DELTA] ?: false
         val pinnedLifts = prefs[Keys.PROFILE_PINNED_LIFTS]

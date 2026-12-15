@@ -29,7 +29,9 @@ import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.data.preferences.UserPreferencesRepository
+import com.antigravity.ironlog.util.AchievementItem
 import com.antigravity.ironlog.util.AchievementsEngine
+import kotlinx.coroutines.flow.update
 import com.antigravity.ironlog.util.AchievementsOverview
 import com.antigravity.ironlog.util.BodyMetricsCalculator
 import com.antigravity.ironlog.util.CoachChatContext
@@ -190,17 +192,18 @@ class IronLogViewModel(
             StatsCalculator.calculate(emptyList())
         )
 
+    private val pendingTrophies = MutableStateFlow<List<AchievementItem>>(emptyList())
+    val trophyQueue = pendingTrophies.asStateFlow()
+    fun dismissTrophy(id: String) = pendingTrophies.update { queue -> queue.filterNot { it.id == id } }
+
     val achievements: StateFlow<AchievementsOverview> = combine(
-        completedWorkouts,
-        preferences.map {
-            listOf(it.weeklyWorkoutGoal, it.weightUnit, it.manualStepsToday, it.calorieGoalMode)
-        }.distinctUntilChanged(),
+        repository.completedWorkouts,
+        preferencesRepository.preferencesFlow.distinctUntilChanged(),
         healthSteps,
-        weightLogs
-    ) { workouts, _, health, wLogs ->
-        val prefs = preferences.value
+        repository.weightLogs
+    ) { workouts, prefs, health, wLogs ->
         val stepsToday = health.syncedStepsToday?.takeIf { it > 0 } ?: prefs.manualStepsToday
-        AchievementsEngine.evaluate(
+        val overview = AchievementsEngine.evaluate(
             completedWorkouts = workouts,
             weeklyGoal = prefs.weeklyWorkoutGoal,
             weightUnit = prefs.weightUnit,
@@ -208,6 +211,13 @@ class IronLogViewModel(
             weightLogs = wLogs,
             goalMode = prefs.calorieGoalMode
         )
+        val (dates, fresh) = preferencesRepository.recordTrophies(
+            overview.items.filter { it.isUnlocked }.associate { it.id to it.acquiredAt })
+        val updated = overview.withTrophyDates(dates)
+        if (fresh.isNotEmpty()) pendingTrophies.update { queue ->
+            queue + updated.items.filter { it.id in fresh }.sortedByDescending { it.tier.rank }
+        }
+        updated
     }.flowOn(Dispatchers.Default)
         .stateIn(
             viewModelScope,

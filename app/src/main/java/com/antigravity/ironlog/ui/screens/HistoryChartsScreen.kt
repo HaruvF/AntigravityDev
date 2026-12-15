@@ -149,9 +149,8 @@ fun HistoryChartsScreen(
 
     val equipment by LocalGym.current.equipment.collectAsState()
     val formula = equipment.formula
-    var include by rememberSaveable { mutableStateOf(0) }
-    val trendSessions = remember(workouts, include) {
-        workouts.map { w -> w.copy(sets = w.sets.filter { it.tags and 24 and include.inv() == 0 }) }
+    val trendSessions = remember(workouts, outlierSetIds) {
+        workouts.map { w -> w.copy(sets = w.sets.filter { it.id !in outlierSetIds && it.tags and com.antigravity.ironlog.util.LiftingMath.VARIATIONS == 0 }) }
     }
     val performedLifts by produceState<List<PerformedLiftSummary>>(emptyList(), trendSessions, outlierSetIds, prTimeRange, formula) {
         value = withContext(Dispatchers.Default) {
@@ -232,7 +231,7 @@ fun HistoryChartsScreen(
         }
 
         if (subTab == HistoryChartsSubTab.OVERVIEW) {
-            item { StrengthCharts(workouts, measurements, weightUnit, include) { include = it } }
+            item { StrengthCharts(workouts, trendSessions, measurements, weightUnit) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(

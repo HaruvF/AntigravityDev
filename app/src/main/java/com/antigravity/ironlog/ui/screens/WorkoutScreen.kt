@@ -1523,8 +1523,7 @@ private fun TemplateEditorDialog(
                                     var rebuilding by remember(draft.name) { mutableStateOf(false) }
                                     if (rebuilding && entry?.isCompound == true) {
                                         val work = plans.firstOrNull { !it.isWarmup } ?: plans.first()
-                                        WarmupPreview(work.weightKg, weightUnit, entry.usesBar(), work.reps.coerceAtLeast(1),
-                                            false, { rebuilding = false }) { updated ->
+                                        WarmupPreview(work.weightKg, weightUnit, entry.usesBar(), false, { rebuilding = false }) { updated ->
                                             selectedExercises[idx] = draft.copy(defaultSets = updated.size,
                                                 defaultReps = updated.last().reps, defaultWeightKg = updated.maxOf { it.weightKg },
                                                 setPlans = updated)

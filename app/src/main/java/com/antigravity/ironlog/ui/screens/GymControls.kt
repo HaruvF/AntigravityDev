@@ -47,7 +47,7 @@ internal fun ExerciseTools(
     if (preview) {
         val before = remember { sets.sortedBy { it.setNumber } }
         val work = before.firstOrNull { !it.isWarmup } ?: before.first()
-        WarmupPreview(work.weightKg, unit, barbell, work.reps.takeIf { it > 0 } ?: 5, false, { preview = false }) {
+        WarmupPreview(work.weightKg, unit, barbell, false, { preview = false }) {
             gym.warmup(before, it)
             preview = false
         }

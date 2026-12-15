@@ -15,34 +15,52 @@ import com.antigravity.ironlog.util.StrengthAnalytics
 import kotlinx.coroutines.*
 
 @Composable
-internal fun StrengthCharts(workouts: List<WorkoutWithSets>, measurements: List<BodyMeasurementEntity>,
-    unit: WeightUnit, include: Int, change: (Int) -> Unit) {
+internal fun StrengthCharts(workouts: List<WorkoutWithSets>, standard: List<WorkoutWithSets>, measurements: List<BodyMeasurementEntity>,
+    unit: WeightUnit) {
     val equipment by LocalGym.current.equipment.collectAsState()
     val prefs = equipment
-    var cycles by remember { mutableStateOf(true) }
+    val estimates by produceState<Map<String, Double>>(emptyMap(), standard, prefs.formula) {
+        value = withContext(Dispatchers.Default) { StrengthAnalytics.currentMaxes(standard, prefs.formula) }
+    }
+    var expanded by remember { mutableStateOf(false) }
+    CyberCard {
+        Text("Current estimated 1RM", style = MaterialTheme.typography.titleMedium)
+        Text("Best set from each lift’s latest session", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((lift, label) in listOf("bench press" to "Bench", "deadlift" to "Deadlift", "squat" to "Squat")) {
+                Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Column(Modifier.padding(8.dp)) {
+                        Text(label, style = MaterialTheme.typography.labelMedium)
+                        Text(estimates[lift]?.let(unit::format) ?: "—", color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+        }
+        if (workouts.any { it.workout.sourceTemplateId != null }) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Hide rotation trends" else "Show rotation trends")
+            }
+        }
+    }
+    if (!expanded) return
+    Spacer(Modifier.height(12.dp))
     var selected by remember { mutableStateOf<String?>(null) }
     var muscle by remember { mutableStateOf<String?>(null) }
     val lift = selected
-    val byCycle = cycles
-    val points by produceState<List<StrengthAnalytics.Point>>(emptyList(), workouts, measurements, prefs, byCycle, lift, include) {
-        value = withContext(Dispatchers.Default) { StrengthAnalytics.trends(workouts, measurements, prefs, byCycle, lift, include) }
+    val points by produceState<List<StrengthAnalytics.Point>>(emptyList(), workouts, measurements, prefs, lift) {
+        value = withContext(Dispatchers.Default) { StrengthAnalytics.trends(workouts, measurements, prefs, true, lift, 0) }
     }
     val names = remember(workouts) { workouts.flatMap { it.completedSets }.map { it.exerciseName }.distinct().sorted() }
     val visible = points.takeLast(12)
-    var offset by remember(cycles, selected, points) { mutableIntStateOf(0) }
+    var offset by remember(selected, points) { mutableIntStateOf(0) }
     val point = visible.getOrNull(visible.lastIndex - offset)
     CyberCard {
-        Text("Strength progression", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(cycles, { cycles = true }, { Text("Rotation cycle") })
-            FilterChip(!cycles, { cycles = false }, { Text("Calendar week") })
-        }
-        Text(if (cycles) "Every ${prefs.cycleLength} completed template days" else "Monday to Sunday",
-            style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            for ((bit, name) in listOf(8 to "Include paused", 16 to "Include beltless"))
-                FilterChip(include and bit != 0, { change(include xor bit) }, { Text(name) })
-        }
+        Text("Rotation trends", style = MaterialTheme.typography.titleMedium)
+        Text("Every ${prefs.cycleLength} completed template days", style = MaterialTheme.typography.bodySmall)
         var choose by remember { mutableStateOf(false) }
         TextButton(onClick = { choose = true }) { Text((lift ?: "Squat + bench + deadlift") + " ▾") }
         if (choose) AlertDialog(onDismissRequest = { choose = false }, title = { Text("Compare lift") },
@@ -51,7 +69,7 @@ internal fun StrengthCharts(workouts: List<WorkoutWithSets>, measurements: List<
                 items(names.size) { i -> TextButton(onClick = { selected = names[i]; choose = false }) { Text(names[i]) } }
             } }, confirmButton = { TextButton(onClick = { choose = false }) { Text("Done") } })
         if (point == null) {
-            Text("No sessions in this grouping yet. Try Calendar week for quick workouts.")
+            Text("No rotation sessions yet.")
             return@CyberCard
         }
         Row(Modifier.horizontalScroll(rememberScrollState())) {

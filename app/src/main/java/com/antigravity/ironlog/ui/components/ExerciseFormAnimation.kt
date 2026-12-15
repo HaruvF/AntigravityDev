@@ -3,10 +3,6 @@
 package com.antigravity.ironlog.ui.components
 
 import android.content.Context
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import com.antigravity.ironlog.data.model.MuscleGroup
 import android.graphics.Canvas
 import android.graphics.Movie
 import android.os.SystemClock
@@ -47,21 +43,14 @@ private fun Context.demo(name: String): Movie? {
 }
 
 @Composable
-fun ExerciseFormAnimation(exerciseName: String, group: MuscleGroup) {
+fun ExerciseFormAnimation(exerciseName: String) {
     val context = LocalContext.current
-    key(exerciseName, group) {
+    key(exerciseName) {
         val result by produceState<Movie?>(null) {
             value = withContext(Dispatchers.IO) { runCatching { context.demo(exerciseName) }.getOrNull() }
         }
         val movie = result
-        if (movie == null) {
-            val focus by produceState<android.graphics.Bitmap?>(null, group) {
-                value = withContext(Dispatchers.IO) {
-                    runCatching { context.assets.open("forms/${if (group == MuscleGroup.FULL_BODY) "CARDIO" else group.name}.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
-                }
-            }
-            focus?.let { Image(it.asImageBitmap(), "${group.displayName} muscle focus", Modifier.fillMaxWidth().aspectRatio(400f / 260)) }
-        } else Surface(Modifier.padding(top = 12.dp), shape = LocalRpeThemeTokens.current.cardShape,
+        if (movie != null) Surface(Modifier.padding(top = 12.dp), shape = LocalRpeThemeTokens.current.cardShape,
             color = MaterialTheme.colorScheme.surfaceContainer) {
             AndroidView(factory = { FormView(it, movie, exerciseName) },
                 modifier = Modifier.fillMaxWidth().aspectRatio(movie.width().toFloat() / movie.height()))
@@ -70,6 +59,7 @@ fun ExerciseFormAnimation(exerciseName: String, group: MuscleGroup) {
 }
 
 private class FormView(context: Context, private val movie: Movie, name: String) : View(context) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     private val start = SystemClock.uptimeMillis()
     init {
         contentDescription = "$name · movement demonstration"
@@ -82,7 +72,7 @@ private class FormView(context: Context, private val movie: Movie, name: String)
         movie.setTime(time)
         canvas.save()
         canvas.scale(width.toFloat() / movie.width(), height.toFloat() / movie.height())
-        movie.draw(canvas, 0f, 0f)
+        movie.draw(canvas, 0f, 0f, paint)
         canvas.restore()
         postInvalidateDelayed(40L)
     }

@@ -35,7 +35,8 @@ data class AchievementItem(
     val currentValueLabel: String,
     val targetValueLabel: String,
     val progress: Float,
-    val isUnlocked: Boolean
+    val isUnlocked: Boolean,
+    val acquiredAt: Long? = null
 )
 
 data class AchievementsOverview(
@@ -50,7 +51,22 @@ data class AchievementsOverview(
     val silverCount: Int,
     val bronzeCount: Int,
     val items: List<AchievementItem>
-)
+) {
+    fun withTrophyDates(dates: Map<String, Long>): AchievementsOverview {
+        val saved = items.map { item ->
+            val date = dates[item.id] ?: return@map if (item.id == AchievementsEngine.META_ID) {
+                item.copy(currentValueLabel = dates.size.toString(), progress = dates.size.toFloat() / AchievementsEngine.META_TARGET)
+            } else item
+            item.copy(isUnlocked = true, progress = 1f, acquiredAt = date.takeIf { it > 0 })
+        }
+        val earned = saved.filter { it.isUnlocked }
+        return copy(items = saved, unlockedCount = earned.size,
+            platinumCount = earned.count { it.tier == TrophyTier.PLATINUM },
+            goldCount = earned.count { it.tier == TrophyTier.GOLD },
+            silverCount = earned.count { it.tier == TrophyTier.SILVER },
+            bronzeCount = earned.count { it.tier == TrophyTier.BRONZE })
+    }
+}
 
 enum class WeightGoalStatus(val badge: String) {
     ON_GOAL("ON GOAL"),
@@ -67,6 +83,14 @@ data class WeightGoalEvaluation(
 )
 
 object AchievementsEngine {
+    const val META_ID = "rpe11_platinum"
+    const val META_TARGET = 12
+
+    fun newlyEarned(previous: Set<String>, current: Set<String>): Set<String> {
+        val total = (previous + current) - META_ID
+        return (if (total.size >= META_TARGET) total + META_ID else total) - previous
+    }
+
 
     /**
      * Evaluates whether the user's recent logged weight trend matches their selected
@@ -269,35 +293,24 @@ object AchievementsEngine {
             else -> "Maintenance"
         }
 
-        val allCompletedSets = cleaned.flatMap { it.completedSets }
-        fun maxWeightMatching(include: List<String>, exclude: List<String> = emptyList()): Double {
-            return allCompletedSets
-                .filter { set ->
-                    val n = set.exerciseName.lowercase()
-                    include.any { n.contains(it) } && exclude.none { n.contains(it) } && set.reps > 0
-                }
-                .maxOfOrNull { it.weightKg } ?: 0.0
+        val ordered = cleaned.sortedBy { it.workout.finishedAtEpochMs ?: it.workout.startedAtEpochMs }
+        val allCompletedSets = ordered.flatMap { it.completedSets }
+        fun matches(lift: String, name: String): Boolean {
+            val n = name.lowercase()
+            return when (lift) {
+                "bench" -> "bench press" in n && "dumbbell" !in n
+                "squat" -> "squat" in n && listOf("goblet","dumbbell","bulgarian","split").none { it in n }
+                "deadlift" -> "deadlift" in n && listOf("dumbbell","romanian","rdl").none { it in n }
+                "ohp" -> ("overhead press" in n || "military press" in n) && "dumbbell" !in n
+                else -> false
+            }
         }
-
-        val bestBench = maxWeightMatching(
-            include = listOf("bench press"),
-            exclude = listOf("dumbbell", "machine", "smith")
-        ).coerceAtLeast(maxWeightMatching(listOf("bench press"), exclude = listOf("dumbbell")))
-
-        val bestSquat = maxWeightMatching(
-            include = listOf("squat"),
-            exclude = listOf("goblet", "dumbbell", "bulgarian", "split")
-        )
-
-        val bestDeadlift = maxWeightMatching(
-            include = listOf("deadlift"),
-            exclude = listOf("dumbbell", "romanian", "rdl")
-        )
-
-        val bestOhp = maxWeightMatching(
-            include = listOf("overhead press", "military press"),
-            exclude = listOf("dumbbell")
-        )
+        fun best(lift: String) = allCompletedSets.asSequence()
+            .filter { it.reps > 0 && matches(lift, it.exerciseName) }.maxOfOrNull { it.weightKg } ?: 0.0
+        val bestBench = best("bench")
+        val bestSquat = best("squat")
+        val bestDeadlift = best("deadlift")
+        val bestOhp = best("ohp")
 
         val totalWorkouts = cleaned.size
         val totalVolumeKg = allCompletedSets.sumOf { it.weightKg * it.reps }
@@ -420,7 +433,8 @@ object AchievementsEngine {
                         currentValueLabel = "${weightLogs.size} logs",
                         targetValueLabel = "$req logs",
                         progress = (weightLogs.size.toFloat() / req).coerceIn(0f, 1f),
-                        isUnlocked = weightLogs.size >= req
+                        isUnlocked = weightLogs.size >= req,
+                        acquiredAt = weightLogs.sortedBy { it.recordedAtEpochMs }.getOrNull(req - 1)?.recordedAtEpochMs
                     )
                 )
             }
@@ -462,7 +476,10 @@ object AchievementsEngine {
                         currentValueLabel = weightUnit.format(m.currentKg),
                         targetValueLabel = weightUnit.format(m.targetKg),
                         progress = (m.currentKg / m.targetKg).toFloat().coerceIn(0f, 1f),
-                        isUnlocked = m.currentKg >= m.targetKg
+                        isUnlocked = m.currentKg >= m.targetKg,
+                        acquiredAt = if (m.currentKg < m.targetKg) null else ordered.firstOrNull { session ->
+                            session.completedSets.any { it.reps > 0 && it.weightKg >= m.targetKg && matches(m.id.substringBefore('_'), it.exerciseName) }
+                        }?.workout?.finishedAtEpochMs
                     )
                 )
             }
@@ -485,7 +502,8 @@ object AchievementsEngine {
                         currentValueLabel = "$totalWorkouts",
                         targetValueLabel = "$target",
                         progress = (totalWorkouts.toFloat() / target).coerceIn(0f, 1f),
-                        isUnlocked = totalWorkouts >= target
+                        isUnlocked = totalWorkouts >= target,
+                        acquiredAt = ordered.getOrNull(target - 1)?.workout?.finishedAtEpochMs
                     )
                 )
             }
@@ -509,7 +527,11 @@ object AchievementsEngine {
                         currentValueLabel = "${curK}k ${weightUnit.symbol}",
                         targetValueLabel = "${tgtK}k ${weightUnit.symbol}",
                         progress = (totalVolumeKg / targetKg).toFloat().coerceIn(0f, 1f),
-                        isUnlocked = totalVolumeKg >= targetKg
+                        isUnlocked = totalVolumeKg >= targetKg,
+                        acquiredAt = if (totalVolumeKg < targetKg) null else {
+                            var sum = 0.0
+                            ordered.firstOrNull { sum += it.totalVolumeKg; sum >= targetKg }?.workout?.finishedAtEpochMs
+                        }
                     )
                 )
             }
@@ -517,9 +539,9 @@ object AchievementsEngine {
 
         // Meta Platinum Trophy
         val unlockedBase = baseItems.count { it.isUnlocked }
-        val metaTarget = 12
+        val metaTarget = META_TARGET
         val allItems = baseItems + AchievementItem(
-            id = "rpe11_platinum",
+            id = META_ID,
             title = "RPE 11 Platinum",
             description = "Unlock at least $metaTarget trophies across RPE 11.",
             category = AchievementCategory.CONSISTENCY,

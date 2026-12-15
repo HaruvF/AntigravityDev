@@ -87,7 +87,7 @@ fun ExerciseDetailBottomSheet(
                 )
             }
 
-            // Visual Muscle Activation Diagram + Percentage Breakdown
+            // Highlight the muscles documented for this catalog entry.
             CyberCard(accentColor = accent) {
                 Text(
                     text = "MUSCLE ACTIVATION MAP",
@@ -95,7 +95,8 @@ fun ExerciseDetailBottomSheet(
                     color = accent
                 )
                 Spacer(Modifier.height(6.dp))
-                ExerciseMuscleActivationVisual(
+                if (exercise.primaryMuscle.isNotBlank()) ExerciseAnatomy(exercise)
+                else ExerciseMuscleActivationVisual(
                     exerciseName = exercise.name,
                     primaryMuscle = exercise.primaryMuscle,
                     secondaryMuscles = exercise.secondaryMuscles,
@@ -167,7 +168,7 @@ fun ExerciseDetailBottomSheet(
                         modifier = Modifier.padding(vertical = 3.dp)
                     )
                 }
-                ExerciseFormAnimation(exercise.name, group)
+                ExerciseFormAnimation(exercise.name)
             }
 
             if (showAddToWorkoutButton) {

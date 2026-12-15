@@ -82,13 +82,32 @@ object StrengthAnalytics {
         }
     }
 
+    // Each lift can come from a different day. A newer light session replaces an older PR.
+    fun currentMaxes(workouts: List<WorkoutWithSets>, formula: String): Map<String, Double> {
+        val latest = mutableMapOf<String, Double>()
+        for (session in workouts.filter { it.workout.finishedAtEpochMs != null }
+            .sortedByDescending { it.workout.finishedAtEpochMs }) {
+            val best = mutableMapOf<String, Double>()
+            for (set in session.completedSets) {
+                if (set.tags and LiftingMath.VARIATIONS != 0) continue
+                val lift = competitionLift(set.exerciseName) ?: continue
+                if (lift in latest) continue
+                val kg = LiftingMath.estimate(set, formula)
+                if (kg.isFinite() && kg > (best[lift] ?: 0.0)) best[lift] = kg
+            }
+            latest.putAll(best)
+            if (latest.size == 3) break
+        }
+        return latest
+    }
+
     private fun competitionLift(name: String): String? {
         val clean = name.lowercase().replace(Regex("[^a-z]+"), " ").trim()
             .replace("barbell ", "").removeSuffix(" barbell").removeSuffix(" medium grip")
-            .removePrefix("paused ").removePrefix("beltless ")
+
         return when (clean) {
-            "back squat","squat","low bar squat","high bar squat" -> "squat"
-            "bench press","bench" -> "bench press"
+            "back squat","squat","full squat","low bar squat","high bar squat" -> "squat"
+            "bench press","bench","bench press powerlifting" -> "bench press"
             "deadlift","conventional deadlift","sumo deadlift" -> "deadlift"
             else -> null
         }

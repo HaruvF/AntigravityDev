@@ -90,6 +90,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val weightLogs by viewModel.weightLogs.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val trophyQueue by viewModel.trophyQueue.collectAsStateWithLifecycle()
     val achievements by viewModel.achievements.collectAsStateWithLifecycle()
     val outlierSetIds by viewModel.outlierSetIds.collectAsStateWithLifecycle()
     val overloadSuggestions by viewModel.overloadSuggestions.collectAsStateWithLifecycle()
@@ -470,6 +471,15 @@ fun IronLogApp(viewModel: IronLogViewModel) {
             }
                         }
         }
+                }
+
+                if (postWorkoutSummary == null && pendingSaveAsTemplate == null && activeWeeklySummary == null &&
+                    pendingNewMonthCalendarCopy == null && activeWorkout == null) {
+                    trophyQueue.firstOrNull()?.let { trophy ->
+                        com.antigravity.ironlog.ui.screens.TrophyPopup(trophy, trophyQueue.size - 1) {
+                            viewModel.dismissTrophy(trophy.id)
+                        }
+                    }
                 }
 
                 // Post-Workout "YOU CRUSHED IT TODAY!" Summary Screen + Hardest Set RPE (1-10)

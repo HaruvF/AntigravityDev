@@ -25,4 +25,4 @@ Install the original RPE 11 keystore privately at `~/.android/rpe11.keystore`. B
 
 ### Exercise demonstrations
 
-The offline stickman library includes 67 animated catalog entries and static muscle focus illustrations for the remaining exercises. To regenerate from the repository root, install @napi-rs/canvas and gifenc for Node.js and run `node tools/forms.cjs`. No network access is needed during workouts.
+The offline stickman library includes 67 side-view animations at 640 × 416 pixels with 48 frames each. Exercise details draw front and back muscle maps from each catalog entry’s primary and secondary muscles. To regenerate from the repository root, install @napi-rs/canvas and gifenc for Node.js and run `node tools/forms.cjs`. No network access is needed during workouts.

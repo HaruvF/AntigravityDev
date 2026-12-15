@@ -8,6 +8,44 @@ import org.junit.Test
 class StrengthAnalyticsTest {
     private val old = ExerciseSetEntity(1,1,"Squat","LEGS",1,5,100.0,isCompleted=true)
     private val next = old.copy(id=2)
+    private fun session(day: Long, vararg sets: ExerciseSetEntity) = WorkoutWithSets(
+        WorkoutEntity(day, "A", startedAtEpochMs = day, finishedAtEpochMs = day + 1), sets.toList())
+
+    @Test fun currentEstimatesUseLatestEligibleDayForEachLift() {
+        val bench = old.copy(exerciseName = "Barbell Bench Press - Medium Grip", reps = 1)
+        val history = listOf(session(1, old.copy(weightKg = 200.0), bench),
+            session(3, old.copy(tags = 8), bench.copy(tags = 16, weightKg = 180.0),
+                bench.copy(exerciseName = "Dumbbell Bench Press", weightKg = 55.0)),
+            session(2, old, next.copy(weightKg = 90.0), old.copy(tags = 1, weightKg = 160.0),
+                old.copy(exerciseName = "Barbell Deadlift", weightKg = 180.0, reps = 1)))
+        val maxes = Strength.currentMaxes(history, "Epley")
+        assertEquals(100.0, maxes.getValue("bench press"), .001)
+        assertEquals(116.6667, maxes.getValue("squat"), .001)
+        assertEquals(180.0, maxes.getValue("deadlift"), .001)
+        assertTrue(Strength.currentMaxes(listOf(session(1, old.copy(isCompleted = false))), "Epley").isEmpty())
+    }
+
+    @Test fun achievementsRememberWhenTheyWereFirstEarned() {
+        val engine = com.antigravity.ironlog.util.AchievementsEngine
+        val history = (1L..11L).map { day -> session(day, old.copy(weightKg = if (day < 3) 90.0 else 105.0)) }
+        val earned = engine.evaluate(history.reversed(), weeklyGoal = 4).items.associateBy { it.id }
+        assertEquals(4L, earned.getValue("squat_100").acquiredAt)
+        assertEquals(11L, earned.getValue("cnt_10").acquiredAt)
+        val later = engine.evaluate(emptyList(), weeklyGoal = 4)
+            .withTrophyDates(mapOf("steps_5k" to 1234L, "wk_this_week" to 0L))
+        assertEquals(2, later.unlockedCount)
+        assertEquals(1234L, later.items.first { it.id == "steps_5k" }.acquiredAt)
+        assertNull(later.items.first { it.id == "wk_this_week" }.acquiredAt)
+    }
+
+    @Test fun popupOnlyForNewTrophiesAndLifetimeMilestone() {
+        val engine = com.antigravity.ironlog.util.AchievementsEngine
+        val seen = (1..11).map { "old_$it" }.toSet()
+        val new = engine.newlyEarned(seen, setOf("old_1", "steps_5k"))
+        assertEquals(setOf("steps_5k", engine.META_ID), new)
+        assertTrue(engine.newlyEarned(seen + new, setOf("steps_5k")).isEmpty())
+    }
+
     @Test fun recordsAreIndependent() {
         fun mask(set: ExerciseSetEntity) = Strength.records(set,listOf(old),"Epley").mask
         assertEquals(0, mask(next))
