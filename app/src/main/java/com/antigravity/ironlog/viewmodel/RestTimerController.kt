@@ -15,6 +15,7 @@ data class RestTimerState(
     val isRunning: Boolean = false,
     val isVisible: Boolean = false,
     val anchorSetId: Long? = null,
+    val endsAt: Long? = null,
     val finishedPulse: Long = 0L
 ) {
     val progress: Float
@@ -27,12 +28,27 @@ data class RestTimerState(
 
 class RestTimerController(
     private val scope: CoroutineScope,
+    private val persist: (RestTimerState) -> Unit = {},
     private val onTimerFinished: () -> Unit = {}
 ) {
     private val _state = MutableStateFlow(RestTimerState())
     val state: StateFlow<RestTimerState> = _state.asStateFlow()
 
     private var tickerJob: Job? = null
+
+    fun restore(end: Long?, total: Int, paused: Int, anchor: Long?) {
+        tickerJob?.cancel()
+        val left = end?.let { remaining(it, System.currentTimeMillis()) } ?: paused
+        _state.value = if (left <= 0) RestTimerState() else RestTimerState(
+            total.coerceAtLeast(left), left, end != null, true, anchor, end
+        )
+        if (left > 0 && end != null) launchTicker()
+    }
+
+    private fun save() {
+        _state.update { it.copy(endsAt = if (it.isRunning) System.currentTimeMillis() + it.remainingSeconds * 1000L else null) }
+        persist(_state.value)
+    }
 
     fun start(seconds: Int, anchorSetId: Long? = null) {
         val clamped = seconds.coerceIn(5, 600)
@@ -45,6 +61,7 @@ class RestTimerController(
             isVisible = true,
             anchorSetId = resolvedAnchor
         )
+        save()
         launchTicker()
     }
 
@@ -61,6 +78,7 @@ class RestTimerController(
             _state.update { it.copy(isRunning = true, isVisible = true) }
             launchTicker()
         }
+        save()
     }
 
     fun adjustSeconds(delta: Int) {
@@ -78,6 +96,7 @@ class RestTimerController(
                 )
             }
         }
+        if (newRemaining > 0) save()
     }
 
     fun reset() {
@@ -95,6 +114,7 @@ class RestTimerController(
                 anchorSetId = null
             )
         }
+        save()
     }
 
     fun showPresetPanel(defaultSeconds: Int, anchorSetId: Long? = null) {
@@ -117,7 +137,7 @@ class RestTimerController(
                 delay(1000L)
                 val current = _state.value
                 if (!current.isRunning) break
-                val next = current.remainingSeconds - 1
+                val next = remaining(current.endsAt ?: break, System.currentTimeMillis())
                 if (next <= 0) {
                     _state.update {
                         it.copy(
@@ -135,3 +155,5 @@ class RestTimerController(
         }
     }
 }
+
+internal fun remaining(end: Long, now: Long) = ((end - now + 999L) / 1000L).coerceIn(0, 600).toInt()

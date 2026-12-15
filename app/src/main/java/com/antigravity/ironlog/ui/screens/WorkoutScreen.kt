@@ -86,6 +86,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -137,6 +138,7 @@ import com.antigravity.ironlog.ui.components.TodayScheduledWorkoutCard
 import com.antigravity.ironlog.ui.components.WorkoutCalendarCard
 import com.antigravity.ironlog.util.SuggestionActionType
 import com.antigravity.ironlog.util.TemplateDefaultsHelper
+import com.antigravity.ironlog.util.WorkoutPlans
 import com.antigravity.ironlog.viewmodel.RestTimerState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -146,6 +148,7 @@ import java.time.LocalDate
 
 @Composable
 fun WorkoutScreen(
+    previousPlans: Map<String, List<TemplateSetPlan>>,
     activeWorkout: WorkoutWithSets?,
     templates: List<WorkoutTemplateWithExercises>,
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
@@ -183,7 +186,6 @@ fun WorkoutScreen(
     onMoveExercise: (String, Int) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
-    onEvaluateSetWillBePr: (ExerciseSetEntity) -> Boolean,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: (String) -> Unit,
@@ -196,6 +198,7 @@ fun WorkoutScreen(
 ) {
     if (activeWorkout == null) {
         WorkoutTemplatesDashboard(
+            previousPlans = previousPlans,
             templates = templates,
             scheduledWorkouts = scheduledWorkouts,
             hasCompletedWorkoutToday = hasCompletedWorkoutToday,
@@ -241,7 +244,6 @@ fun WorkoutScreen(
             onMoveExercise = onMoveExercise,
             onAddSet = onAddSet,
             onUpdateSet = onUpdateSet,
-            onEvaluateSetWillBePr = onEvaluateSetWillBePr,
             onToggleSetCompleted = onToggleSetCompleted,
             onDeleteSet = onDeleteSet,
             onRemoveExercise = onRemoveExercise,
@@ -257,6 +259,7 @@ fun WorkoutScreen(
 
 @Composable
 private fun WorkoutTemplatesDashboard(
+    previousPlans: Map<String, List<TemplateSetPlan>>,
     templates: List<WorkoutTemplateWithExercises>,
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
     hasCompletedWorkoutToday: Boolean,
@@ -790,6 +793,7 @@ private fun WorkoutTemplatesDashboard(
 
     liveManagedTemplate?.let { target ->
         TemplateEditorDialog(
+            previousPlans = previousPlans,
             initialTemplate = target,
             catalog = exerciseCatalog,
             performedKeys = performedExerciseKeys,
@@ -861,6 +865,7 @@ private fun WorkoutTemplatesDashboard(
 
     if (showCreateTemplateDialog) {
         TemplateEditorDialog(
+            previousPlans = previousPlans,
             initialTemplate = null,
             catalog = exerciseCatalog,
             performedKeys = performedExerciseKeys,
@@ -896,6 +901,9 @@ private fun TemplateRoutineCard(
             onLongClick = onMoveFolder
         )
     ) {
+        if (LocalRpeThemeTokens.current.showForgedMetalRidge) {
+            com.antigravity.ironlog.ui.components.ForgedPlanCrest()
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1023,6 +1031,7 @@ private fun TemplateRoutineCard(
 
 @Composable
 private fun TemplateEditorDialog(
+    previousPlans: Map<String, List<TemplateSetPlan>>,
     initialTemplate: WorkoutTemplateWithExercises?,
     catalog: List<ExerciseCatalogEntity>,
     performedKeys: Set<String>,
@@ -1061,6 +1070,7 @@ private fun TemplateEditorDialog(
                                 defaultSets = decoded.size,
                                 defaultReps = decoded.last().reps,
                                 defaultWeightKg = decoded.maxOf { it.weightKg },
+                                notes = ex.notes,
                                 setPlans = decoded
                             )
                         )
@@ -1074,14 +1084,7 @@ private fun TemplateEditorDialog(
     var searchGroupFilter by remember { mutableStateOf<MuscleGroup?>(null) }
     var customGroup by remember { mutableStateOf(MuscleGroup.FULL_BODY) }
 
-    val matchingCatalog = remember(catalog, exerciseSearch, searchGroupFilter, performedKeys) {
-        com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
-            catalog = catalog,
-            query = exerciseSearch,
-            selectedGroup = searchGroupFilter,
-            performedKeys = performedKeys
-        ).take(80)
-    }
+    val matchingCatalog = rememberCatalogResults(catalog, performedKeys, exerciseSearch, searchGroupFilter).take(80)
 
     val searchListState = rememberLazyListState()
     LaunchedEffect(exerciseSearch, searchGroupFilter, isSearchingExercises) {
@@ -1254,6 +1257,7 @@ private fun TemplateEditorDialog(
                             items(matchingCatalog, key = { it.id }) { ex ->
                                 val group = MuscleGroup.fromNameOrDefault(ex.muscleGroup)
                                 val isPerformed = com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey(ex.name) in performedKeys
+                                val previous = previousPlans[ex.name.lowercase()].orEmpty()
                                 val isHeavy = TemplateDefaultsHelper.isHeavyCompoundMovement(ex.name)
                                 val addedCount = selectedExercises.count { it.name.equals(ex.name, ignoreCase = true) }
                                 val cleanEquip = ex.equipment.takeUnless { it.contains("import", ignoreCase = true) || it.isBlank() }
@@ -1273,7 +1277,7 @@ private fun TemplateEditorDialog(
                                         .fillMaxWidth()
                                         .clickable {
                                             selectedExercises.add(
-                                                TemplateDefaultsHelper.buildDefaultDraft(ex.name, group)
+                                                WorkoutPlans.draft(ex.name, group, previous)
                                             )
                                         }
                                 ) {
@@ -1314,7 +1318,11 @@ private fun TemplateEditorDialog(
                                                 text = buildString {
                                                     append(group.displayName)
                                                     if (cleanEquip != null) append(" • $cleanEquip")
-                                                    if (isHeavy) append(" • 5-set ramp") else append(" • 3 sets")
+                                                    when {
+                                                        previous.isNotEmpty() -> append(" • Last time: ${TemplateDefaultsHelper.formatCompactSummary(previous, weightUnit)}")
+                                                        isHeavy -> append(" • 5-set ramp")
+                                                        else -> append(" • 3 sets")
+                                                    }
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1384,9 +1392,9 @@ private fun TemplateEditorDialog(
                                             CyberTonalButton(
                                                 onClick = {
                                                     selectedExercises.add(
-                                                        TemplateDefaultsHelper.buildDefaultDraft(
-                                                            name = exerciseSearch.trim(),
-                                                            muscleGroup = customGroup
+                                                        WorkoutPlans.draft(
+                                                            exerciseSearch.trim(), customGroup,
+                                                            previousPlans[exerciseSearch.trim().lowercase()].orEmpty()
                                                         )
                                                     )
                                                     exerciseSearch = ""
@@ -1635,7 +1643,7 @@ private fun TemplateEditorDialog(
                                                         onUpdate = { newWeightKg, newReps ->
                                                             val updatedPlans = plans.toMutableList()
                                                             updatedPlans[setIdx] = TemplateSetPlan(
-                                                                reps = newReps.coerceIn(1, 100),
+                                                                reps = newReps.coerceAtLeast(0),
                                                                 weightKg = newWeightKg.coerceAtLeast(0.0)
                                                             )
                                                             selectedExercises[idx] = draft.copy(
@@ -1660,7 +1668,13 @@ private fun TemplateEditorDialog(
                                                 }
                                             }
 
-                                            // Add Individual Set Button
+                                            if (draft.notes.isNotBlank()) {
+                                                Text(
+                                                    text = draft.notes,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                             if (plans.size < 12) {
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
@@ -1824,8 +1838,7 @@ private fun TemplateIndividualSetRow(
                         weightText = cleaned
                         val parsedUnit = cleaned.toDoubleOrNull() ?: 0.0
                         val kgVal = weightUnit.toKg(parsedUnit).coerceAtLeast(0.0)
-                        val repsVal = repsText.toIntOrNull()?.coerceIn(1, 100) ?: plan.reps
-                        onUpdate(kgVal, repsVal)
+                        onUpdate(kgVal, plan.reps)
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1862,9 +1875,7 @@ private fun TemplateIndividualSetRow(
                         val cleaned = raw.filter { it.isDigit() }.take(3)
                         repsText = cleaned
                         val repsVal = cleaned.toIntOrNull()?.coerceIn(1, 100) ?: 1
-                        val parsedUnit = weightText.toDoubleOrNull() ?: 0.0
-                        val kgVal = weightUnit.toKg(parsedUnit).coerceAtLeast(0.0)
-                        onUpdate(kgVal, repsVal)
+                        onUpdate(plan.weightKg, repsVal)
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1916,7 +1927,6 @@ private fun ActiveWorkoutContent(
     onMoveExercise: (String, Int) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
-    onEvaluateSetWillBePr: (ExerciseSetEntity) -> Boolean,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: (String) -> Unit,
@@ -1932,6 +1942,7 @@ private fun ActiveWorkoutContent(
     val coachSuggestionsEnabled = preferences.coachSuggestionsEnabled
     val coachSuggestionFrequency = preferences.coachSuggestionFrequency
 
+    var swapSet by remember { mutableStateOf<ExerciseSetEntity?>(null) }
     var showExerciseSheet by remember { mutableStateOf(false) }
     var inspectedExercise by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -2159,6 +2170,8 @@ private fun ActiveWorkoutContent(
                     val exerciseRestSec = preferences.restSecondsForExercise(exerciseName)
                     val hasCustomRest = preferences.exerciseRestSeconds.containsKey(exerciseName.trim().lowercase())
                     ExerciseCard(
+                        otherExercises = groupedExercises.map { it.first }.filterNot { it == exerciseName },
+                        onSwap = { swapSet = sets.first(); showExerciseSheet = true },
                         exerciseName = exerciseName,
                         muscleGroup = muscleGroup,
                         sets = sets,
@@ -2201,20 +2214,6 @@ private fun ActiveWorkoutContent(
                         onUpdateSet = onUpdateSet,
                         onToggleCompleted = { set ->
                             val willComplete = !set.isCompleted
-                            if (willComplete && onEvaluateSetWillBePr(set)) {
-                                val formula = StatsCalculator.selectOneRepMaxFormula(
-                                    set.exerciseName,
-                                    catalogByName[set.exerciseName.lowercase()]
-                                )
-                                val est1Rm = StatsCalculator.calculateOneRepMaxKg(set.weightKg, set.reps, formula)
-                                fullScreenFx.triggerPrBlast(
-                                    PrCelebrationEvent(
-                                        exerciseName = set.exerciseName,
-                                        setLabel = "${weightUnit.format(set.weightKg)} × ${set.reps}",
-                                        est1RmLabel = weightUnit.format(est1Rm)
-                                    )
-                                )
-                            }
                             if (willComplete && sets.all { it.id == set.id || it.isCompleted }) {
                                 triggerSetCompleteAnimation(exerciseName)
                             }
@@ -2259,19 +2258,32 @@ private fun ActiveWorkoutContent(
         )
     }
 
+    val gymActions = LocalGym.current
+    LaunchedEffect(gymActions, weightUnit) {
+        gymActions.celebrations.collect { set ->
+            val labels = com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps)
+            val estimate = com.antigravity.ironlog.util.LiftingMath.estimate(set, gymActions.equipment.value.formula)
+            fullScreenFx.triggerPrBlast(PrCelebrationEvent(exerciseName = set.exerciseName,
+                setLabel = labels.joinToString(" · "), est1RmLabel = weightUnit.format(estimate)))
+        }
+    }
     if (showExerciseSheet) {
         ExercisePickerSheet(
             catalog = exerciseCatalog,
             performedKeys = remember(personalRecords) {
                 com.antigravity.ironlog.util.ExerciseSearchEngine.buildPerformedKeys(personalRecords)
             },
-            onDismiss = { showExerciseSheet = false },
+            onDismiss = { showExerciseSheet = false; swapSet = null },
             onSelectExercise = { name, group ->
-                onAddExercise(name, group)
+                val source = swapSet
+                if (source != null) gymActions.swap(source, name, group.name) else onAddExercise(name, group)
+                swapSet = null
                 showExerciseSheet = false
             },
             onCreateCustom = { name, group ->
-                onAddCustomExercise(name, group)
+                val source = swapSet
+                if (source != null) gymActions.swap(source, name, group.name) else onAddCustomExercise(name, group)
+                swapSet = null
                 showExerciseSheet = false
             }
         )
@@ -2406,6 +2418,8 @@ private fun LiveElapsedMetricPill(
 
 @Composable
 private fun ExerciseCard(
+    otherExercises: List<String>,
+    onSwap: () -> Unit,
     exerciseName: String,
     muscleGroup: MuscleGroup,
     sets: List<ExerciseSetEntity>,
@@ -2452,7 +2466,10 @@ private fun ExerciseCard(
         isAllCompleted = allCompleted,
         activeEvent = activeAnimEvent
     ) {
-        CyberCard(accentColor = if (allCompleted) MaterialTheme.colorScheme.primary else badgeColor) {
+        val linkColor = MaterialTheme.colorScheme.primary
+        CyberCard(modifier = if (sets.first().supersetGroupId == null) Modifier else Modifier.drawBehind {
+            drawLine(linkColor, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(0f, size.height), 6.dp.toPx())
+        }.padding(start = 7.dp), accentColor = if (allCompleted) MaterialTheme.colorScheme.primary else badgeColor) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2731,6 +2748,7 @@ private fun ExerciseCard(
                 }
             }
 
+            ExerciseTools(sets, otherExercises, onSwap)
             Spacer(Modifier.height(10.dp))
 
             Row(
@@ -2774,6 +2792,7 @@ private fun ExerciseCard(
                         onToggleCompleted = { onToggleCompleted(set) },
                         onDelete = { onDeleteSet(set) }
                     )
+                    SetTools(set, weightUnit)
                     // Show rest timer bar or divider after EVERY set (including the last set of the exercise)
                     if (isRestTimerVisible && activeRestAnchorSetId == set.id) {
                         LiveInlineRestTimerBar(
@@ -3266,14 +3285,7 @@ private fun ExercisePickerSheet(
     var selectedGroup by remember { mutableStateOf<MuscleGroup?>(null) }
     var showCustomDialog by remember { mutableStateOf(false) }
 
-    val filtered = remember(catalog, searchQuery, selectedGroup, performedKeys) {
-        com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
-            catalog = catalog,
-            query = searchQuery,
-            selectedGroup = selectedGroup,
-            performedKeys = performedKeys
-        ).take(80)
-    }
+    val filtered = rememberCatalogResults(catalog, performedKeys, searchQuery, selectedGroup).take(80)
 
     val pickerListState = rememberLazyListState()
     LaunchedEffect(searchQuery, selectedGroup) {

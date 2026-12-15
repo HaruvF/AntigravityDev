@@ -16,6 +16,7 @@ import java.util.Locale
 import kotlin.math.exp
 
 enum class OneRepMaxFormula(val label: String) {
+    BRZYCKI("Brzycki"),
     EPLEY("Epley"),
     WATHAN("Wathan")
 }
@@ -111,6 +112,7 @@ object StatsCalculator {
             (10.0 + (reps - 10) * 0.45).coerceAtMost(16.0)
         }
         val raw1Rm = when (formula) {
+            OneRepMaxFormula.BRZYCKI -> return weightKg * 36 / (37 - reps.coerceAtMost(30))
             OneRepMaxFormula.EPLEY -> weightKg * (1.0 + effectiveReps / 30.0)
             OneRepMaxFormula.WATHAN -> {
                 val denom = 48.8 + 53.8 * exp(-0.075 * effectiveReps)
@@ -152,7 +154,8 @@ object StatsCalculator {
         today: LocalDate = LocalDate.now(),
         zoneId: ZoneId = ZoneId.systemDefault(),
         weeksToShow: Int = 6,
-        prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME
+        prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME,
+        formulaPreference: String = "Auto"
     ): WorkoutStatsSummary {
         val outliers = OutlierFilter.findOutlierSets(completedWorkouts)
         val cleanedWorkouts = if (outliers.isEmpty()) {
@@ -241,9 +244,9 @@ object StatsCalculator {
                 )
 
                 val catalogEntry = catalogLookup[exerciseName.lowercase(Locale.US)]
-                val formula = selectOneRepMaxFormula(exerciseName, catalogEntry)
+                val formula = OneRepMaxFormula.entries.find { it.label == formulaPreference } ?: selectOneRepMaxFormula(exerciseName, catalogEntry)
                 val best1RM = windowPairs.maxOfOrNull { (set, _) ->
-                    calculateOneRepMaxKg(set.weightKg, set.reps, formula)
+                    LiftingMath.estimate(set, formulaPreference)
                 } ?: 0.0
 
                 // Most recent session for this exercise (always from full history for load guidance)
@@ -253,7 +256,7 @@ object StatsCalculator {
                     compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
                 ) ?: return@mapNotNull null
                 val latest1RM = latestSessionSets.maxOf { set ->
-                    calculateOneRepMaxKg(set.weightKg, set.reps, formula)
+                    LiftingMath.estimate(set, formulaPreference)
                 }
 
                 ExercisePersonalRecord(
@@ -332,7 +335,8 @@ object StatsCalculator {
         outlierSetIds: Set<Long> = emptySet(),
         prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME,
         today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        formulaPreference: String = "Auto"
     ): List<PerformedLiftSummary> {
         val prCutoffEpochMs = if (prTimeRange == PrTimeRange.LAST_YEAR) {
             today.minusDays(365).atStartOfDay(zoneId).toInstant().toEpochMilli()
@@ -366,7 +370,6 @@ object StatsCalculator {
             val bestInWindow = prWindowEntries.map { it.first }.maxWithOrNull(
                 compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps }
             )
-            val formula = selectOneRepMaxFormula(name)
             PerformedLiftSummary(
                 exerciseName = name,
                 muscleGroup = MuscleGroup.fromNameOrDefault(lastTop.muscleGroup),
@@ -375,7 +378,7 @@ object StatsCalculator {
                 lastReps = lastTop.reps,
                 bestWeightKg = bestInWindow?.weightKg ?: 0.0,
                 bestReps = bestInWindow?.reps ?: 0,
-                bestEstimated1RmKg = bestInWindow?.let { calculateOneRepMaxKg(it.weightKg, it.reps, formula) } ?: 0.0,
+                bestEstimated1RmKg = bestInWindow?.let { LiftingMath.estimate(it, formulaPreference) } ?: 0.0,
                 lastPerformedAtEpochMs = lastEpoch
             )
         }.sortedByDescending { it.lastPerformedAtEpochMs }
@@ -390,9 +393,10 @@ object StatsCalculator {
         completedWorkouts: List<WorkoutWithSets>,
         outlierSetIds: Set<Long> = emptySet(),
         today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        formulaPreference: String = "Auto"
     ): LiftProgressSummary {
-        val formula = selectOneRepMaxFormula(exerciseName)
+        val formula = OneRepMaxFormula.entries.find { it.label == formulaPreference } ?: selectOneRepMaxFormula(exerciseName)
         val cutoff30d = today.minusDays(30)
         val cutoff1y = today.minusDays(365)
 
@@ -413,7 +417,7 @@ object StatsCalculator {
                 val bestSet = matching.maxWithOrNull(
                     compareBy<ExerciseSetEntity> { it.weightKg }
                         .thenBy { it.reps }
-                        .thenBy { calculateOneRepMaxKg(it.weightKg, it.reps, formula) }
+                        .thenBy { LiftingMath.estimate(it, formulaPreference) }
                 ) ?: return@forEach
 
                 val date = Instant.ofEpochMilli(w.workout.startedAtEpochMs)
@@ -425,7 +429,7 @@ object StatsCalculator {
                         epochMs = w.workout.startedAtEpochMs,
                         weightKg = bestSet.weightKg,
                         reps = bestSet.reps,
-                        estimatedOneRepMaxKg = calculateOneRepMaxKg(bestSet.weightKg, bestSet.reps, formula),
+                        estimatedOneRepMaxKg = LiftingMath.estimate(bestSet, formulaPreference),
                         isWeighted = bestSet.weightKg > 0.0
                     )
                 )

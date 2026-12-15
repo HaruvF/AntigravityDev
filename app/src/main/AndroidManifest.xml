@@ -22,11 +22,16 @@
         android:name=".IronLogApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher_cyberpunk"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:roundIcon="@mipmap/ic_launcher_cyberpunk"
         android:supportsRtl="true"
         android:theme="@style/Theme.IronLog">
 
+        <receiver android:name=".util.RestActions" android:exported="false" />
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -43,7 +48,7 @@
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_cyberpunk"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:roundIcon="@mipmap/ic_launcher_cyberpunk"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -57,7 +62,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_pastel"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:roundIcon="@mipmap/ic_launcher_pastel"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -71,7 +76,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_metal"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:roundIcon="@mipmap/ic_launcher_metal"
             android:targetActivity=".MainActivity">
             <intent-filter>

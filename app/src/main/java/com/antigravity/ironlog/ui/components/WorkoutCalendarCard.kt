@@ -89,6 +89,7 @@ fun TodayScheduledWorkoutCard(
         LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US)).uppercase(Locale.US)
     }
     CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
+        if (tokens.showForgedMetalRidge) ForgedPlanCrest()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,

@@ -1,0 +1,73 @@
+package com.antigravity.ironlog.util
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.room.withTransaction
+import com.antigravity.ironlog.IronLogApplication
+import com.antigravity.ironlog.viewmodel.RestTimerState
+import com.antigravity.ironlog.viewmodel.remaining
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+
+class RestActions : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val token = goAsync()
+        val app = context.applicationContext as IronLogApplication
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                handle(app, intent.action.orEmpty(), intent.getLongExtra("id", -1))
+            } finally { token.finish() }
+        }
+    }
+
+    companion object {
+        const val ADD = "rest.add"
+        const val SKIP = "rest.skip"
+        const val EXPIRE = "rest.expire"
+
+        fun action(context: Context, type: String, id: Long): PendingIntent = PendingIntent.getBroadcast(
+            context, id.hashCode(), Intent(context, RestActions::class.java).setAction(type).putExtra("id", id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        fun schedule(context: Context, id: Long, end: Long?) {
+            val alarm = context.getSystemService(AlarmManager::class.java)
+            val operation = action(context, EXPIRE, id)
+            if (end == null) alarm.cancel(operation)
+            else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, operation)
+        }
+
+        suspend fun handle(app: IronLogApplication, type: String, id: Long) {
+            val dao = app.database.workoutDao()
+            val now = System.currentTimeMillis()
+            val session = app.database.withTransaction {
+                val current = dao.activeById(id) ?: return@withTransaction null
+                if (current.id != id) return@withTransaction null
+                val end = current.restEndsAt ?: return@withTransaction null
+                if (type == EXPIRE && end > now) return@withTransaction null
+                if (type == ADD && end > now) {
+                    val later = minOf(now + 600000, end + 30000)
+                    dao.saveRest(id, later, maxOf(current.restTotal, remaining(later, now)), 0, current.restAnchor)
+                } else dao.saveRest(id, null, 0, 0, null)
+                dao.getWorkout(id)
+            } ?: return
+            val w = session.workout
+            schedule(app, id, w.restEndsAt)
+            val prefs = app.preferencesRepository.preferencesFlow.first()
+            val end = w.restEndsAt
+            if (end != null) {
+                WorkoutNotificationManager.updateActiveWorkoutNotification(app, session,
+                    RestTimerState(w.restTotal, remaining(end, now), true, true, w.restAnchor, end), prefs.weightUnit)
+            } else {
+                WorkoutNotificationManager.cancelActiveWorkoutNotification(app)
+                if (type == EXPIRE) {
+                    WorkoutNotificationManager.postRestTimerFinishedNotification(app, session, prefs.weightUnit)
+                    if (prefs.soundEffectsEnabled) ThemeSoundEngine.timerCue(app, prefs.themeMode)
+                }
+            }
+        }
+    }
+}

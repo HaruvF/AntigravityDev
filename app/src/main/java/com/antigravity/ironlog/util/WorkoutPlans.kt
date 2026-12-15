@@ -1,0 +1,65 @@
+package com.antigravity.ironlog.util
+
+import com.antigravity.ironlog.data.local.ExerciseSetEntity
+import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
+import com.antigravity.ironlog.data.local.WorkoutWithSets
+import com.antigravity.ironlog.data.model.MuscleGroup
+import com.antigravity.ironlog.data.model.TemplateExerciseDraft
+import com.antigravity.ironlog.data.model.TemplateSetPlan
+
+object WorkoutPlans {
+    private fun plans(sets: List<ExerciseSetEntity>) =
+        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg) }
+
+    // Skipped sets aren't performances. A partially completed session still supersedes an older one.
+    fun history(workouts: List<WorkoutWithSets>): Map<String, List<TemplateSetPlan>> = buildMap {
+        workouts.filter { it.workout.finishedAtEpochMs != null }
+            .sortedWith(compareByDescending<WorkoutWithSets> { it.workout.finishedAtEpochMs }.thenByDescending { it.workout.id })
+            .forEach { workout ->
+                workout.completedSets.groupBy { it.exerciseName.lowercase() }.forEach { (key, sets) ->
+                    if (key !in this) put(key, plans(sets))
+                }
+            }
+    }
+
+    fun draft(name: String, group: MuscleGroup, sets: List<TemplateSetPlan>): TemplateExerciseDraft =
+        if (sets.isEmpty()) TemplateDefaultsHelper.buildDefaultDraft(name, group)
+        else TemplateExerciseDraft(name, group, sets.size, sets.last().reps, sets.maxOf { it.weightKg }, sets)
+
+    // Keep unchecked targets in the plan. Completion, PR flags and RPE belong to the log.
+    fun drafts(workout: WorkoutWithSets, source: WorkoutTemplateWithExercises? = null) =
+        workout.sets.filterNot { it.isWarmup }
+        .sortedWith(compareBy({ it.exerciseOrder }, { it.id }))
+        .groupBy { it.exerciseOrder to it.exerciseName }.values.map { rows ->
+            val first = rows.first()
+            // Session-only replacements must never write the substitute's targets onto the original lift.
+            val original = first.originalExercise?.let { name ->
+                source?.exercises?.firstOrNull { it.exerciseName == name }
+            }
+            if (original != null) {
+                val targets = TemplateDefaultsHelper.decodeSetPlans(original.setPlanSpec, original.defaultSets,
+                    original.defaultReps, original.defaultWeightKg)
+                draft(original.exerciseName, MuscleGroup.fromNameOrDefault(original.muscleGroup), targets)
+                    .copy(notes = original.notes)
+            } else {
+                draft(first.exerciseName, MuscleGroup.fromNameOrDefault(first.muscleGroup), plans(rows))
+                    .copy(notes = rows.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty())
+            }
+        }
+
+    fun changed(workout: WorkoutWithSets, template: WorkoutTemplateWithExercises): Boolean {
+        if (workout.workout.sourceTemplateId != template.template.id) return false
+        if (workout.workout.name != template.template.title) return true
+        val targets = template.exercises.sortedBy { it.orderIndex }
+        val actual = drafts(workout, template)
+        return actual.size != targets.size || actual.indices.any { i ->
+            val target = targets[i]
+            val row = actual[i]
+            row.name != target.exerciseName || row.notes != target.notes ||
+                row.muscleGroup != MuscleGroup.fromNameOrDefault(target.muscleGroup) ||
+                row.setPlans != TemplateDefaultsHelper.decodeSetPlans(
+                    target.setPlanSpec, target.defaultSets, target.defaultReps, target.defaultWeightKg
+                )
+        }
+    }
+}

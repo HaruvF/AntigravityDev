@@ -42,6 +42,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -814,12 +817,13 @@ private fun SelectThreeExercisesDialog(
         (prNames + listOf("Bench Press", "Squat", "Deadlift") + catNames).distinct()
     }
 
-    val filtered = remember(allOptions, query) {
-        val q = query.trim()
-        if (q.isEmpty()) allOptions.take(50)
-        else allOptions.filter {
-            com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(q, it)
-        }.take(50)
+    val searchText = query.trim()
+    val filtered by produceState(allOptions.take(50), allOptions, searchText) {
+        value = withContext(Dispatchers.Default) {
+            allOptions.asSequence().filter {
+                searchText.isEmpty() || com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(searchText, it)
+            }.take(50).toList()
+        }
     }
 
     AlertDialog(

@@ -16,7 +16,11 @@ data class WorkoutEntity(
     val startedAtEpochMs: Long,
     val finishedAtEpochMs: Long? = null,
     val durationSeconds: Long = 0,
-    val sourceTemplateId: Long? = null
+    val sourceTemplateId: Long? = null,
+    val restEndsAt: Long? = null,
+    val restTotal: Int = 0,
+    val restPaused: Int = 0,
+    val restAnchor: Long? = null
 )
 
 @Entity(
@@ -29,7 +33,7 @@ data class WorkoutEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["workoutId"])]
+    indices = [Index(value = ["workoutId"]), Index(value = ["exerciseName", "isCompleted"])]
 )
 data class ExerciseSetEntity(
     @PrimaryKey(autoGenerate = true)
@@ -46,7 +50,27 @@ data class ExerciseSetEntity(
     val exerciseOrder: Int = 0,
     val isCompleted: Boolean = false,
     val completedAtEpochMs: Long? = null,
-    val isPr: Boolean = false
+    val isPr: Boolean = false,
+    val tags: Int = 0,
+    val supersetGroupId: String? = null,
+    val originalExercise: String? = null,
+    val originalMuscle: String? = null,
+    val prMask: Int = 0,
+    val prDelta: Double = 0.0
+) {
+    val isWarmup: Boolean get() = tags and 1 != 0
+}
+
+@Entity(tableName = "equipment")
+data class Equipment(
+    @PrimaryKey val id: Int = 1,
+    val barKg: Double = 20.0,
+    val plates: String = "25:4,20:8,15:2,10:4,5:4,2.5:2,1.25:2",
+    val incrementKg: Double = 2.5,
+    val formula: String = "Auto",
+    val cycleLength: Int = 3,
+    val female: Boolean = false,
+    val equipped: Boolean = false
 )
 
 @Entity(tableName = "scheduled_workouts")
@@ -108,7 +132,8 @@ data class TemplateExerciseEntity(
     val defaultSets: Int = 3,
     val defaultReps: Int = 10,
     val defaultWeightKg: Double = 20.0,
-    val setPlanSpec: String = ""
+    val setPlanSpec: String = "",
+    val notes: String = ""
 )
 
 @Entity(tableName = "body_measurements")
@@ -145,7 +170,7 @@ data class WorkoutWithSets(
     val sets: List<ExerciseSetEntity>
 ) {
     val completedSets: List<ExerciseSetEntity>
-        get() = sets.filter { it.isCompleted }
+        get() = sets.filter { it.isCompleted && !it.isWarmup }
 
     val totalVolumeKg: Double
         get() = completedSets.sumOf { it.weightKg * it.reps }

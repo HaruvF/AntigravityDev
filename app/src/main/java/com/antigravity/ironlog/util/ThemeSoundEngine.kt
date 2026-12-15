@@ -3,6 +3,10 @@ package com.antigravity.ironlog.util
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.media.AudioManager
+import android.media.AudioFocusRequest
+import android.os.Handler
+import android.os.Looper
 import com.antigravity.ironlog.R
 import com.antigravity.ironlog.data.model.ThemeMode
 
@@ -10,9 +14,9 @@ enum class SoundCue(val defaultVolume: Float) {
     UI_TAP(0.32f),
     SET_CHECK(0.65f),
     EXERCISE_COMPLETE(0.88f),
-    PR_BLAST(0.95f),
+    PR_BLAST(0.55f),
     WORKOUT_START(0.75f),
-    TIMER_DONE(0.85f)
+    TIMER_DONE(0.55f)
 }
 
 /**
@@ -33,13 +37,23 @@ object ThemeSoundEngine {
     @Volatile
     private var initialized = false
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var audio: AudioManager? = null
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        .setAcceptsDelayedFocusGain(false)
+        .build()
+    private val release = Runnable { audio?.abandonAudioFocusRequest(focus) }
+
     fun init(context: Context) {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
             runCatching {
+                audio = context.applicationContext.getSystemService(AudioManager::class.java)
                 val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
                 val pool = SoundPool.Builder()
@@ -83,6 +97,16 @@ object ThemeSoundEngine {
         }
     }
 
+    suspend fun timerCue(context: Context, theme: ThemeMode) {
+        init(context)
+        val sample = loadedIds[theme to SoundCue.TIMER_DONE] ?: return
+        // A notification receiver can start the process before any activity loads the sound pool.
+        kotlinx.coroutines.withTimeoutOrNull(1200L) {
+            while (!synchronized(readyIds) { sample in readyIds }) kotlinx.coroutines.delay(25L)
+            play(SoundCue.TIMER_DONE, theme, forcePlay = true)
+        }
+    }
+
     fun play(cue: SoundCue, theme: ThemeMode = currentTheme, forcePlay: Boolean = false) {
         if (!forcePlay && !soundEffectsEnabled) return
         val pool = soundPool ?: return
@@ -91,6 +115,12 @@ object ThemeSoundEngine {
         if (!isReady) return
         val vol = cue.defaultVolume.coerceIn(0f, 1f)
         runCatching {
+            if (cue == SoundCue.TIMER_DONE || cue == SoundCue.PR_BLAST) {
+                if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    handler.removeCallbacks(release)
+                    handler.postDelayed(release, 1200L)
+                }
+            }
             pool.play(sampleId, vol, vol, 1, 0, 1.0f)
         }
     }

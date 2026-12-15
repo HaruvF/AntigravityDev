@@ -60,21 +60,9 @@ object CyberColors {
  * melted organic corners instead of artificial laser-cut zigzags.
  * (Organic heat-warped irregularity is applied strictly to border Canvas strokes, never text.)
  */
-val JaggedMetalCardShape: Shape = RoundedCornerShape(
-    topStart = 11.dp,
-    topEnd = 9.dp,
-    bottomEnd = 12.dp,
-    bottomStart = 8.dp
-)
-
-val JaggedMetalButtonShape: Shape = RoundedCornerShape(
-    topStart = 9.dp,
-    topEnd = 7.dp,
-    bottomEnd = 9.dp,
-    bottomStart = 7.dp
-)
-
-val JaggedMetalChipShape: Shape = RoundedCornerShape(6.dp)
+val JaggedMetalCardShape: Shape = RoundedCornerShape(20.dp)
+val JaggedMetalButtonShape: Shape = RoundedCornerShape(15.dp)
+val JaggedMetalChipShape: Shape = RoundedCornerShape(12.dp)
 
 fun logoResForTheme(mode: ThemeMode): Int = when (mode) {
     ThemeMode.CYBERPUNK -> R.drawable.rpe11_logo_cyberpunk
@@ -329,11 +317,11 @@ private fun shapesForTokens(tokens: RpeThemeTokens): Shapes = when (tokens.mode)
         extraLarge = RoundedCornerShape(28.dp)
     )
     ThemeMode.ABYSSAL_METAL -> Shapes(
-        extraSmall = RoundedCornerShape(4.dp),
-        small = RoundedCornerShape(7.dp),
-        medium = RoundedCornerShape(10.dp),
-        large = RoundedCornerShape(12.dp),
-        extraLarge = RoundedCornerShape(16.dp)
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(20.dp),
+        extraLarge = RoundedCornerShape(26.dp)
     )
 }
 

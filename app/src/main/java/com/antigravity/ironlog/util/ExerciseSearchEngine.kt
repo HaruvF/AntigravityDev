@@ -59,54 +59,44 @@ object ExerciseSearchEngine {
         selectedGroup: MuscleGroup? = null,
         performedKeys: Set<String> = emptySet()
     ): List<ExerciseCatalogEntity> {
-        val tokens = tokenize(query)
-        val rawQueryLower = query.trim().lowercase(Locale.US)
+        return Index(catalog, performedKeys).search(query, selectedGroup)
+    }
 
-        return catalog
-            .asSequence()
-            .filter { ex ->
-                val group = MuscleGroup.fromNameOrDefault(ex.muscleGroup)
-                val groupMatch = selectedGroup == null || group == selectedGroup
-                if (!groupMatch) return@filter false
-                if (tokens.isEmpty()) return@filter true
-
-                val cleanEquip = if (ex.equipment.contains("import", ignoreCase = true)) "" else ex.equipment
-                val haystack = "${ex.name} ${ex.primaryMuscle} ${ex.secondaryMuscles} $cleanEquip ${group.displayName}"
-                    .lowercase(Locale.US)
-                    .replace(NON_ALNUM, " ")
-                tokens.all { token -> haystack.contains(token) }
+    class Index(catalog: List<ExerciseCatalogEntity>, performedKeys: Set<String>) {
+        private class Entry(val exercise: ExerciseCatalogEntity, performedKeys: Set<String>) {
+            val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
+            val name = exercise.name.lowercase(Locale.US)
+            val normalized = name.replace(NON_ALNUM, " ")
+            val performed = performedKeys.isNotEmpty() && ExerciseDeduplicator.canonicalKey(name) in performedKeys
+            val fields = with(exercise) {
+                val equip = equipment.takeUnless { it.contains("import", ignoreCase = true) }.orEmpty()
+                "$name $primaryMuscle $secondaryMuscles $equip ${group.displayName}"
+                    .lowercase(Locale.US).replace(NON_ALNUM, " ")
             }
-            .sortedWith(
-                compareBy<ExerciseCatalogEntity>(
-                    // 1. Previously performed exercises ALWAYS appear first!
-                    { ex -> if (ExerciseDeduplicator.canonicalKey(ex.name) in performedKeys) 0 else 1 },
-                    // 2. Prefer matches where EVERY keyword is inside the exercise name itself
-                    { ex ->
-                        if (tokens.isEmpty()) 0
-                        else {
-                            val nameNorm = ex.name.lowercase(Locale.US).replace(NON_ALNUM, " ")
-                            if (tokens.all { nameNorm.contains(it) }) 0 else 1
-                        }
-                    },
-                    // 3. Exact or prefix name match tie-break
-                    { ex ->
-                        if (rawQueryLower.isEmpty()) 0
-                        else {
-                            val n = ex.name.lowercase(Locale.US)
-                            when {
-                                n == rawQueryLower -> 0
-                                n.startsWith(rawQueryLower) -> 1
-                                n.contains(rawQueryLower) -> 2
-                                else -> 3
-                            }
-                        }
-                    },
-                    // 4. Shorter cleaner canonical names first when searching
-                    { ex -> if (tokens.isEmpty()) 0 else ex.name.length },
-                    // 5. Alphabetical order
-                    { ex -> ex.name.lowercase(Locale.US) }
-                )
-            )
-            .toList()
+        }
+
+        private val entries = catalog.map { Entry(it, performedKeys) }
+            .sortedWith(compareByDescending<Entry> { it.performed }.thenBy { it.name })
+
+        fun search(query: String, selectedGroup: MuscleGroup?): List<ExerciseCatalogEntity> {
+            val tokens = tokenize(query)
+            val raw = query.trim().lowercase(Locale.US)
+            val matches = entries.filter { entry ->
+                (selectedGroup == null || entry.group == selectedGroup) && tokens.all { it in entry.fields }
+            }
+            if (tokens.isEmpty()) return matches.map { it.exercise }
+            // Stable sorting preserves alphabetical order within equal ranks.
+            return matches.map { entry ->
+                val proximity = when {
+                    entry.name == raw -> 0
+                    entry.name.startsWith(raw) -> 1
+                    raw in entry.name -> 2
+                    else -> 3
+                }
+                val rank = (if (entry.performed) 0 else 8) +
+                    (if (tokens.all { it in entry.normalized }) 0 else 4) + proximity
+                rank to entry.exercise
+            }.sortedWith(compareBy({ it.first }, { it.second.name.length })).map { it.second }
+        }
     }
 }

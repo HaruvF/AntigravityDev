@@ -57,6 +57,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
+import com.antigravity.ironlog.util.PerformedLiftSummary
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -101,6 +104,7 @@ private enum class HistoryChartsSubTab(val label: String) {
 
 @Composable
 fun HistoryChartsScreen(
+    measurements: List<com.antigravity.ironlog.data.local.BodyMeasurementEntity>,
     workouts: List<WorkoutWithSets>,
     outlierSetIds: Set<Long>,
     stats: WorkoutStatsSummary,
@@ -143,43 +147,49 @@ fun HistoryChartsScreen(
         }
     }
 
-    val performedLifts = remember(workouts, outlierSetIds, prTimeRange) {
-        StatsCalculator.buildPerformedLiftsIndex(workouts, outlierSetIds, prTimeRange = prTimeRange)
+    val equipment by LocalGym.current.equipment.collectAsState()
+    val formula = equipment.formula
+    var include by rememberSaveable { mutableStateOf(0) }
+    val trendSessions = remember(workouts, include) {
+        workouts.map { w -> w.copy(sets = w.sets.filter { it.tags and 24 and include.inv() == 0 }) }
     }
-
-    val filteredPerformedLifts = remember(performedLifts, liftSearchQuery) {
-        val q = liftSearchQuery.trim()
-        if (q.isEmpty()) {
-            performedLifts.take(25)
-        } else {
-            performedLifts.filter {
-                com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(
-                    q,
-                    it.exerciseName,
-                    it.muscleGroup.displayName
-                )
-            }.take(50)
+    val performedLifts by produceState<List<PerformedLiftSummary>>(emptyList(), trendSessions, outlierSetIds, prTimeRange, formula) {
+        value = withContext(Dispatchers.Default) {
+            StatsCalculator.buildPerformedLiftsIndex(trendSessions, outlierSetIds, prTimeRange = prTimeRange, formulaPreference = formula)
         }
     }
 
-    val selectedLiftProgress = remember(selectedLiftName, workouts, outlierSetIds) {
+    val liftQuery = liftSearchQuery.trim()
+    val lifts = performedLifts
+    val filteredPerformedLifts by produceState<List<PerformedLiftSummary>>(emptyList(), lifts, liftQuery) {
+        value = withContext(Dispatchers.Default) {
+            if (liftQuery.isEmpty()) lifts.take(25)
+            else lifts.asSequence().filter {
+                com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(
+                    liftQuery, it.exerciseName, it.muscleGroup.displayName
+                )
+            }.take(50).toList()
+        }
+    }
+
+    val selectedLiftProgress = remember(selectedLiftName, trendSessions, outlierSetIds, formula) {
         selectedLiftName?.let { name ->
             StatsCalculator.buildLiftProgress(
                 exerciseName = name,
-                completedWorkouts = workouts,
+                completedWorkouts = trendSessions,
+                formulaPreference = formula,
                 outlierSetIds = outlierSetIds
             )
         }
     }
 
-    val filteredWorkouts = remember(workouts, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            workouts
-        } else {
-            workouts.filter { w ->
-                w.workout.name.contains(q, ignoreCase = true) ||
-                    w.sets.any { it.exerciseName.contains(q, ignoreCase = true) }
+    val workoutQuery = searchQuery.trim()
+    val filteredWorkouts by produceState(workouts, workouts, workoutQuery) {
+        value = withContext(Dispatchers.Default) {
+            if (workoutQuery.isEmpty()) workouts
+            else workouts.filter { w ->
+                w.workout.name.contains(workoutQuery, ignoreCase = true) ||
+                    w.sets.any { it.exerciseName.contains(workoutQuery, ignoreCase = true) }
             }
         }
     }
@@ -222,6 +232,7 @@ fun HistoryChartsScreen(
         }
 
         if (subTab == HistoryChartsSubTab.OVERVIEW) {
+            item { StrengthCharts(workouts, measurements, weightUnit, include) { include = it } }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -827,7 +838,7 @@ private fun HistorySessionCard(
     }
 
     val cleanSets = remember(session.sets, outlierSetIds) {
-        session.sets.filterNot { it.id in outlierSetIds }
+        session.sets.filterNot { it.id in outlierSetIds || it.isWarmup }
     }
     val cleanVolumeKg = remember(cleanSets) {
         cleanSets.filter { it.isCompleted }.sumOf { it.weightKg * it.reps }
@@ -934,6 +945,7 @@ private fun HistorySessionCard(
 
         AnimatedVisibility(visible = expanded) {
             Column(modifier = Modifier.padding(top = 10.dp)) {
+                ShareCardButton(session, weightUnit)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(8.dp))
 
@@ -963,10 +975,12 @@ private fun HistorySessionCard(
                             val rpeDisplay = if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
                             " • RPE $rpeDisplay"
                         } ?: ""
-                        val prTag = if (s.isPr) "  🏆 PR" else ""
+                        val prTag = if (s.prMask != 0) " · " + com.antigravity.ironlog.util.StrengthAnalytics.badges(s.prMask, s.reps).joinToString(" · ")
+                            else if (s.isPr) "  🏆 PR" else ""
+                        val tags = com.antigravity.ironlog.util.LiftingMath.tagNames.filterIndexed { i, _ -> s.tags and (1 shl i) != 0 }
                         val outlierTag = if (isOutlier) " [OUTLIER EXCLUDED]" else ""
                         Text(
-                            text = "  #${s.setNumber}: $detail$rpeTag$prTag$outlierTag",
+                            text = "  #${s.setNumber}: $detail$rpeTag$prTag$outlierTag" + tags.joinToString("") { " · $it" },
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = if (s.isPr) FontWeight.Bold else FontWeight.Normal,
                             color = when {

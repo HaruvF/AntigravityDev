@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -170,7 +173,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     }
 
     IronLogTheme(themeMode = preferences.themeMode) {
-        CompositionLocalProvider(LocalFullScreenEffectController provides fullScreenFx) {
+        CompositionLocalProvider(LocalFullScreenEffectController provides fullScreenFx, com.antigravity.ironlog.ui.screens.LocalGym provides viewModel.gym) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
@@ -261,6 +264,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.TEMPLATES -> WorkoutScreen(
+                                previousPlans = viewModel.previousPlans.collectAsStateWithLifecycle().value,
                                 activeWorkout = activeWorkout,
                                 templates = templates,
                                 scheduledWorkouts = scheduledWorkouts,
@@ -328,9 +332,6 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onUpdateSet = { set, weight, reps ->
                                     viewModel.updateSetValues(set, weight, reps)
                                 },
-                                onEvaluateSetWillBePr = { set ->
-                                    viewModel.evaluateSetWillBePr(set)
-                                },
                                 onToggleSetCompleted = { viewModel.toggleSetCompleted(it) },
                                 onDeleteSet = { viewModel.deleteSet(it) },
                                 onRemoveExercise = { viewModel.removeExercise(it) },
@@ -367,6 +368,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.HISTORY_CHARTS -> HistoryChartsScreen(
+                                measurements = bodyMeasurements,
                                 workouts = completedWorkouts,
                                 outlierSetIds = outlierSetIds,
                                 stats = stats,
@@ -482,9 +484,25 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                     )
                 }
 
-                // Follow-up Prompt: Save custom non-template workout as a reusable template
                 pendingSaveAsTemplate?.let { finished ->
-                    SaveWorkoutAsTemplateDialog(
+                    val sourceId = finished.workout.sourceTemplateId
+                    if (sourceId != null) {
+                        val title = templates.firstOrNull { it.template.id == sourceId }?.template?.title
+                        AlertDialog(
+                            onDismissRequest = viewModel::dismissSaveAsTemplatePrompt,
+                            title = { Text("Update template?") },
+                            text = {
+                                Text("Apply this workout’s name, exercises, notes and set targets to “${title ?: finished.workout.name}”? " +
+                                    "Your workout is already logged. Other templates will stay the same.")
+                            },
+                            confirmButton = {
+                                TextButton(onClick = viewModel::confirmTemplateUpdate) { Text("Update template") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = viewModel::dismissSaveAsTemplatePrompt) { Text("Keep original") }
+                            }
+                        )
+                    } else SaveWorkoutAsTemplateDialog(
                         workout = finished,
                         existingFolders = preferences.templateFolders,
                         onConfirmSave = { title, folder ->

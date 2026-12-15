@@ -79,10 +79,7 @@ fun PostWorkoutSummaryDialog(
 ) {
     val tokens = LocalRpeThemeTokens.current
     var selectedRpe by remember(summary.finishedWorkout.workout.id) {
-        mutableIntStateOf(summary.hardestSet?.rpe?.toInt() ?: 0)
-    }
-    var secret11Unlocked by remember(summary.finishedWorkout.workout.id) {
-        mutableStateOf((summary.hardestSet?.rpe ?: 0.0) >= 10.0)
+        mutableStateOf(summary.hardestSet?.rpe?.takeIf { it in 5.0..10.0 } ?: 0.0)
     }
 
     Dialog(
@@ -188,7 +185,9 @@ fun PostWorkoutSummaryDialog(
                     }
                 }
 
-                // Auto-selected Hardest Set RPE Rater (1-10 + Secret 11)
+                com.antigravity.ironlog.ui.screens.ShareCardButton(summary.finishedWorkout, weightUnit)
+
+                // Hardest working set
                 summary.hardestSet?.let { hardest ->
                     Spacer(Modifier.height(14.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -215,88 +214,15 @@ fun PostWorkoutSummaryDialog(
                     )
                     Spacer(Modifier.height(10.dp))
 
-                    // Row 1: 1..5
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        (1..5).forEach { r ->
-                            RpePillButton(
-                                value = r,
-                                selected = selectedRpe == r,
-                                isSecret11 = false,
-                                onClick = { selectedRpe = r },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    // Row 2: 6..10
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        (6..10).forEach { r ->
-                            RpePillButton(
-                                value = r,
-                                selected = selectedRpe == r,
-                                isSecret11 = false,
-                                onClick = {
-                                    if (r == 10) {
-                                        if (selectedRpe == 10) {
-                                            secret11Unlocked = true
-                                        } else {
-                                            selectedRpe = 10
-                                            secret11Unlocked = true
-                                        }
-                                    } else {
-                                        selectedRpe = r
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    // Secret RPE 11 option revealed once the athlete dares to tap 10!
-                    AnimatedVisibility(visible = secret11Unlocked) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        ) {
-                            Surface(
-                                onClick = { selectedRpe = 11 },
-                                shape = tokens.chipShape,
-                                color = if (selectedRpe == 11) Color(0xFFFF1E27) else Color(0xFF2B0A0D),
-                                border = BorderStroke(
-                                    width = if (selectedRpe == 11) 2.5.dp else 1.5.dp,
-                                    color = if (selectedRpe == 11) CyberColors.GoldTrophy else Color(0xFFFF4D00)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
-                                        contentDescription = null,
-                                        tint = if (selectedRpe == 11) Color.White else CyberColors.GoldTrophy,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (selectedRpe == 11) "RPE 11 SELECTED — BEYOND FAILURE 🔥"
-                                        else "SECRET: PUSH TO RPE 11?",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 11.sp,
-                                        color = Color.White
-                                    )
-                                }
+                    (10..20).chunked(4).forEach { group ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            group.forEach { half ->
+                                val value = half / 2.0
+                                androidx.compose.material3.FilterChip(
+                                    selected = selectedRpe == value,
+                                    onClick = { selectedRpe = value },
+                                    label = { Text(value.toString()) }
+                                )
                             }
                         }
                     }
@@ -306,8 +232,8 @@ fun PostWorkoutSummaryDialog(
                 CyberButton(
                     onClick = {
                         val target = summary.hardestSet
-                        if (target != null && selectedRpe in 1..11) {
-                            onSaveRpe(target.id, selectedRpe.toDouble())
+                        if (target != null && selectedRpe in 5.0..10.0 && selectedRpe != target.rpe) {
+                            onSaveRpe(target.id, selectedRpe)
                         }
                         onDone()
                     },
@@ -320,46 +246,6 @@ fun PostWorkoutSummaryDialog(
     }
 }
 
-@Composable
-private fun RpePillButton(
-    value: Int,
-    selected: Boolean,
-    isSecret11: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = when {
-        isSecret11 -> Color(0xFFFF1E27)
-        value >= 9 -> MaterialTheme.colorScheme.secondary
-        value >= 7 -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.tertiary
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent else MaterialTheme.colorScheme.surfaceContainer)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(8.dp)
-            )
-            .clickable(onClick = onClick)
-    ) {
-        Text(
-            text = "$value",
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Black,
-            fontSize = 14.sp,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-/**
- * Prompt shown after closing the post-workout summary if the session did NOT originate from a template.
- */
 @Composable
 fun SaveWorkoutAsTemplateDialog(
     workout: WorkoutWithSets,

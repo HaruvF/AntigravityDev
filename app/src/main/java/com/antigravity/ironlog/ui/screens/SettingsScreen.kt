@@ -196,6 +196,7 @@ fun SettingsScreen(
         }
     }
 
+    var pendingJson by remember { mutableStateOf<String?>(null) }
     val importJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -208,7 +209,7 @@ fun SettingsScreen(
                         } ?: error("Unable to read file")
                     }
                 }.onSuccess { raw ->
-                    onImportJson(raw)
+                    pendingJson = raw
                 }.onFailure { err ->
                     onNotify("Could not read backup file: ${err.message}")
                 }
@@ -216,6 +217,9 @@ fun SettingsScreen(
         }
     }
 
+    pendingJson?.let { json ->
+        ConfirmRestore({ pendingJson = null }) { pendingJson = null; onImportJson(json) }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             contentPadding = PaddingValues(14.dp),
@@ -270,7 +274,7 @@ fun SettingsScreen(
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = "THEME SOUND EFFECTS",
+                                    text = "MUTE ALL SOUNDS",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -283,8 +287,8 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.width(8.dp))
                         Switch(
-                            checked = preferences.soundEffectsEnabled,
-                            onCheckedChange = onSetSoundEffectsEnabled
+                            checked = !preferences.soundEffectsEnabled,
+                            onCheckedChange = { onSetSoundEffectsEnabled(!it) }
                         )
                     }
 
@@ -743,11 +747,12 @@ fun SettingsScreen(
                 }
             }
 
+            item { EquipmentSettings(preferences.weightUnit, onNotify) }
             // 6. CSV Import, Backup & Sample Workout Pack Dropdown
             item {
                 CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                     Text(
-                        text = "CSV IMPORT & DATA BACKUP",
+                        text = "DATA & BACKUP",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -808,6 +813,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
 
+                    DatabaseTools(onNotify, onBuildJsonExport, onBuildCsvExport)
                     Text(
                         text = "LOAD SAMPLE WORKOUTS",
                         style = MaterialTheme.typography.labelSmall,

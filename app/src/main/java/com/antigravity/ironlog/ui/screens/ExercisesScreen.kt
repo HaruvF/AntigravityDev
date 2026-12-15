@@ -90,14 +90,7 @@ fun ExercisesScreen(
         com.antigravity.ironlog.util.ExerciseSearchEngine.buildPerformedKeys(personalRecords)
     }
 
-    val filtered = remember(catalog, searchQuery, selectedGroup, performedKeys) {
-        com.antigravity.ironlog.util.ExerciseSearchEngine.searchCatalog(
-            catalog = catalog,
-            query = searchQuery,
-            selectedGroup = selectedGroup,
-            performedKeys = performedKeys
-        )
-    }
+    val filtered = rememberCatalogResults(catalog, performedKeys, searchQuery, selectedGroup)
 
     val listState = rememberLazyListState()
     LaunchedEffect(searchQuery, selectedGroup) {

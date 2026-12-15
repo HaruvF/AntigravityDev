@@ -11,10 +11,23 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WorkoutDao {
+    @Query("SELECT * FROM equipment WHERE id = 1")
+    fun equipment(): Flow<Equipment?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveEquipment(value: Equipment)
+
+    @Query("""UPDATE workouts SET restEndsAt=:end, restTotal=:total, restPaused=:paused, restAnchor=:anchor
+        WHERE id=:id AND finishedAtEpochMs IS NULL""")
+    suspend fun saveRest(id: Long, end: Long?, total: Int, paused: Int, anchor: Long?)
+
 
     @Transaction
     @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
     fun observeActiveWorkout(): Flow<WorkoutWithSets?>
+
+    @Query("SELECT * FROM workouts WHERE id = :id AND finishedAtEpochMs IS NULL")
+    suspend fun activeById(id: Long): WorkoutEntity?
 
     @Transaction
     @Query("SELECT * FROM workouts WHERE finishedAtEpochMs IS NOT NULL ORDER BY startedAtEpochMs DESC")
@@ -66,8 +79,21 @@ interface WorkoutDao {
     @Insert
     suspend fun insertWorkout(workout: WorkoutEntity): Long
 
-    @Update
-    suspend fun updateWorkout(workout: WorkoutEntity)
+    @Query("UPDATE workouts SET name = :name WHERE id = :id")
+    suspend fun renameWorkout(id: Long, name: String)
+
+    @Query("UPDATE workouts SET restEndsAt=NULL, restPaused=0, restAnchor=NULL, restTotal=0, finishedAtEpochMs = :now, durationSeconds = :duration WHERE id = :id")
+    suspend fun markFinished(id: Long, now: Long, duration: Long)
+
+    @Transaction
+    @Query("SELECT * FROM workouts WHERE id = :id")
+    suspend fun getWorkout(id: Long): WorkoutWithSets
+
+    @Transaction
+    suspend fun finishWorkout(id: Long, now: Long, duration: Long): WorkoutWithSets {
+        markFinished(id, now, duration)
+        return getWorkout(id)
+    }
 
     @Delete
     suspend fun deleteWorkout(workout: WorkoutEntity)
@@ -84,8 +110,15 @@ interface WorkoutDao {
     @Update
     suspend fun updateSet(set: ExerciseSetEntity)
 
-    @Query("UPDATE exercise_sets SET rpe = :rpe WHERE id = :setId")
-    suspend fun updateSetRpe(setId: Long, rpe: Double)
+    @Query("UPDATE exercise_sets SET weightKg = :weight, reps = :reps WHERE id = :id")
+    suspend fun updateSetTargets(id: Long, weight: Double, reps: Int)
+
+    @Query("SELECT * FROM exercise_sets WHERE id=:id")
+    suspend fun findSet(id: Long): ExerciseSetEntity?
+
+    @Query("""SELECT * FROM exercise_sets WHERE exerciseName=:name AND isCompleted=1
+        AND id != :id AND (tags & 1)=0 AND (completedAtEpochMs IS NULL OR completedAtEpochMs <= :time)""")
+    suspend fun priorSets(name: String, id: Long, time: Long): List<ExerciseSetEntity>
 
     @Query("UPDATE exercise_sets SET isPr = :isPr WHERE id = :setId")
     suspend fun updateSetPr(setId: Long, isPr: Boolean)
@@ -98,7 +131,7 @@ interface WorkoutDao {
         SELECT COUNT(*) FROM exercise_sets es
         INNER JOIN workouts w ON w.id = es.workoutId
         WHERE w.finishedAtEpochMs IS NOT NULL
-          AND es.isCompleted = 1
+          AND es.isCompleted = 1 AND (es.tags & 1) = 0
           AND LOWER(es.exerciseName) = LOWER(:exerciseName)
         """
     )

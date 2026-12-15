@@ -85,9 +85,9 @@ object TemplateDefaultsHelper {
     fun encodeSetPlans(plans: List<TemplateSetPlan>): String {
         if (plans.isEmpty()) return ""
         return plans.joinToString(";") { set ->
-            val r = set.reps.coerceIn(1, 100)
+            val r = set.reps.coerceAtLeast(0)
             val w = set.weightKg.coerceAtLeast(0.0)
-            String.format(Locale.US, "%d:%.2f", r, w)
+            "$r:$w"
         }
     }
 
@@ -102,7 +102,7 @@ object TemplateDefaultsHelper {
             val parsed = trimmed.split(";").mapNotNull { entry ->
                 val parts = entry.split(":")
                 if (parts.size != 2) return@mapNotNull null
-                val reps = parts[0].trim().toIntOrNull()?.coerceIn(1, 100) ?: return@mapNotNull null
+                val reps = parts[0].trim().toIntOrNull()?.coerceAtLeast(0) ?: return@mapNotNull null
                 val weight = parts[1].trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: return@mapNotNull null
                 TemplateSetPlan(reps = reps, weightKg = weight)
             }

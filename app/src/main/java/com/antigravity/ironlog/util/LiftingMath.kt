@@ -1,0 +1,91 @@
+package com.antigravity.ironlog.util
+
+import com.antigravity.ironlog.data.local.Equipment
+import com.antigravity.ironlog.data.local.ExerciseSetEntity
+import com.antigravity.ironlog.data.local.WorkoutWithSets
+import kotlin.math.*
+
+object LiftingMath {
+    val tagNames = listOf("Warmup", "Top Set", "Backoff", "Paused", "Beltless", "Failure")
+    const val WARMUP = 1
+    const val TOP = 2
+    const val BACKOFF = 4
+    const val VARIATIONS = 8 or 16
+
+    // RTS-style chart, indexed by repetitions to failure (reps + reps in reserve).
+    private val percentages = doubleArrayOf(100.0,95.5,92.2,89.2,86.3,83.7,81.1,78.6,76.2,73.9,70.7,68.0)
+    fun fraction(reps: Int, rpe: Double): Double {
+        val index = (reps.coerceAtLeast(1) - 1 + 10 - rpe.coerceIn(5.0,10.0))
+        val i = index.toInt()
+        if (i >= percentages.lastIndex) return 0.68 * 42 / (31 + index)
+        return (percentages[i] + (index - i) * (percentages[i+1] - percentages[i])) / 100
+    }
+
+    fun estimate(set: ExerciseSetEntity, formula: String): Double {
+        if (set.isWarmup || set.reps < 1 || set.weightKg <= 0) return 0.0
+        val w = set.weightKg
+        val r = set.reps
+        val base = if (r == 1) w else when (formula) {
+            "Brzycki" -> w * 36 / (37 - r.coerceAtMost(30))
+            "Epley" -> w * (1 + r / 30.0)
+            "Wathan" -> 100 * w / (48.8 + 53.8 * exp(-0.075 * r))
+            else -> StatsCalculator.calculateOneRepMaxKg(w, r, StatsCalculator.selectOneRepMaxFormula(set.exerciseName))
+        }
+        return base * fraction(r, 10.0) / fraction(r, set.rpe ?: 10.0)
+    }
+
+    data class Load(val total: Double, val side: List<Double>)
+    // Bounded subset sum. Greedy fails on limited or unusual plate inventories.
+    fun load(target: Double, prefs: Equipment): Load {
+        val inventory = prefs.plates.split(",").map {
+            it.substringBefore(":").toDouble() to it.substringAfter(":").toInt() / 2
+        }.sortedByDescending { it.first }
+        val goal = (target - prefs.barKg).coerceAtLeast(0.0) / 2
+        val limit = ((goal + (inventory.firstOrNull()?.first ?: 0.0)) * 1000).roundToLong()
+        val sums = mutableMapOf(0L to emptyList<Double>())
+        for ((plate, pairs) in inventory) {
+            val grams = (plate * 1000).roundToLong()
+            val before = sums.toMap()
+            for ((sum, path) in before) {
+                for (n in 1..pairs) {
+                    val next = sum + grams * n
+                    if (next > limit) break
+                    if ((sums[next]?.size ?: Int.MAX_VALUE) > path.size + n)
+                        sums[next] = path + List(n) { plate }
+                }
+            }
+        }
+        val side = sums.values.minWith(compareBy<List<Double>>({ abs(it.sum() - goal) }, { it.sum() }, { it.size }))
+        return Load(prefs.barKg + 2 * side.sum(), side)
+    }
+
+    fun warmups(target: Double, prefs: Equipment) = listOf(0.0 to 10, 0.5 to 5, 0.7 to 3, 0.85 to 1)
+        .map { (proportion, reps) -> load(target * proportion, prefs).total to reps }
+        .distinctBy { it.first }.filter { it.first < target - 0.001 }
+
+    fun ghosts(active: WorkoutWithSets, history: List<WorkoutWithSets>): Map<Long, ExerciseSetEntity> {
+        val template = active.workout.sourceTemplateId ?: return emptyMap()
+        val past = history.filter { it.workout.sourceTemplateId == template && it.workout.finishedAtEpochMs != null }
+            .sortedByDescending { it.workout.finishedAtEpochMs }
+        return buildMap {
+            active.sets.filterNot { it.isWarmup }.groupBy { it.exerciseOrder to it.exerciseName }.forEach { (slot, rows) ->
+                val prior = past.firstNotNullOfOrNull { w ->
+                    w.completedSets.filter { it.exerciseOrder == slot.first && it.exerciseName == slot.second }
+                        .sortedBy { it.setNumber }.ifEmpty { null }
+                }.orEmpty()
+                rows.sortedBy { it.setNumber }.zip(prior).forEach { (now, old) -> put(now.id, old) }
+            }
+        }
+    }
+
+    fun restAfter(set: ExerciseSetEntity, all: List<ExerciseSetEntity>): Boolean {
+        val group = set.supersetGroupId ?: return true
+        if (set.isWarmup) return false
+        val members = all.filter { it.supersetGroupId == group && !it.isWarmup }.groupBy { it.exerciseName }
+        val round = members[set.exerciseName].orEmpty().count { it.setNumber < set.setNumber }
+        return members.values.all { rows ->
+            val item = rows.sortedBy { it.setNumber }.getOrNull(round)
+            item == null || item.id == set.id || item.isCompleted
+        }
+    }
+}

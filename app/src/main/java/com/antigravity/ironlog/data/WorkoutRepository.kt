@@ -18,10 +18,12 @@ import com.antigravity.ironlog.data.local.WorkoutWithSets
 import com.antigravity.ironlog.data.model.MuscleGroup
 import com.antigravity.ironlog.data.model.SampleWorkoutPack
 import com.antigravity.ironlog.data.model.TemplateExerciseDraft
+import com.antigravity.ironlog.data.model.TemplateSetPlan
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.util.BodyMetricsCalculator
 import com.antigravity.ironlog.util.ExerciseDeduplicator
 import com.antigravity.ironlog.util.PrEvaluator
+import com.antigravity.ironlog.util.WorkoutPlans
 import kotlinx.coroutines.flow.Flow
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -108,10 +110,6 @@ class WorkoutRepository(
 
     suspend fun clearScheduledDate(dateIso: String) {
         dao.deleteScheduledWorkout(dateIso)
-    }
-
-    suspend fun updateSetRpe(setId: Long, rpe: Double) {
-        dao.updateSetRpe(setId, rpe)
     }
 
     suspend fun hasPerformedExercise(exerciseName: String): Boolean {
@@ -231,6 +229,7 @@ class WorkoutRepository(
                     defaultSets = plans.size.coerceIn(1, 12),
                     defaultReps = plans.last().reps.coerceIn(1, 100),
                     defaultWeightKg = plans.maxOf { it.weightKg }.coerceAtLeast(0.0),
+                    notes = ex.notes,
                     setPlanSpec = com.antigravity.ironlog.util.TemplateDefaultsHelper.encodeSetPlans(plans)
                 )
             }
@@ -266,6 +265,7 @@ class WorkoutRepository(
                     defaultSets = plans.size.coerceIn(1, 12),
                     defaultReps = plans.last().reps.coerceIn(1, 100),
                     defaultWeightKg = plans.maxOf { it.weightKg }.coerceAtLeast(0.0),
+                    notes = ex.notes,
                     setPlanSpec = com.antigravity.ironlog.util.TemplateDefaultsHelper.encodeSetPlans(plans)
                 )
             }
@@ -348,8 +348,6 @@ class WorkoutRepository(
         )
         val sets = buildList {
             template.exercises.sortedBy { it.orderIndex }.forEachIndexed { exIdx, ex ->
-                val performedBefore = hasPerformedExercise(ex.exerciseName)
-                val hasCustomSetPlan = ex.setPlanSpec.isNotBlank()
                 val plans = com.antigravity.ironlog.util.TemplateDefaultsHelper.decodeSetPlans(
                     spec = ex.setPlanSpec,
                     fallbackSets = ex.defaultSets,
@@ -357,24 +355,15 @@ class WorkoutRepository(
                     fallbackWeightKg = ex.defaultWeightKg
                 )
                 plans.forEachIndexed { idx, plan ->
-                    val initWeight = when {
-                        hasCustomSetPlan -> plan.weightKg
-                        performedBefore -> plan.weightKg
-                        else -> 0.0
-                    }
-                    val initReps = when {
-                        hasCustomSetPlan -> plan.reps
-                        performedBefore -> plan.reps
-                        else -> 12
-                    }
                     add(
                         ExerciseSetEntity(
                             workoutId = workoutId,
                             exerciseName = ex.exerciseName,
                             muscleGroup = ex.muscleGroup,
                             setNumber = idx + 1,
-                            reps = initReps,
-                            weightKg = initWeight,
+                            reps = plan.reps,
+                            weightKg = plan.weightKg,
+                            notes = ex.notes,
                             exerciseOrder = exIdx,
                             isCompleted = false
                         )
@@ -411,6 +400,10 @@ class WorkoutRepository(
                 reps = s.reps,
                 weightKg = s.weightKg,
                 durationSeconds = s.durationSeconds,
+                tags = s.tags,
+                supersetGroupId = s.supersetGroupId,
+                originalExercise = s.originalExercise,
+                originalMuscle = s.originalMuscle,
                 notes = s.notes,
                 exerciseOrder = orderByName[s.exerciseName] ?: s.exerciseOrder,
                 isCompleted = false,
@@ -427,20 +420,7 @@ class WorkoutRepository(
         customTitle: String? = null,
         folderName: String = ""
     ): Long {
-        val drafts = source.sets
-            .groupBy { it.exerciseName }
-            .map { (name, sets) ->
-                val group = MuscleGroup.fromNameOrDefault(sets.first().muscleGroup)
-                val topWeight = sets.maxOfOrNull { it.weightKg } ?: 0.0
-                val avgReps = sets.map { it.reps }.average().toInt().coerceAtLeast(1)
-                TemplateExerciseDraft(
-                    name = name,
-                    muscleGroup = group,
-                    defaultSets = sets.size.coerceIn(1, 10),
-                    defaultReps = avgReps,
-                    defaultWeightKg = topWeight
-                )
-            }
+        val drafts = WorkoutPlans.drafts(source)
         return createCustomTemplate(
             title = customTitle?.trim()?.takeIf { it.isNotEmpty() } ?: source.workout.name,
             subtitle = "Saved from Workout",
@@ -450,18 +430,13 @@ class WorkoutRepository(
     }
 
     suspend fun renameWorkout(workout: WorkoutEntity, newName: String) {
-        dao.updateWorkout(workout.copy(name = newName.trim().ifEmpty { workout.name }))
+        dao.renameWorkout(workout.id, newName.trim().ifEmpty { workout.name })
     }
 
-    suspend fun finishWorkout(workout: WorkoutEntity) {
+    suspend fun finishWorkout(workout: WorkoutEntity): WorkoutWithSets {
         val now = System.currentTimeMillis()
         val elapsedSec = ((now - workout.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
-        dao.updateWorkout(
-            workout.copy(
-                finishedAtEpochMs = now,
-                durationSeconds = elapsedSec
-            )
-        )
+        return dao.finishWorkout(workout.id, now, elapsedSec)
     }
 
     suspend fun discardWorkout(workoutId: Long) {
@@ -472,8 +447,7 @@ class WorkoutRepository(
         workoutId: Long,
         exerciseName: String,
         muscleGroup: MuscleGroup,
-        defaultWeightKg: Double = 20.0,
-        defaultReps: Int = 10
+        previous: List<TemplateSetPlan> = emptyList()
     ) {
         val existing = dao.getSetsForExercise(workoutId, exerciseName)
         val nextSetNumber = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
@@ -485,25 +459,24 @@ class WorkoutRepository(
             val distinctCount = allSets.map { it.exerciseName }.distinct().size
             maxOf((allSets.maxOfOrNull { it.exerciseOrder } ?: -1) + 1, distinctCount)
         }
-        val (resolvedWeight, resolvedReps) = if (lastSet != null) {
-            lastSet.weightKg to lastSet.reps
-        } else {
-            val performedBefore = hasPerformedExercise(exerciseName)
-            if (performedBefore) defaultWeightKg to defaultReps else 0.0 to 12
-        }
-        dao.insertSet(
+        val targets = if (lastSet != null) {
+            listOf(TemplateSetPlan(lastSet.reps, lastSet.weightKg))
+        } else previous.ifEmpty { listOf(TemplateSetPlan(12, 0.0)) }
+        dao.insertSets(targets.mapIndexed { index, plan ->
             ExerciseSetEntity(
                 workoutId = workoutId,
                 exerciseName = exerciseName,
                 muscleGroup = muscleGroup.name,
-                setNumber = nextSetNumber,
-                reps = resolvedReps,
-                weightKg = resolvedWeight,
+                setNumber = nextSetNumber + index,
+                reps = plan.reps,
+                weightKg = plan.weightKg,
                 notes = lastSet?.notes.orEmpty(),
-                exerciseOrder = order,
-                isCompleted = false
+                supersetGroupId = lastSet?.supersetGroupId,
+                originalExercise = lastSet?.originalExercise,
+                originalMuscle = lastSet?.originalMuscle,
+                exerciseOrder = order
             )
-        )
+        })
     }
 
     suspend fun moveExerciseInWorkout(workoutId: Long, exerciseName: String, delta: Int) {
@@ -544,7 +517,7 @@ class WorkoutRepository(
     ) {
         val existing = dao.getSetsForExercise(workoutId, suggestion.exerciseName)
             .sortedBy { it.setNumber }
-        val pending = existing.filter { !it.isCompleted }
+        val pending = existing.filter { !it.isCompleted && !it.isWarmup }
         val inheritedNote = existing.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
         val inheritedOrder = existing.firstOrNull()?.exerciseOrder ?: 0
 
@@ -674,8 +647,8 @@ class WorkoutRepository(
         }
     }
 
-    suspend fun updateSet(set: ExerciseSetEntity) {
-        dao.updateSet(set)
+    suspend fun updateSetTargets(id: Long, weight: Double, reps: Int) {
+        dao.updateSetTargets(id, weight, reps)
     }
 
     suspend fun deleteSet(set: ExerciseSetEntity) {

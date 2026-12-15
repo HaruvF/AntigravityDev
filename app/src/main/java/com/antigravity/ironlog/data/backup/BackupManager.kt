@@ -114,7 +114,7 @@ object BackupManager {
     ): String {
         val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
         val sb = StringBuilder()
-        sb.appendLine("workout_name,date,duration_min,exercise,muscle_group,set_number,reps,weight,unit,completed")
+        sb.appendLine("workout_name,date,duration_min,exercise,muscle_group,set_number,reps,weight,unit,completed,rpe,tags,superset,notes")
         for (item in workouts.sortedByDescending { it.workout.startedAtEpochMs }) {
             val formattedDate = dateFormatter.format(
                 Instant.ofEpochMilli(item.workout.startedAtEpochMs).atZone(zoneId)
@@ -133,7 +133,7 @@ object BackupManager {
                         "",
                         "",
                         weightUnit.symbol,
-                        ""
+                        "", "", "", "", ""
                     ).joinToString(",")
                 )
             } else {
@@ -150,7 +150,9 @@ object BackupManager {
                             set.reps.toString(),
                             convertedWeight.toString(),
                             weightUnit.symbol,
-                            set.isCompleted.toString()
+                            set.isCompleted.toString(),
+                            set.rpe?.toString().orEmpty(), set.tags.toString(),
+                            escapeCsv(set.supersetGroupId.orEmpty()), escapeCsv(set.notes)
                         ).joinToString(",")
                     )
                 }

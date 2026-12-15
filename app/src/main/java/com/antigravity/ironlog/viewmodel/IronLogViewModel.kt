@@ -37,10 +37,10 @@ import com.antigravity.ironlog.util.CoachChatEngine
 import com.antigravity.ironlog.util.CoachChatMessage
 import com.antigravity.ironlog.util.CoachWorkoutBlueprint
 import com.antigravity.ironlog.util.DailyMaintenanceSummary
-import com.antigravity.ironlog.util.ExerciseDeduplicator
+import com.antigravity.ironlog.util.WorkoutPlans
+import com.antigravity.ironlog.util.RestActions
 import com.antigravity.ironlog.util.OutlierFilter
 import com.antigravity.ironlog.util.OverloadSuggestion
-import com.antigravity.ironlog.util.PrEvaluator
 import com.antigravity.ironlog.util.ProgressiveOverloadEngine
 import com.antigravity.ironlog.util.StatsCalculator
 import com.antigravity.ironlog.util.SuggestionActionType
@@ -103,6 +103,10 @@ class IronLogViewModel(
     val completedWorkouts: StateFlow<List<WorkoutWithSets>> = repository.completedWorkouts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val previousPlans = completedWorkouts.map { WorkoutPlans.history(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     val exerciseCatalog: StateFlow<List<ExerciseCatalogEntity>> = repository.exerciseCatalog
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -161,15 +165,23 @@ class IronLogViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
+    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 6)
+    val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
+
+    private val database = getApplication<com.antigravity.ironlog.IronLogApplication>().database
+    val gym = GymActions(database, viewModelScope, activeWorkout, completedWorkouts) { _snackbarMessages.tryEmit(it) }
+
     val stats: StateFlow<WorkoutStatsSummary> = combine(
         completedWorkouts,
         catalogLookup,
-        preferences.map { it.prTimeRange }.distinctUntilChanged()
-    ) { workouts, lookup, prRange ->
+        preferences.map { it.prTimeRange }.distinctUntilChanged(),
+        gym.equipment.map { it.formula }.distinctUntilChanged()
+    ) { workouts, lookup, prRange, formula ->
         StatsCalculator.calculate(
             completedWorkouts = workouts,
             catalogLookup = lookup,
-            prTimeRange = prRange
+            prTimeRange = prRange,
+            formulaPreference = formula
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -281,19 +293,23 @@ class IronLogViewModel(
             )
         )
 
-    private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 6)
-    val snackbarMessages: SharedFlow<String> = _snackbarMessages.asSharedFlow()
-
+    private val archive = com.antigravity.ironlog.data.backup.DatabaseArchive(database)
     val restTimerController = RestTimerController(
+        persist = { state ->
+            activeWorkout.value?.workout?.id?.let { id ->
+                viewModelScope.launch {
+                    database.workoutDao().saveRest(id, state.endsAt, state.totalSeconds,
+                        if (state.isRunning) 0 else state.remainingSeconds, state.anchorSetId)
+                    RestActions.schedule(getApplication(), id, state.endsAt)
+                }
+            }
+        },
         scope = viewModelScope,
         onTimerFinished = {
             vibrateRestFinished()
-            com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.TIMER_DONE)
-            WorkoutNotificationManager.postRestTimerFinishedNotification(
-                context = getApplication(),
-                activeWorkout = activeWorkout.value,
-                weightUnit = preferences.value.weightUnit
-            )
+            activeWorkout.value?.workout?.id?.let { id ->
+                viewModelScope.launch { RestActions.handle(getApplication(), RestActions.EXPIRE, id) }
+            }
             _snackbarMessages.tryEmit("LET'S GOOO!! 🔥 REST OVER — GET UNDER THE BAR")
         }
     )
@@ -308,6 +324,12 @@ class IronLogViewModel(
             delay(900L)
             checkAndTriggerWeeklySummaryIfDue()
             checkNewMonthCalendarCopyIfDue()
+        }
+        viewModelScope.launch {
+            activeWorkout.map { it?.workout }.distinctUntilChanged().collectLatest { w ->
+                restTimerController.restore(w?.restEndsAt, w?.restTotal ?: 0, w?.restPaused ?: 0, w?.restAnchor)
+                if (w?.restEndsAt != null) RestActions.schedule(getApplication(), w.id, w.restEndsAt)
+            }
         }
         // Only run the 1s notification updater on Dispatchers.Default while a workout is actually live
         viewModelScope.launch(Dispatchers.Default) {
@@ -823,27 +845,22 @@ class IronLogViewModel(
     }
 
     fun finishActiveWorkout() {
-        val snapshot = activeWorkout.value ?: return
-        val current = snapshot.workout
-        val now = System.currentTimeMillis()
-        val elapsedSec = ((now - current.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
+        val current = activeWorkout.value?.workout ?: return
         com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.WORKOUT_START)
         viewModelScope.launch {
             restTimerController.skip()
-            repository.finishWorkout(current)
+            val finishedSnapshot = repository.finishWorkout(current)
             WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
 
-            val finishedSnapshot = snapshot.copy(
-                workout = current.copy(
-                    finishedAtEpochMs = now,
-                    durationSeconds = elapsedSec
-                )
-            )
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { archive.roll(getApplication<android.app.Application>().getDir("backups", 0)) }
+                    .onFailure { _snackbarMessages.emit("Workout saved. Local backup failed.") }
+            }
             val completedSets = finishedSnapshot.completedSets
             val hardestSet = completedSets
                 .filter { it.weightKg > 0.0 || it.reps > 0 }
                 .maxWithOrNull(compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps })
-                ?: finishedSnapshot.sets.maxWithOrNull(compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps })
+                ?: finishedSnapshot.sets.filterNot { it.isWarmup }.maxWithOrNull(compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps })
             val priorThisWeek = WeeklySummaryCalculator.countWorkoutsThisWeek(
                 completedWorkouts.value.filter { it.workout.id != current.id }
             )
@@ -853,7 +870,7 @@ class IronLogViewModel(
 
             _postWorkoutSummary.value = PostWorkoutSummaryData(
                 finishedWorkout = finishedSnapshot,
-                durationSeconds = elapsedSec,
+                durationSeconds = finishedSnapshot.workout.durationSeconds,
                 completedSetsCount = completedSets.size,
                 totalVolumeKg = finishedSnapshot.totalVolumeKg,
                 prsHitCount = completedSets.count { it.isPr },
@@ -869,8 +886,8 @@ class IronLogViewModel(
 
     fun ratePostWorkoutHardestSetRpe(setId: Long, rpe: Double) {
         viewModelScope.launch {
-            repository.updateSetRpe(setId, rpe)
-            val label = if (rpe >= 11.0) "RPE 11 UNLOCKED 🔥" else "RPE ${rpe.roundToInt()} saved"
+            gym.rateFinished(setId, rpe)
+            val label = "RPE $rpe saved"
             _snackbarMessages.emit(label)
         }
     }
@@ -878,9 +895,20 @@ class IronLogViewModel(
     fun dismissPostWorkoutSummary() {
         val current = _postWorkoutSummary.value
         _postWorkoutSummary.value = null
-        if (current != null && !current.wasFromTemplate && current.finishedWorkout.sets.isNotEmpty()) {
-            _pendingSaveAsTemplateWorkout.value = current.finishedWorkout
+        val finished = current?.finishedWorkout ?: return
+        val source = workoutTemplates.value.firstOrNull { it.template.id == finished.workout.sourceTemplateId }
+        if ((!current.wasFromTemplate && finished.sets.isNotEmpty()) ||
+            (source != null && WorkoutPlans.changed(finished, source))) {
+            _pendingSaveAsTemplateWorkout.value = finished
         }
+    }
+
+    fun confirmTemplateUpdate() {
+        val finished = _pendingSaveAsTemplateWorkout.value ?: return
+        _pendingSaveAsTemplateWorkout.value = null
+        val template = workoutTemplates.value.firstOrNull { it.template.id == finished.workout.sourceTemplateId } ?: return
+        val source = template.template
+        updateTemplate(source.id, finished.workout.name, source.subtitle, WorkoutPlans.drafts(finished, template), source.folderName)
     }
 
     fun confirmSaveFinishedAsTemplate(customTitle: String, folderName: String) {
@@ -924,7 +952,7 @@ class IronLogViewModel(
     fun addExerciseToActiveWorkout(name: String, muscleGroup: MuscleGroup) {
         val workoutId = activeWorkout.value?.workout?.id ?: return
         viewModelScope.launch {
-            repository.addExerciseToWorkout(workoutId, name, muscleGroup)
+            repository.addExerciseToWorkout(workoutId, name, muscleGroup, previousPlans.value[name.lowercase()].orEmpty())
         }
     }
 
@@ -935,7 +963,7 @@ class IronLogViewModel(
             repository.addCustomExercise(trimmed, muscleGroup)
             val workoutId = activeWorkout.value?.workout?.id
             if (workoutId != null) {
-                repository.addExerciseToWorkout(workoutId, trimmed, muscleGroup)
+                repository.addExerciseToWorkout(workoutId, trimmed, muscleGroup, previousPlans.value[trimmed.lowercase()].orEmpty())
             }
         }
     }
@@ -994,26 +1022,23 @@ class IronLogViewModel(
         }
     }
 
-    private fun hasPerformedExerciseInHistory(exerciseName: String): Boolean {
-        val targetKey = ExerciseDeduplicator.canonicalKey(exerciseName)
-        return completedWorkouts.value.any { w ->
-            w.completedSets.any { ExerciseDeduplicator.canonicalKey(it.exerciseName) == targetKey }
-        }
-    }
-
     fun updateSetValues(set: ExerciseSetEntity, weightInDisplayUnit: Double, reps: Int) {
         val unit = preferences.value.weightUnit
         val cleanDisplayWeight = weightInDisplayUnit.coerceAtLeast(0.0)
         val cleanReps = reps.coerceAtLeast(0)
-        val weightKg = unit.toKg(cleanDisplayWeight)
+        // Editing only reps must not round a stored weight through the display unit.
+        val displayed = unit.formatInput(set.weightKg).toDoubleOrNull() ?: 0.0
+        val weightKg = if (cleanDisplayWeight == displayed) set.weightKg else unit.toKg(cleanDisplayWeight)
         if (set.setNumber > 1) {
             manuallyEditedSetIds.add(set.id)
         }
         viewModelScope.launch {
-            repository.updateSet(set.copy(weightKg = weightKg, reps = cleanReps))
+            if (set.isCompleted) gym.editCompleted(set.id, weightKg, cleanReps)
+            else repository.updateSetTargets(set.id, weightKg, cleanReps)
 
             // First-time exercise auto-cascade: Set 1 weight (+20%) & reps (-30%) applied to next uncompleted sets
-            if (set.setNumber == 1 && cleanDisplayWeight > 0.0 && cleanReps > 0 && !hasPerformedExerciseInHistory(set.exerciseName)) {
+            if (set.setNumber == 1 && cleanDisplayWeight > 0.0 && cleanReps > 0 &&
+                activeWorkout.value?.workout?.sourceTemplateId == null && set.exerciseName.lowercase() !in previousPlans.value) {
                 val activeSets = activeWorkout.value?.sets
                     ?.filter { it.exerciseName == set.exerciseName && it.setNumber > 1 && !it.isCompleted && it.id !in manuallyEditedSetIds }
                     .orEmpty()
@@ -1023,47 +1048,23 @@ class IronLogViewModel(
                     val nextWeightKg = unit.toKg(nextDisplayWeight.coerceAtLeast(0.0))
                     val nextReps = (cleanReps * 0.70).roundToInt().coerceAtLeast(1)
                     activeSets.forEach { nextSet ->
-                        repository.updateSet(
-                            nextSet.copy(
-                                weightKg = nextWeightKg,
-                                reps = nextReps
-                            )
-                        )
+                        repository.updateSetTargets(nextSet.id, nextWeightKg, nextReps)
                     }
                 }
             }
         }
     }
 
-    fun evaluateSetWillBePr(set: ExerciseSetEntity): Boolean {
-        val activeSets = activeWorkout.value?.sets.orEmpty()
-        val catalogEntry = exerciseCatalog.value.firstOrNull {
-            it.name.equals(set.exerciseName, ignoreCase = true)
-        }
-        return PrEvaluator.isSetNewPr(
-            candidate = set,
-            completedWorkouts = completedWorkouts.value,
-            earlierCompletedSetsInCurrentWorkout = activeSets.filter { it.isCompleted && it.id != set.id },
-            catalogEntry = catalogEntry,
-            prTimeRange = preferences.value.prTimeRange
-        )
-    }
-
     fun toggleSetCompleted(set: ExerciseSetEntity) {
         val newCompleted = !set.isCompleted
-        val isNewPr = if (newCompleted) evaluateSetWillBePr(set) else false
         if (newCompleted) {
             com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.SET_CHECK)
         }
         viewModelScope.launch {
-            repository.updateSet(
-                set.copy(
-                    isCompleted = newCompleted,
-                    completedAtEpochMs = if (newCompleted) System.currentTimeMillis() else null,
-                    isPr = isNewPr
-                )
-            )
-            if (newCompleted && preferences.value.autoStartRestTimer) {
+            val saved = gym.complete(set.id, newCompleted) ?: return@launch
+            if (saved.isPr) vibrateRestFinished(longArrayOf(0, 45, 50, 80, 60, 170))
+            if (newCompleted && preferences.value.autoStartRestTimer &&
+                com.antigravity.ironlog.util.LiftingMath.restAfter(set, activeWorkout.value?.sets.orEmpty())) {
                 val restSec = preferences.value.restSecondsForExercise(set.exerciseName)
                 restTimerController.start(restSec, anchorSetId = set.id)
             }
@@ -1237,13 +1238,21 @@ class IronLogViewModel(
         }
     }
 
-    suspend fun buildJsonExport(): String = repository.exportJson()
+    suspend fun buildJsonExport(): String = kotlinx.coroutines.withContext(Dispatchers.IO) { archive.snapshot().toString() }
 
     suspend fun buildCsvExport(): String = repository.exportCsv(preferences.value.weightUnit)
 
     fun importJsonBackup(rawJson: String) {
         viewModelScope.launch {
-            val result = repository.importJson(rawJson)
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching {
+                    val data = org.json.JSONObject(rawJson)
+                    if (data.has("schema")) {
+                        archive.restore(data)
+                        data.getJSONArray("workouts").length()
+                    } else repository.importJson(rawJson).getOrThrow()
+                }
+            }
             result.onSuccess { count ->
                 _snackbarMessages.emit("Restored $count workouts from JSON backup")
             }.onFailure { err ->
@@ -1263,7 +1272,7 @@ class IronLogViewModel(
         _snackbarMessages.tryEmit(message)
     }
 
-    private fun vibrateRestFinished() {
+    private fun vibrateRestFinished(pattern: LongArray = longArrayOf(0, 180, 100, 180)) {
         runCatching {
             val context = getApplication<Application>()
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1274,7 +1283,7 @@ class IronLogViewModel(
                 context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
             vibrator?.vibrate(
-                VibrationEffect.createWaveform(longArrayOf(0, 180, 100, 180), -1)
+                VibrationEffect.createWaveform(pattern, -1)
             )
         }
     }

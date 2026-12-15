@@ -1,0 +1,130 @@
+package com.antigravity.ironlog.data.backup
+
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.withTransaction
+import com.antigravity.ironlog.data.local.IronLogDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Copies logical rows so WAL contents are included and the live Room connection stays open. */
+class DatabaseArchive(private val room: IronLogDatabase) {
+    private val tables = listOf("workouts", "exercise_catalog", "workout_templates", "equipment",
+        "body_measurements", "weight_logs", "scheduled_workouts", "template_exercises", "exercise_sets")
+    private val db get() = room.openHelper.writableDatabase
+
+    private fun rows(cursor: Cursor) = cursor.use {
+        val result = JSONArray()
+        while (it.moveToNext()) {
+            val row = JSONObject()
+            it.columnNames.forEachIndexed { i, key ->
+                row.put(key, when (it.getType(i)) {
+                    Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
+                    Cursor.FIELD_TYPE_INTEGER -> it.getLong(i)
+                    Cursor.FIELD_TYPE_FLOAT -> it.getDouble(i)
+                    else -> it.getString(i)
+                })
+            }
+            result.put(row)
+        }
+        result
+    }
+
+    suspend fun snapshot(): JSONObject = room.withTransaction {
+        JSONObject().apply {
+            put("schema", db.version)
+            tables.forEach { put(it, rows(db.query("SELECT * FROM $it"))) }
+        }
+    }
+
+    private fun fields(table: String) = db.query("SELECT * FROM $table LIMIT 0").use { it.columnNames.toList() }
+
+    private fun validateSettings(data: JSONObject) {
+        val settings = data.getJSONArray("equipment")
+        require(settings.length() <= 1)
+        if (settings.length() == 0) return
+        val row = settings.getJSONObject(0)
+        require(row.getInt("id") == 1 && row.getInt("cycleLength") in 1..100)
+        require(row.getDouble("incrementKg") in 0.001..500.0 && row.getDouble("barKg") in 0.001..500.0)
+        val plates = row.getString("plates").split(",")
+        require(plates.size <= 30)
+        for (pair in plates) {
+            require(pair.substringBefore(":").toDouble() in 0.001..500.0 && pair.substringAfter(":").toInt() in 2..100)
+        }
+    }
+
+    private fun insert(data: JSONObject, execute: (String, Array<Any?>) -> Unit) {
+        require(data.getInt("schema") == db.version) { "Backup schema differs from this app" }
+        for (table in tables) {
+            val columns = fields(table)
+            val sql = "INSERT INTO $table (${columns.joinToString()}) VALUES (${columns.joinToString { "?" }})"
+            val records = data.getJSONArray(table)
+            for (i in 0 until records.length()) {
+                val row = records.getJSONObject(i)
+                require(row.length() == columns.size && columns.all { row.has(it) })
+                execute(sql, columns.map { if (row.isNull(it)) null else row.get(it) }.toTypedArray())
+            }
+        }
+    }
+
+    suspend fun exportDb(file: File) = withContext(Dispatchers.IO) {
+        val data = snapshot()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { target ->
+            target.beginTransaction()
+            try {
+                db.query("SELECT tbl_name,sql FROM sqlite_master WHERE type IN ('table','index') AND sql IS NOT NULL ORDER BY type DESC").use {
+                    while (it.moveToNext()) if (it.getString(0) in tables) target.execSQL(it.getString(1))
+                }
+                insert(data) { sql, values -> target.execSQL(sql, values) }
+                target.version = db.version
+                target.setTransactionSuccessful()
+            } finally { target.endTransaction() }
+        }
+    }
+
+    suspend fun validate(file: File): JSONObject = withContext(Dispatchers.IO) {
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { source ->
+            require(source.version == db.version && source.isDatabaseIntegrityOk) { "Invalid database or schema version" }
+            source.rawQuery("PRAGMA foreign_key_check", null).use { require(!it.moveToFirst()) }
+            val result = JSONObject().put("schema", source.version)
+            for (table in tables) {
+                val expected = rows(db.query("PRAGMA table_info($table)"))
+                val actual = rows(source.rawQuery("PRAGMA table_info($table)", null))
+                fun signature(info: JSONArray) = (0 until info.length()).map {
+                    val col = info.getJSONObject(it)
+                    listOf("name", "type", "notnull", "pk").map { key -> col.getString(key) }
+                }.sortedBy { it.first() }
+                require(signature(actual) == signature(expected)) { "Incompatible $table" }
+                result.put(table, rows(source.rawQuery("SELECT * FROM $table", null)))
+            }
+            validateSettings(result)
+            result
+        }
+    }
+
+    suspend fun restore(data: JSONObject) = room.withTransaction {
+        require(data.getInt("schema") == db.version)
+        validateSettings(data)
+        tables.asReversed().forEach { db.execSQL("DELETE FROM $it") }
+        insert(data) { sql, values -> db.execSQL(sql, values) }
+        db.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) }
+        db.query("SELECT count(*) FROM workouts WHERE finishedAtEpochMs IS NULL").use {
+            require(it.moveToFirst() && it.getInt(0) <= 1)
+        }
+        Unit
+    }
+
+    suspend fun roll(folder: File) = withContext(Dispatchers.IO) {
+        folder.mkdirs()
+        val tmp = File.createTempFile("snapshot", ".tmp", folder)
+        try {
+            tmp.writeText(snapshot().toString())
+            check(tmp.renameTo(File(folder, "workout-${System.currentTimeMillis()}.json")))
+            folder.listFiles().orEmpty().filter { it.extension == "json" }
+                .sortedByDescending { it.name }.drop(5).forEach { it.delete() }
+        } finally { tmp.delete() }
+    }
+}

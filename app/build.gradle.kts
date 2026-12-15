@@ -13,6 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "com.antigravity.ironlog"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = 26
         targetSdk = 35
         versionCode = 18
@@ -25,6 +26,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("sideBySide").isPresent) {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+                manifestPlaceholders["appLabel"] = "RPE 11 Preview"
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -125,6 +125,24 @@ object ExerciseDeduplicator {
         "with", "on", "the", "a", "an", "of", "to", "in", "exercise", "using", "version", "machine"
     )
 
+    private val normalizationRules = listOf(
+        Regex("""\bdb\b""") to "dumbbell",
+        Regex("""\bbb\b""") to "barbell",
+        Regex("""\bez[\s-]*bar\b""") to "ezbar",
+        Regex("""\bone[\s-]*arm\b""") to "singlearm",
+        Regex("""\bsingle[\s-]*arm\b""") to "singlearm",
+        Regex("""\bone[\s-]*leg(ged)?\b""") to "singleleg",
+        Regex("""\bsingle[\s-]*leg(ged)?\b""") to "singleleg",
+        Regex("""\bpull[\s-]*ups?\b""") to "pullup",
+        Regex("""\bchin[\s-]*ups?\b""") to "chinup",
+        Regex("""\bpush[\s-]*ups?\b""") to "pushup",
+        Regex("""\bsit[\s-]*ups?\b""") to "situp",
+        Regex("""\bstep[\s-]*ups?\b""") to "stepup",
+        Regex("""\bmedium\s+grip\b""") to "",
+        Regex("""\bstandard\b""") to "",
+        Regex("""[^a-z0-9]+""") to " "
+    )
+
     /**
      * Order-independent, singular/plural & punctuation-normalized key so
      * "Deadlift (Barbell)" and "Barbell Deadlift" produce the exact same key.
@@ -134,23 +152,8 @@ object ExerciseDeduplicator {
         explicitAliases[s]?.let { aliasTarget ->
             s = aliasTarget.lowercase(Locale.US)
         }
-        s = s
-            .replace(Regex("""\bdb\b"""), "dumbbell")
-            .replace(Regex("""\bbb\b"""), "barbell")
-            .replace(Regex("""\bez[\s-]*bar\b"""), "ezbar")
-            .replace(Regex("""\bone[\s-]*arm\b"""), "singlearm")
-            .replace(Regex("""\bsingle[\s-]*arm\b"""), "singlearm")
-            .replace(Regex("""\bone[\s-]*leg(ged)?\b"""), "singleleg")
-            .replace(Regex("""\bsingle[\s-]*leg(ged)?\b"""), "singleleg")
-            .replace(Regex("""\bpull[\s-]*ups?\b"""), "pullup")
-            .replace(Regex("""\bchin[\s-]*ups?\b"""), "chinup")
-            .replace(Regex("""\bpush[\s-]*ups?\b"""), "pushup")
-            .replace(Regex("""\bsit[\s-]*ups?\b"""), "situp")
-            .replace(Regex("""\bstep[\s-]*ups?\b"""), "stepup")
-            .replace(Regex("""\bmedium\s+grip\b"""), "")
-            .replace(Regex("""\bstandard\b"""), "")
-            .replace(Regex("""[^a-z0-9]+"""), " ")
-            .trim()
+        for ((pattern, replacement) in normalizationRules) s = pattern.replace(s, replacement)
+        s = s.trim()
 
         val tokens = s.split(" ")
             .filter { it.isNotEmpty() && it !in stopWords }

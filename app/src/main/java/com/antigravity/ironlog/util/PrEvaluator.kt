@@ -25,7 +25,7 @@ object PrEvaluator {
         prTimeRange: PrTimeRange = PrTimeRange.ALL_TIME,
         nowEpochMs: Long = System.currentTimeMillis()
     ): Boolean {
-        if (candidate.weightKg <= 0.0 || candidate.reps <= 0) return false
+        if (candidate.isWarmup || candidate.weightKg <= 0.0 || candidate.reps <= 0) return false
 
         val candidateKey = ExerciseDeduplicator.canonicalKey(candidate.exerciseName)
         val cutoffEpochMs: Long? = when (prTimeRange) {
@@ -50,7 +50,7 @@ object PrEvaluator {
         // Earlier completed sets in THIS workout for the same exercise
         val currentSessionPrior = earlierCompletedSetsInCurrentWorkout.filter { s ->
             s.id != candidate.id &&
-                s.isCompleted &&
+                !s.isWarmup && s.isCompleted &&
                 s.weightKg > 0.0 &&
                 s.reps > 0 &&
                 ExerciseDeduplicator.canonicalKey(s.exerciseName) == candidateKey

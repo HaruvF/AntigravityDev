@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -28,7 +26,7 @@ import com.antigravity.ironlog.viewmodel.RestTimerState
 object WorkoutNotificationManager {
 
     private const val CHANNEL_ACTIVE_WORKOUT = "rpe11_active_workout"
-    private const val CHANNEL_REST_DONE = "rpe11_rest_done_lets_go_v2"
+    private const val CHANNEL_REST_DONE = "rpe11_rest_complete_v3"
     private const val NOTIF_ID_ACTIVE_WORKOUT = 1101
     private const val NOTIF_ID_REST_DONE = 1102
 
@@ -48,18 +46,13 @@ object WorkoutNotificationManager {
         }
         nm.createNotificationChannel(activeChannel)
 
-        val soundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.sfx_rest_lets_go}")
-        val audioAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
         val restChannel = NotificationChannel(
             CHANNEL_REST_DONE,
-            "Rest Timer Complete (LET'S GOOO!)",
+            "Rest Timer Complete",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Alerts you with a LET'S GOOO! sound when your rest timer finishes"
-            setSound(soundUri, audioAttrs)
+            description = "Rest alerts with app-controlled theme audio"
+            setSound(null, null)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 220, 100, 260)
         }
@@ -144,7 +137,14 @@ object WorkoutNotificationManager {
             .setContentIntent(openAppPendingIntent(context))
 
         if (isResting) {
-            // Depleting progress bar: starts full (totalSeconds) and drains down to 0
+            restTimerState.endsAt?.takeIf { restTimerState.isRunning }?.let { end ->
+                val id = activeWorkout.workout.id
+                builder.setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
+                    .setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(1L))
+                    .setContentText(nextSetLine).setStyle(NotificationCompat.BigTextStyle().bigText(nextSetLine))
+                    .addAction(0, "+30s", RestActions.action(context, RestActions.ADD, id))
+                    .addAction(0, "Skip", RestActions.action(context, RestActions.SKIP, id))
+            }
             builder.setProgress(restTimerState.totalSeconds, restTimerState.remainingSeconds, false)
         } else {
             builder.setProgress(0, 0, false)
@@ -174,7 +174,6 @@ object WorkoutNotificationManager {
         } else {
             "Get back under the bar!"
         }
-        val soundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.sfx_rest_lets_go}")
 
         val notif = NotificationCompat.Builder(context, CHANNEL_REST_DONE)
             .setSmallIcon(R.drawable.rpe11_launcher_fg)
@@ -184,7 +183,6 @@ object WorkoutNotificationManager {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
-            .setSound(soundUri)
             .setVibrate(longArrayOf(0, 220, 100, 260))
             .setContentIntent(openAppPendingIntent(context))
             .build()

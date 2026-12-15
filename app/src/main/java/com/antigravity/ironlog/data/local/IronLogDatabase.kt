@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
+        Equipment::class,
         WorkoutEntity::class,
         ExerciseSetEntity::class,
         ExerciseCatalogEntity::class,
@@ -18,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WeightLogEntity::class,
         ScheduledWorkoutEntity::class
     ],
-    version = 9,
+    version = 12,
     exportSchema = false
 )
 abstract class IronLogDatabase : RoomDatabase() {
@@ -74,6 +75,37 @@ abstract class IronLogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE template_exercises ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercise_sets ADD COLUMN tags INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE exercise_sets ADD COLUMN supersetGroupId TEXT")
+                db.execSQL("ALTER TABLE exercise_sets ADD COLUMN originalExercise TEXT")
+                db.execSQL("ALTER TABLE exercise_sets ADD COLUMN originalMuscle TEXT")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN restEndsAt INTEGER")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN restTotal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN restPaused INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN restAnchor INTEGER")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS equipment (
+                    id INTEGER NOT NULL PRIMARY KEY, barKg REAL NOT NULL, plates TEXT NOT NULL,
+                    incrementKg REAL NOT NULL, formula TEXT NOT NULL, cycleLength INTEGER NOT NULL,
+                    female INTEGER NOT NULL, equipped INTEGER NOT NULL)""")
+            }
+        }
+
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercise_sets ADD COLUMN prMask INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE exercise_sets ADD COLUMN prDelta REAL NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_exercise_sets_exerciseName_isCompleted ON exercise_sets(exerciseName,isCompleted)")
+            }
+        }
+
         fun getInstance(context: Context): IronLogDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -81,8 +113,7 @@ abstract class IronLogDatabase : RoomDatabase() {
                     IronLogDatabase::class.java,
                     "ironlog.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                     .build()
                     .also { INSTANCE = it }
             }

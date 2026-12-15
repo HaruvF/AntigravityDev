@@ -290,12 +290,27 @@ private fun Modifier.moltenForgedCardSurface(
         }
     )
 
-    val grainCount = if (isCtaButton) 18 else 32
-    val grainX = FloatArray(grainCount) { i -> (((i * 97 + 13) % 100) / 100f) * w }
-    val grainY = FloatArray(grainCount) { i -> (((i * 53 + 29) % 100) / 100f) * h }
-    val grainR = FloatArray(grainCount) { i -> (0.9f + (i % 3) * 0.7f).dp.toPx() }
-    val warmAshColor = Color(0x0CFFD6B0)
-    val darkSlagColor = Color(0x0E000000)
+    // Batch the pores into two paths. Larger flakes cluster along the scorched edges.
+    val random = kotlin.random.Random(311)
+    val slag = Path()
+    val ash = Path()
+    val scale = 1.dp.toPx()
+    repeat(if (isCtaButton) 44 else 190) { i ->
+        val x = random.nextFloat() * w
+        val depth = random.nextFloat()
+        val y = if (i % 2 == 0) h * depth * depth else h * (1f - depth * depth)
+        val r = scale * (0.25f + random.nextFloat() * (1.5f - depth))
+        with(if (i % 4 == 0) ash else slag) {
+            moveTo(x - r, y)
+            quadraticTo(x, y - r, x + 1.8f * r, y - r * 0.4f)
+            quadraticTo(x, y + r, x - r, y)
+            close()
+        }
+    }
+    val scorch = Brush.verticalGradient(
+        0f to Color(0xAA080505), 0.09f to Color(0x55320D08),
+        0.28f to Color.Transparent, 0.76f to Color.Transparent, 1f to Color(0xBC050404)
+    )
 
     data class CachedBloom(val center: Offset, val radius: Float, val brush: Brush)
     val bloomSpecs = if (isCtaButton) {
@@ -348,12 +363,12 @@ private fun Modifier.moltenForgedCardSurface(
     } else {
         emptyList()
     }
-    val fissureOuterColor = CyberColors.MagmaCrimsonHalo.copy(alpha = 0.55f)
-    val fissureMidColor = CyberColors.MagmaOrangeGlow.copy(alpha = 0.72f)
+    val fissureOuterColor = CyberColors.MagmaCrimsonHalo.copy(alpha = 0.28f)
+    val fissureMidColor = CyberColors.MagmaOrangeGlow.copy(alpha = 0.46f)
     val fissureCoreColor = CyberColors.LavaCore.copy(alpha = 0.82f)
     val fissureOuterPx = 8.dp.toPx()
-    val fissureMidPx = 3.2.dp.toPx()
-    val fissureCorePx = 1.1.dp.toPx()
+    val fissureMidPx = 2.dp.toPx()
+    val fissureCorePx = 0.65.dp.toPx()
 
     val rimStart = Offset(10.dp.toPx(), 1.5.dp.toPx())
     val rimEnd = Offset((w - 10.dp.toPx()).coerceAtLeast(10f), 1.5.dp.toPx())
@@ -366,8 +381,8 @@ private fun Modifier.moltenForgedCardSurface(
         w = w,
         h = h,
         inset = 1.dp.toPx(),
-        cornerR = (if (isCtaButton) 8.dp else 10.dp).toPx(),
-        amplitudePx = (if (isCtaButton) 0.9.dp else 1.2.dp).toPx()
+        cornerR = (if (isCtaButton) 15.dp else 20.dp).toPx(),
+        amplitudePx = (if (isCtaButton) 0.45.dp else 0.7.dp).toPx()
     )
     val outerGlowStroke = Stroke(width = if (isCtaButton) 3.4.dp.toPx() else 2.2.dp.toPx(), join = StrokeJoin.Round)
     val innerRimStroke = Stroke(width = 1.1.dp.toPx(), join = StrokeJoin.Round)
@@ -394,21 +409,17 @@ private fun Modifier.moltenForgedCardSurface(
 
     onDrawBehind {
         val pulse = pulseState?.value ?: 0.55f
-        val bloomAlpha = if (isCtaButton) (0.72f + 0.28f * pulse).coerceIn(0f, 1f) else 0.92f
+        val bloomAlpha = if (isCtaButton) (0.72f + 0.28f * pulse).coerceIn(0f, 1f) else 0.65f
 
         drawRect(brush = obsidianBrush)
-
-        for (i in 0 until grainCount) {
-            drawCircle(
-                color = if (i % 3 == 0) warmAshColor else darkSlagColor,
-                radius = grainR[i],
-                center = Offset(grainX[i], grainY[i])
-            )
-        }
 
         for (b in cachedBlooms) {
             drawCircle(brush = b.brush, radius = b.radius, center = b.center, alpha = bloomAlpha)
         }
+
+        drawRect(scorch)
+        drawPath(slag, Color(0x65030101))
+        drawPath(ash, Color(0x26FFBB82))
 
         for ((path, wScale) in fissures) {
             drawPath(path, fissureOuterColor, style = Stroke(fissureOuterPx * wScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
