@@ -84,7 +84,7 @@ object ExerciseDbLoader {
                     val isCompound = (item.mechanic ?: "").equals("compound", ignoreCase = true)
                     val equip = (item.equipment ?: "bodyweight").trim()
                     val met = estimateMet(cat, isCompound, equip, group)
-                    val instr = item.instructions.map { it.trim() }.filter { it.isNotEmpty() }.take(5).joinToString("\n")
+                    val instr = item.instructions.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
                     val sec = item.secondaryMuscles.take(4).joinToString(", ") {
                         it.replaceFirstChar { c -> c.uppercase() }
                     }

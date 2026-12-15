@@ -75,7 +75,8 @@ import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.AchievementItem
 import com.antigravity.ironlog.util.AchievementsOverview
-import com.antigravity.ironlog.util.ExercisePersonalRecord
+import com.antigravity.ironlog.util.StatsCalculator
+import com.antigravity.ironlog.data.local.ExerciseSetEntity
 import kotlin.math.roundToInt
 
 @Composable
@@ -83,7 +84,7 @@ fun ProfileScreen(
     athleteName: String,
     measurements: List<BodyMeasurementEntity>,
     weightLogs: List<WeightLogEntity>,
-    personalRecords: List<ExercisePersonalRecord>,
+    heaviestSets: Map<String, ExerciseSetEntity>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     achievements: AchievementsOverview,
     pinnedLiftNames: List<String>,
@@ -118,25 +119,8 @@ fun ProfileScreen(
     val currentHeightCm = latestBio?.heightCm
     val currentBfPct = latestBio?.estimatedBodyFatPct
 
-    // Resolve each pinned lift query to the user's highest clean PR in the selected PR window
-    val showcasedLifts = remember(pinnedLiftNames, personalRecords) {
-        val activePrs = personalRecords.filter { it.maxWeightKg > 0.0 }
-        pinnedLiftNames.take(3).map { query ->
-            val q = query.lowercase()
-            val exact = activePrs.firstOrNull { it.exerciseName.equals(query, ignoreCase = true) }
-            val matched = exact ?: activePrs
-                .filter { pr ->
-                    val n = pr.exerciseName.lowercase()
-                    when (q) {
-                        "bench press" -> n.contains("bench press") && !n.contains("dumbbell")
-                        "squat" -> n.contains("squat") && !n.contains("dumbbell") && !n.contains("goblet") && !n.contains("bulgarian")
-                        "deadlift" -> n.contains("deadlift") && !n.contains("dumbbell") && !n.contains("romanian") && !n.contains("rdl")
-                        else -> n.contains(q)
-                    }
-                }
-                .maxByOrNull { it.maxWeightKg }
-            query to matched
-        }
+    val showcasedLifts = remember(pinnedLiftNames, heaviestSets) {
+        pinnedLiftNames.take(3).map { label -> label to heaviestSets[StatsCalculator.profileKey(label)] }
     }
 
     // Resolve 3 featured achievements (user-chosen or auto top 3 unlocked by trophy rank)
@@ -319,7 +303,7 @@ fun ProfileScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "HIGHEST WEIGHT // TOP 3 LIFTS",
+                            text = "ALL-TIME HIGHEST WEIGHT",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -368,9 +352,9 @@ fun ProfileScreen(
                             )
                             Text(
                                 text = if (pr != null) {
-                                    "Top set: ${weightUnit.format(pr.maxWeightKg)} × ${pr.repsAtMaxWeight} reps"
+                                    if (pr.reps == 1) "1 rep" else "${pr.reps} reps"
                                 } else {
-                                    "No clean sets logged yet"
+                                    "No weighted sets logged yet"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -381,21 +365,13 @@ fun ProfileScreen(
                         Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = pr?.let { weightUnit.format(it.maxWeightKg) } ?: "--",
+                                text = pr?.let { weightUnit.format(it.weightKg) } ?: "--",
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 18.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1
                             )
-                            if (pr != null) {
-                                Text(
-                                    text = "1RM ${weightUnit.format(pr.estimatedOneRepMaxKg)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    maxLines = 1
-                                )
-                            }
                         }
                     }
                 }
@@ -550,7 +526,7 @@ fun ProfileScreen(
     if (showEditLiftsDialog) {
         SelectThreeExercisesDialog(
             initialSelected = pinnedLiftNames,
-            personalRecords = personalRecords,
+            heaviestSets = heaviestSets,
             catalog = exerciseCatalog,
             onDismiss = { showEditLiftsDialog = false },
             onConfirm = { chosen ->
@@ -717,7 +693,7 @@ private fun BioStatTile(
 @Composable
 private fun SelectThreeExercisesDialog(
     initialSelected: List<String>,
-    personalRecords: List<ExercisePersonalRecord>,
+    heaviestSets: Map<String, ExerciseSetEntity>,
     catalog: List<ExerciseCatalogEntity>,
     onDismiss: () -> Unit,
     onConfirm: (List<String>) -> Unit
@@ -725,8 +701,8 @@ private fun SelectThreeExercisesDialog(
     val selected = remember { mutableStateListOf<String>().apply { addAll(initialSelected.take(3)) } }
     var query by remember { mutableStateOf("") }
 
-    val allOptions = remember(personalRecords, catalog) {
-        val prNames = personalRecords.map { it.exerciseName }
+    val allOptions = remember(heaviestSets, catalog) {
+        val prNames = heaviestSets.values.map { it.exerciseName }
         val catNames = catalog.map { it.name }
         (prNames + listOf("Bench Press", "Squat", "Deadlift") + catNames).distinct()
     }

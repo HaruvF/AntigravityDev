@@ -73,10 +73,39 @@ data class WorkoutStatsSummary(
     val weeklyBuckets: List<WeeklyChartBucket>,
     val muscleGroupBreakdown: List<MuscleGroupStat>,
     val personalRecords: List<ExercisePersonalRecord>,
+    val heaviestSets: Map<String, ExerciseSetEntity>,
     val weeklyMuscleRecords: List<WeeklyMuscleRecord>
 )
 
 object StatsCalculator {
+
+    // Only collapse spelling variants and equivalent lifts. Equipment and variations matter.
+    fun profileKey(name: String): String {
+        val key = name.trim().lowercase().replace(Regex("[() -]+"), " ").trim()
+        return when (key) {
+            "bench", "bench press barbell", "barbell bench press", "flat barbell bench press",
+            "barbell bench press medium grip", "bench press powerlifting" -> "bench press"
+            "back squat", "barbell back squat", "squat barbell", "back squat barbell", "barbell squat" -> "squat"
+            "conventional deadlift", "barbell deadlift", "deadlift barbell" -> "deadlift"
+            else -> key
+        }
+    }
+
+    fun heaviestSets(history: List<WorkoutWithSets>): Map<String, ExerciseSetEntity> {
+        val best = mutableMapOf<String, ExerciseSetEntity>()
+        val keys = mutableMapOf<String, String>()
+        for (session in history) {
+            if (session.workout.finishedAtEpochMs == null) continue
+            for (set in session.completedSets) {
+                if (set.reps <= 0 || !set.weightKg.isFinite() || set.weightKg <= 0) continue
+                val key = keys.getOrPut(set.exerciseName) { profileKey(set.exerciseName) }
+                val record = best[key]
+                if (record == null || set.weightKg > record.weightKg ||
+                    (set.weightKg == record.weightKg && set.reps > record.reps)) best[key] = set
+            }
+        }
+        return best
+    }
 
     private val powerliftingCompoundKeywords = listOf(
         "squat", "bench press", "deadlift", "overhead press", "military press",
@@ -326,6 +355,7 @@ object StatsCalculator {
             weeklyBuckets = weeklyBuckets,
             muscleGroupBreakdown = muscleBreakdown,
             personalRecords = prList,
+            heaviestSets = heaviestSets(completedWorkouts),
             weeklyMuscleRecords = weeklyMuscleRecords
         )
     }

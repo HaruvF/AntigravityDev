@@ -248,7 +248,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 athleteName = preferences.athleteName,
                                 measurements = bodyMeasurements,
                                 weightLogs = weightLogs,
-                                personalRecords = stats.personalRecords,
+                                heaviestSets = stats.heaviestSets,
                                 exerciseCatalog = exerciseCatalog,
                                 achievements = achievements,
                                 pinnedLiftNames = preferences.profilePinnedLifts,

@@ -54,7 +54,7 @@ fun ExerciseDetailBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
     val accent = Color(group.accentHex)
-    val guidance = remember(exercise.name, userBodyWeightKg, userPr, weightUnit) {
+    val guidance = remember(exercise, userBodyWeightKg, userPr, weightUnit) {
         ExerciseGuidanceEngine.buildGuidance(exercise, userBodyWeightKg, userPr, weightUnit)
     }
 
@@ -160,6 +160,7 @@ fun ExerciseDetailBottomSheet(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(8.dp))
+                ExerciseFormAnimation(exercise.name)
                 guidance.defaultCues.forEachIndexed { idx, step ->
                     Text(
                         text = "${idx + 1}. $step",
@@ -168,7 +169,6 @@ fun ExerciseDetailBottomSheet(
                         modifier = Modifier.padding(vertical = 3.dp)
                     )
                 }
-                ExerciseFormAnimation(exercise.name)
             }
 
             if (showAddToWorkoutButton) {
