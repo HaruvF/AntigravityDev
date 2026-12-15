@@ -124,9 +124,6 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
         .setScale(4, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
     var bar by remember { mutableStateOf(display(prefs.barKg)) }
     var step by remember { mutableStateOf(display(prefs.incrementKg)) }
-    var plates by remember { mutableStateOf(prefs.plates.split(",").joinToString(",") {
-        display(it.substringBefore(":").toDouble()) + ":" + it.substringAfter(":")
-    }) }
     var days by remember { mutableStateOf(prefs.cycleLength.toString()) }
     var draft by remember { mutableStateOf(prefs) }
     var error by remember { mutableStateOf(false) }
@@ -134,7 +131,6 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(bar, { bar = it }, label = { Text("Bar weight") })
             OutlinedTextField(step, { step = it }, label = { Text("Quick increment") })
-            OutlinedTextField(plates, { plates = it }, label = { Text("Plates · weight:total count") })
             OutlinedTextField(days, { days = it }, label = { Text("Template days per cycle") })
             Text("Estimated max formula")
             Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -146,18 +142,13 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
                 FilterChip(draft.female, { draft = draft.copy(female = !draft.female) }, { Text(if (draft.female) "Female" else "Male") })
                 FilterChip(draft.equipped, { draft = draft.copy(equipped = !draft.equipped) }, { Text(if (draft.equipped) "Equipped" else "Classic") })
             }
-            if (error) Text("Check positive weights, plate counts (2–100) and cycle length (1–100).", color = MaterialTheme.colorScheme.error)
+            if (error) Text("Check positive weights and cycle length (1–100).", color = MaterialTheme.colorScheme.error)
         } },
         dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
         confirmButton = { TextButton(onClick = {
             val value = runCatching {
                 fun kg(raw: String) = unit.toKg(raw.trim().toDouble()).also { require(it in 0.001..500.0) }
-                val inventory = plates.split(",").also { require(it.size <= 30) }.joinToString(",") {
-                    val pair = it.trim().split(":")
-                    require(pair.size == 2 && pair.last().trim().toInt() in 2..100)
-                    "${kg(pair.first())}:${pair.last().trim()}"
-                }
-                draft.copy(barKg = kg(bar), incrementKg = kg(step), plates = inventory,
+                draft.copy(barKg = kg(bar), incrementKg = kg(step),
                     cycleLength = days.toInt().also { require(it in 1..100) })
             }.getOrNull()
             if (value == null) error = true else scope.launch {

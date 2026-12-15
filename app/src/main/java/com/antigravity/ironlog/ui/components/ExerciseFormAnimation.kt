@@ -3,6 +3,10 @@
 package com.antigravity.ironlog.ui.components
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import com.antigravity.ironlog.data.model.MuscleGroup
 import android.graphics.Canvas
 import android.graphics.Movie
 import android.os.SystemClock
@@ -26,6 +30,12 @@ import org.json.JSONObject
 private fun Context.demo(name: String): Movie? {
     val index = assets.open("forms.json").bufferedReader().use { JSONObject(it.readText()) }
     val key = when (val input = name.trim().lowercase()) {
+        "bench", "bench press", "barbell bench press" -> "barbell bench press - medium grip"
+        "squat", "back squat" -> "barbell squat"
+        "deadlift", "conventional deadlift" -> "barbell deadlift"
+        "pull-up", "pull up" -> "pullups"
+        "push-up", "push up" -> "pushups"
+        "overhead press" -> "standing military press"
         "arnold press" -> "arnold dumbbell press"
         "leg extension" -> "leg extensions"
         "lat pulldown" -> "wide-grip lat pulldown"
@@ -37,14 +47,21 @@ private fun Context.demo(name: String): Movie? {
 }
 
 @Composable
-fun ExerciseFormAnimation(exerciseName: String) {
+fun ExerciseFormAnimation(exerciseName: String, group: MuscleGroup) {
     val context = LocalContext.current
-    key(exerciseName) {
+    key(exerciseName, group) {
         val result by produceState<Movie?>(null) {
             value = withContext(Dispatchers.IO) { runCatching { context.demo(exerciseName) }.getOrNull() }
         }
         val movie = result
-        if (movie != null) Surface(Modifier.padding(top = 12.dp), shape = LocalRpeThemeTokens.current.cardShape,
+        if (movie == null) {
+            val focus by produceState<android.graphics.Bitmap?>(null, group) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching { context.assets.open("forms/${if (group == MuscleGroup.FULL_BODY) "CARDIO" else group.name}.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
+                }
+            }
+            focus?.let { Image(it.asImageBitmap(), "${group.displayName} muscle focus", Modifier.fillMaxWidth().aspectRatio(400f / 260)) }
+        } else Surface(Modifier.padding(top = 12.dp), shape = LocalRpeThemeTokens.current.cardShape,
             color = MaterialTheme.colorScheme.surfaceContainer) {
             AndroidView(factory = { FormView(it, movie, exerciseName) },
                 modifier = Modifier.fillMaxWidth().aspectRatio(movie.width().toFloat() / movie.height()))
@@ -55,7 +72,7 @@ fun ExerciseFormAnimation(exerciseName: String) {
 private class FormView(context: Context, private val movie: Movie, name: String) : View(context) {
     private val start = SystemClock.uptimeMillis()
     init {
-        contentDescription = "$name · start and finish positions"
+        contentDescription = "$name · movement demonstration"
         setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
 
@@ -67,7 +84,6 @@ private class FormView(context: Context, private val movie: Movie, name: String)
         canvas.scale(width.toFloat() / movie.width(), height.toFloat() / movie.height())
         movie.draw(canvas, 0f, 0f)
         canvas.restore()
-        // Generated GIFs have two equally timed frames.
-        postInvalidateDelayed((if (time < duration / 2) duration / 2 else duration) - time + 1L)
+        postInvalidateDelayed(40L)
     }
 }

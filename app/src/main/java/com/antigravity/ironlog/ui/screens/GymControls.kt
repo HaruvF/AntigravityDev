@@ -2,36 +2,23 @@ package com.antigravity.ironlog.ui.screens
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.antigravity.ironlog.data.local.*
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.util.LiftingMath
 import com.antigravity.ironlog.viewmodel.GymActions
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal val LocalGym = staticCompositionLocalOf<GymActions> { error("Missing workout actions") }
 
 @Composable
-private fun Pill(label: String, click: () -> Unit) {
-    Surface(onClick = click, shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-@Composable
 internal fun ExerciseTools(
-    sets: List<ExerciseSetEntity>, others: List<String>, unit: WeightUnit, barbell: Boolean,
+    sets: List<ExerciseSetEntity>, others: List<String>, unit: WeightUnit, barbell: Boolean, compound: Boolean,
     swap: () -> Unit, up: (() -> Unit)?, down: (() -> Unit)?, note: () -> Unit,
     inspect: () -> Unit, remove: () -> Unit
 ) {
@@ -47,7 +34,7 @@ internal fun ExerciseTools(
             @Composable fun action(label: String, click: () -> Unit) {
                 DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; click() })
             }
-            if (sets.none { it.isWarmup || it.isCompleted }) action("Generate warmup") { preview = true }
+            if (compound && sets.none { it.isCompleted }) action("Build warmup sets") { preview = true }
             action("Exercise notes", note)
             action("Form & muscles", inspect)
             if (sets.none { it.isCompleted }) action("Swap for today only", swap)
@@ -57,9 +44,13 @@ internal fun ExerciseTools(
             action("Remove exercise", remove)
         }
     }
-    if (preview) WarmupPreview(first.weightKg, unit, barbell, false, { preview = false }) {
-        gym.warmup(first, it)
-        preview = false
+    if (preview) {
+        val before = remember { sets.sortedBy { it.setNumber } }
+        val work = before.firstOrNull { !it.isWarmup } ?: before.first()
+        WarmupPreview(work.weightKg, unit, barbell, work.reps.takeIf { it > 0 } ?: 5, false, { preview = false }) {
+            gym.warmup(before, it)
+            preview = false
+        }
     }
     if (link) AlertDialog(onDismissRequest = { link = false }, title = { Text("Link superset") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -69,22 +60,17 @@ internal fun ExerciseTools(
 }
 
 @Composable
-internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit) {
+internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>) {
     val gym = LocalGym.current
-    val equipment by gym.equipment.collectAsState()
     val ghosts by gym.ghosts.collectAsState()
     val ghost = ghosts[set.id]
-    var open by remember { mutableStateOf(false) }
-    var plates by remember { mutableStateOf(false) }
+    var open by dialog
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val tags = LiftingMath.tagNames.filterIndexed { index, _ -> set.tags and (1 shl index) != 0 }
-        val effort = set.rpe?.let { "RPE $it" } ?: if (tags.isEmpty()) "RPE · Tags" else ""
-        Pill((tags + effort).filter { it.isNotBlank() }.joinToString(" · ")) { open = true }
+        val labels = tags + listOfNotNull(set.rpe?.let { "RPE $it" })
+        if (labels.isNotEmpty()) Text(labels.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
         if (!set.isCompleted) {
-            IconButton(onClick = { plates = true }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Rounded.FitnessCenter, "Load plates", Modifier.size(18.dp))
-            }
             if (ghost != null) {
                 TextButton(onClick = { gym.accept(set, ghost) }) {
                     Text("Use last · ${unit.format(ghost.weightKg)} × ${ghost.reps}" + (ghost.rpe?.let { " @ $it" } ?: ""))
@@ -102,8 +88,8 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit) {
             }
         }
     }
-    if (plates) PlateDialog(set, unit, equipment) { plates = false }
     if (open) {
+        val equipment by gym.equipment.collectAsState()
         var rir by remember { mutableStateOf(false) }
         var drop by remember { mutableIntStateOf(10) }
         var target by remember { mutableStateOf(false) }
@@ -152,30 +138,4 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit) {
                 }
             } }, confirmButton = { TextButton(onClick = { open = false }) { Text("Done") } })
     }
-}
-
-@Composable
-private fun PlateDialog(set: ExerciseSetEntity, unit: WeightUnit, equipment: Equipment, close: () -> Unit) {
-    val gym = LocalGym.current
-    val result by produceState<LiftingMath.Load?>(null, set.weightKg, equipment) {
-        value = withContext(Dispatchers.Default) { LiftingMath.load(set.weightKg, equipment) }
-    }
-    val load = result ?: return
-    AlertDialog(onDismissRequest = close, title = { Text("Plates per side") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Target ${unit.format(set.weightKg)} · bar ${unit.format(equipment.barKg)}")
-            Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.CenterStart) {
-                Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.outline))
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    load.side.forEachIndexed { index, kg ->
-                        Box(Modifier.width(20.dp).height((32 + 64 * kg / load.side.first()).dp)
-                            .background(if (index % 2 == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary, RoundedCornerShape(5.dp)))
-                    }
-                }
-            }
-            Text(load.side.groupingBy { it }.eachCount().entries.joinToString(" · ") { "${it.value} × ${unit.format(it.key)}" }.ifEmpty { "Empty bar" })
-            Text("Nearest load · ${unit.format(load.total)}")
-        } }, confirmButton = { TextButton(onClick = { gym.setLoad(set, load.total); close() }) { Text("Use load") } },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
 }

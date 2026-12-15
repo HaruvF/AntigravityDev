@@ -61,7 +61,6 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         dao.updateSet(s.copy(weightKg = ghost.weightKg, reps = ghost.reps, rpe = ghost.rpe))
     }
 
-    fun setLoad(set: ExerciseSetEntity, kg: Double) = edit(set) { _, s -> dao.updateSetTargets(s.id, kg, s.reps) }
     fun rate(set: ExerciseSetEntity, rpe: Double?) = edit(set) { _, s -> saveRated(s.copy(rpe = rpe)) }
 
     fun tag(set: ExerciseSetEntity, bit: Int) = edit(set) { _, s ->
@@ -70,18 +69,19 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         saveRated(s.copy(tags = tags))
     }
 
-    fun warmup(set: ExerciseSetEntity, ramp: List<Pair<Double, Int>>) = edit(set) { all, s ->
-        val rows = all.filter { it.exerciseName == s.exerciseName && it.exerciseOrder == s.exerciseOrder }
-        if (ramp.isEmpty() || s.weightKg != set.weightKg || rows.any { it.isWarmup || it.isCompleted }) {
-            notify("Sets changed. Review the exercise before adding warmups.")
-            return@edit
+    fun warmup(before: List<ExerciseSetEntity>, plan: List<com.antigravity.ironlog.data.model.TemplateSetPlan>) =
+        edit(before.first()) { all, s ->
+            val rows = all.filter { it.exerciseName == s.exerciseName && it.exerciseOrder == s.exerciseOrder }
+            if (plan.isEmpty() || rows.sortedBy { it.setNumber } != before || rows.any { it.isCompleted }) {
+                notify("Sets changed. Review the exercise before building warmups.")
+                return@edit
+            }
+            rows.forEach { dao.deleteSetById(it.id) }
+            dao.insertSets(plan.mapIndexed { i, p ->
+                s.copy(id = 0, setNumber = i + 1, weightKg = p.weightKg, reps = p.reps, tags = p.tags,
+                    rpe = null, isPr = false, prMask = 0, prDelta = 0.0)
+            })
         }
-        rows.forEach { dao.updateSet(it.copy(setNumber = it.setNumber + ramp.size)) }
-        dao.insertSets(ramp.mapIndexed { i, (kg, reps) ->
-            s.copy(id = 0, setNumber = i + 1, weightKg = kg, reps = reps, tags = 1, rpe = null,
-                isPr = false, prMask = 0, prDelta = 0.0)
-        })
-    }
 
     fun backoff(set: ExerciseSetEntity, kg: Double, reps: Int?, count: Int?) = edit(set) { all, s ->
         val rows = all.filter { it.exerciseName == s.exerciseName }.sortedBy { it.setNumber }

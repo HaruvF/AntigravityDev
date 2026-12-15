@@ -68,7 +68,6 @@ import java.util.Locale
  * - "YOU CRUSHED IT TODAY!"
  * - Workouts remaining this week toward weekly goal
  * - Auto-selects the hardest set (by weight) and asks the user to rate RPE 1–10
- *   with a SECRET RPE 11 option unlocked by tapping 10!
  */
 @Composable
 fun PostWorkoutSummaryDialog(

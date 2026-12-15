@@ -488,8 +488,11 @@ data class UserPreferences(
 data class TemplateSetPlan(
     val reps: Int = 10,
     val weightKg: Double = 0.0,
-    val isWarmup: Boolean = false
-)
+    val isWarmup: Boolean = false,
+    val workTag: Int = 0
+) {
+    val tags get() = if (isWarmup) 1 else workTag
+}
 
 data class TemplateExerciseDraft(
     val name: String,

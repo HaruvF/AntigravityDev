@@ -58,7 +58,7 @@ object TemplateDefaultsHelper {
         return plans.joinToString(";") { set ->
             val r = set.reps.coerceAtLeast(0)
             val w = set.weightKg.coerceAtLeast(0.0)
-            if (set.isWarmup) "$r:$w:w" else "$r:$w"
+            when (set.tags) { 1 -> "$r:$w:w"; 2 -> "$r:$w:t"; 4 -> "$r:$w:b"; else -> "$r:$w" }
         }
     }
 
@@ -72,10 +72,11 @@ object TemplateDefaultsHelper {
         if (trimmed.isNotEmpty()) {
             val parsed = trimmed.split(";").mapNotNull { entry ->
                 val parts = entry.split(":")
-                if (parts.size != 2 && !(parts.size == 3 && parts[2] == "w")) return@mapNotNull null
+                if (parts.size != 2 && !(parts.size == 3 && parts[2] in listOf("w", "t", "b"))) return@mapNotNull null
                 val reps = parts[0].trim().toIntOrNull()?.coerceAtLeast(0) ?: return@mapNotNull null
                 val weight = parts[1].trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: return@mapNotNull null
-                TemplateSetPlan(reps, weight, parts.size == 3)
+                val role = parts.getOrNull(2)
+                TemplateSetPlan(reps, weight, role == "w", when (role) { "t" -> 2; "b" -> 4; else -> 0 })
             }
             if (parsed.isNotEmpty()) return parsed
         }

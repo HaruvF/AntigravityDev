@@ -218,13 +218,12 @@ class IronLogViewModel(
     val overloadSuggestions: StateFlow<List<OverloadSuggestion>> = combine(
         completedWorkouts,
         catalogLookup,
-        preferences.map { it.weightUnit to it.rpe11ModeEnabled }.distinctUntilChanged()
-    ) { workouts, lookup, (unit, rpe11) ->
+        preferences.map { it.weightUnit }.distinctUntilChanged()
+    ) { workouts, lookup, unit ->
         ProgressiveOverloadEngine.generateSuggestions(
             completedWorkouts = workouts,
             catalogLookup = lookup,
             weightUnit = unit,
-            rpe11Mode = rpe11,
             limit = Int.MAX_VALUE
         )
     }.flowOn(Dispatchers.Default)
@@ -1194,20 +1193,6 @@ class IronLogViewModel(
         viewModelScope.launch {
             preferencesRepository.setCoachSuggestionFrequency(frequency)
             _snackbarMessages.emit("Coach frequency: ${frequency.label} (${frequency.description})")
-        }
-    }
-
-    fun setRpe11ModeEnabled(enabled: Boolean) {
-        if (enabled && achievements.value.platinumCount < 1) {
-            _snackbarMessages.tryEmit("Unlock at least 1 Platinum trophy to activate RPE 11 MODE")
-            return
-        }
-        viewModelScope.launch {
-            preferencesRepository.setRpe11ModeEnabled(enabled)
-            _snackbarMessages.emit(
-                if (enabled) "RPE 11 MODE ENGAGED // FAILURE EVERY SET"
-                else "RPE 11 MODE disengaged"
-            )
         }
     }
 

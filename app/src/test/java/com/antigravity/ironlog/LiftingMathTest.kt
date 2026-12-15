@@ -25,6 +25,23 @@ class LiftingMathTest {
             LiftingMath.warmups(25.0, Equipment(), false).map { it.first })
         assertTrue(LiftingMath.warmups(0.0, Equipment(), false).isEmpty())
     }
+    @Test fun rampWithBackoffsSurvivesTemplateRoundTrip() {
+        val plan = LiftingMath.rampPlan(100.0, 6, Equipment(), true, true)
+        assertEquals(listOf(20.0,40.0,60.0,80.0,100.0,85.0,85.0), plan.map { it.weightKg })
+        assertEquals(listOf(8,8,5,5,6,6,6), plan.map { it.reps })
+        assertEquals(listOf(1,1,1,1,2,4,4), plan.map { it.tags })
+        val helper = com.antigravity.ironlog.util.TemplateDefaultsHelper
+        assertEquals(plan, helper.decodeSetPlans(helper.encodeSetPlans(plan), 3, 5, 0.0))
+    }
+
+    @Test fun straightSetsAndUnusableLoads() {
+        val work = LiftingMath.rampPlan(75.0, 5, Equipment(), true, false).filterNot { it.isWarmup }
+        assertEquals(3, work.size)
+        assertTrue(work.all { it.weightKg == 75.0 && it.tags == 0 })
+        assertTrue(LiftingMath.rampPlan(22.5, 5, Equipment(), true, true).isEmpty())
+        assertTrue(LiftingMath.rampPlan(0.0, 5, Equipment(), false, false).isEmpty())
+    }
+
     @Test fun effortAndFormula() {
         assertEquals(0.863,LiftingMath.fraction(5,10.0),0.0001)
         assertEquals(0.7985,LiftingMath.fraction(5,7.5),0.0001)

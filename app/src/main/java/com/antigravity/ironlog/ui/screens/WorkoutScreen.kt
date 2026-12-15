@@ -1081,7 +1081,7 @@ private fun TemplateEditorDialog(
     var exerciseSearch by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
     pending?.let { ex ->
-        TemplateSetup(ex, previousPlans[ex.name.lowercase()]?.lastOrNull()?.weightKg, weightUnit,
+        TemplateSetup(ex, previousPlans[ex.name.lowercase()]?.filterNot { it.isWarmup }?.maxOfOrNull { it.weightKg }, weightUnit,
             close = { pending = null }) { draft ->
             selectedExercises.add(draft)
             if (ex.isCustom) exerciseSearch = ""
@@ -1518,6 +1518,20 @@ private fun TemplateEditorDialog(
                             } else {
                                 itemsIndexed(selectedExercises) { idx, draft ->
                                     val plans = draft.resolvedSetPlans()
+                                    var revision by remember(draft.name) { mutableStateOf(0) }
+                                    val entry = remember(catalog, draft.name) { catalog.find { it.name == draft.name } }
+                                    var rebuilding by remember(draft.name) { mutableStateOf(false) }
+                                    if (rebuilding && entry?.isCompound == true) {
+                                        val work = plans.firstOrNull { !it.isWarmup } ?: plans.first()
+                                        WarmupPreview(work.weightKg, weightUnit, entry.usesBar(), work.reps.coerceAtLeast(1),
+                                            false, { rebuilding = false }) { updated ->
+                                            selectedExercises[idx] = draft.copy(defaultSets = updated.size,
+                                                defaultReps = updated.last().reps, defaultWeightKg = updated.maxOf { it.weightKg },
+                                                setPlans = updated)
+                                            revision++
+                                            rebuilding = false
+                                        }
+                                    }
                                     Surface(
                                         shape = CyberChipShape,
                                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1635,7 +1649,7 @@ private fun TemplateEditorDialog(
 
                                             // Individual Editable Sets
                                             plans.forEachIndexed { setIdx, setPlan ->
-                                                key("${idx}_${draft.name}_set_${setIdx}_${plans.size}") {
+                                                key(revision, "${idx}_${draft.name}_set_${setIdx}_${plans.size}") {
                                                     TemplateIndividualSetRow(
                                                         setNumber = setIdx + 1,
                                                         plan = setPlan,
@@ -1675,6 +1689,9 @@ private fun TemplateEditorDialog(
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
+                                            }
+                                            if (entry?.isCompound == true) {
+                                                TextButton(onClick = { rebuilding = true }) { Text("Build warmup sets") }
                                             }
                                             if (plans.size < 12) {
                                                 Surface(
@@ -1808,7 +1825,7 @@ private fun TemplateIndividualSetRow(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (plan.isWarmup) "W$setNumber" else "$setNumber",
+                    text = when (plan.tags) { 1 -> "W$setNumber"; 2 -> "T"; 4 -> "B"; else -> "$setNumber" },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
@@ -2171,6 +2188,8 @@ private fun ActiveWorkoutContent(
                     val exerciseRestSec = preferences.restSecondsForExercise(exerciseName)
                     val hasCustomRest = preferences.exerciseRestSeconds.containsKey(exerciseName.trim().lowercase())
                     ExerciseCard(
+                        compound = exerciseCatalog.firstOrNull { it.name == exerciseName }?.isCompound
+                            ?: TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseName),
                         barbell = exerciseCatalog.firstOrNull { it.name == exerciseName }?.usesBar()
                             ?: TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseName),
                         otherExercises = groupedExercises.map { it.first }.filterNot { it == exerciseName },
@@ -2422,6 +2441,7 @@ private fun LiveElapsedMetricPill(
 @Composable
 private fun ExerciseCard(
     barbell: Boolean,
+    compound: Boolean,
     otherExercises: List<String>,
     onSwap: () -> Unit,
     exerciseName: String,
@@ -2493,32 +2513,7 @@ private fun ExerciseCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (allCompleted) {
-                            Spacer(Modifier.width(6.dp))
-                            AnimatedCompletionStatusBadge(
-                                isAllCompleted = true,
-                                style = activeAnimEvent?.style ?: fallbackBadgeStyle,
-                                triggerId = activeAnimEvent?.id ?: 0L,
-                                onClick = onReplayCompletionAnimation
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            shape = CyberChipShape,
-                            color = badgeColor.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = muscleGroup.displayName.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = badgeColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        Spacer(Modifier.width(6.dp))
                         val restMins = defaultRestSeconds / 60
                         val restRem = defaultRestSeconds % 60
                         val restLabel = if (restMins > 0) String.format(java.util.Locale.US, "%d:%02d", restMins, restRem) else "${defaultRestSeconds}s"
@@ -2552,10 +2547,37 @@ private fun ExerciseCard(
                                 )
                             }
                         }
+                        if (allCompleted) {
+                            Spacer(Modifier.width(6.dp))
+                            AnimatedCompletionStatusBadge(
+                                isAllCompleted = true,
+                                style = activeAnimEvent?.style ?: fallbackBadgeStyle,
+                                triggerId = activeAnimEvent?.id ?: 0L,
+                                onClick = onReplayCompletionAnimation
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = CyberChipShape,
+                            color = badgeColor.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = muscleGroup.displayName.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ExerciseTools(sets, otherExercises, weightUnit, barbell, onSwap,
+                    ExerciseTools(sets, otherExercises, weightUnit, barbell, compound, onSwap,
                         onMoveUp.takeIf { canMoveUp }, onMoveDown.takeIf { canMoveDown },
                         { showNoteDialog = true }, onInspectExercise, onRemoveExercise)
                 }
@@ -2731,7 +2753,9 @@ private fun ExerciseCard(
             sets.forEach { set ->
                 key(set.id) {
                     val isPr = set.id in prSetIds
+                    val dialog = remember { mutableStateOf(false) }
                     SwipeableSetEditorRow(
+                        onTags = { dialog.value = true },
                         set = set,
                         isPr = isPr,
                         weightUnit = weightUnit,
@@ -2739,7 +2763,7 @@ private fun ExerciseCard(
                         onToggleCompleted = { onToggleCompleted(set) },
                         onDelete = { onDeleteSet(set) }
                     )
-                    SetTools(set, weightUnit)
+                    SetTools(set, weightUnit, dialog)
                     // Show rest timer bar or divider after EVERY set (including the last set of the exercise)
                     if (isRestTimerVisible && activeRestAnchorSetId == set.id) {
                         LiveInlineRestTimerBar(
@@ -2874,6 +2898,7 @@ private fun ExerciseCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableSetEditorRow(
+    onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
     weightUnit: WeightUnit,
@@ -2934,6 +2959,7 @@ private fun SwipeableSetEditorRow(
         }
     ) {
         SetEditorRow(
+            onTags = onTags,
             set = set,
             isPr = isPr,
             weightUnit = weightUnit,
@@ -2944,7 +2970,9 @@ private fun SwipeableSetEditorRow(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun SetEditorRow(
+    onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
     weightUnit: WeightUnit,
@@ -3007,28 +3035,15 @@ private fun SetEditorRow(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(36.dp)
+                            .combinedClickable(onClick = onTags, onLongClick = onTags, onLongClickLabel = "Edit set tags")
                             .clip(if (isPr) CyberChipShape else CircleShape)
                             .background(
                                 if (isPr) CyberColors.GoldTrophy.copy(alpha = 0.25f)
                                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                             )
                     ) {
-                        if (isPr) {
-                            Icon(
-                                imageVector = Icons.Rounded.EmojiEvents,
-                                contentDescription = "New PR set",
-                                tint = CyberColors.GoldTrophy,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        } else {
-                            Text(
-                                text = set.setNumber.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        Text(set.setNumber.toString(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(10.dp))
                     val weightLabel = if (set.weightKg <= 0.0) "BW" else weightUnit.format(set.weightKg)
@@ -3108,27 +3123,15 @@ private fun SetEditorRow(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(36.dp)
+                        .combinedClickable(onClick = onTags, onLongClick = onTags, onLongClickLabel = "Edit set tags")
                         .clip(if (isPr) CyberChipShape else CircleShape)
                         .background(
                             if (isPr) CyberColors.GoldTrophy.copy(alpha = 0.24f)
                             else MaterialTheme.colorScheme.surfaceContainerHigh
                         )
                 ) {
-                    if (isPr) {
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = "New PR set",
-                            tint = CyberColors.GoldTrophy,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    } else {
-                        Text(
-                            text = set.setNumber.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(set.setNumber.toString(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(Modifier.width(4.dp))

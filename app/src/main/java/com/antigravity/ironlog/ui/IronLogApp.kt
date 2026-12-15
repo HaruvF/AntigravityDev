@@ -255,12 +255,10 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 weightUnit = preferences.weightUnit,
                                 calorieGoalMode = preferences.calorieGoalMode,
                                 totalWorkouts = stats.totalWorkouts,
-                                rpe11ModeEnabled = preferences.rpe11ModeEnabled,
                                 onUpdateAthleteName = { viewModel.setAthleteName(it) },
                                 onUpdateManualBodyFat = { viewModel.saveManualBodyFat(it) },
                                 onUpdatePinnedLifts = { viewModel.setProfilePinnedLifts(it) },
                                 onUpdatePinnedAchievements = { viewModel.setProfilePinnedAchievements(it) },
-                                onToggleRpe11Mode = { viewModel.setRpe11ModeEnabled(it) }
                             )
 
                             SidebarTab.TEMPLATES -> WorkoutScreen(
@@ -474,7 +472,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
         }
                 }
 
-                // Post-Workout "YOU CRUSHED IT TODAY!" Summary Screen + Hardest Set RPE (1-10 + Secret 11)
+                // Post-Workout "YOU CRUSHED IT TODAY!" Summary Screen + Hardest Set RPE (1-10)
                 postWorkoutSummary?.let { summary ->
                     PostWorkoutSummaryDialog(
                         summary = summary,

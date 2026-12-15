@@ -9,7 +9,7 @@ import com.antigravity.ironlog.data.model.TemplateSetPlan
 
 object WorkoutPlans {
     private fun plans(sets: List<ExerciseSetEntity>) =
-        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg, it.isWarmup) }
+        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg, it.isWarmup, it.tags and (LiftingMath.TOP or LiftingMath.BACKOFF)) }
 
     // Skipped sets aren't performances. A partially completed session still supersedes an older one.
     fun history(workouts: List<WorkoutWithSets>): Map<String, List<TemplateSetPlan>> = buildMap {

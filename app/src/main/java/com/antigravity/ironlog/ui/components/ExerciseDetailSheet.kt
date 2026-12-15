@@ -167,7 +167,7 @@ fun ExerciseDetailBottomSheet(
                         modifier = Modifier.padding(vertical = 3.dp)
                     )
                 }
-                ExerciseFormAnimation(exercise.name)
+                ExerciseFormAnimation(exercise.name, group)
             }
 
             if (showAddToWorkoutButton) {

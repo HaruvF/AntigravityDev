@@ -24,73 +24,73 @@ internal fun TemplateSetup(
     exercise: ExerciseCatalogEntity, previous: Double?, unit: WeightUnit,
     close: () -> Unit, add: (TemplateExerciseDraft) -> Unit
 ) {
-    var input by remember { mutableStateOf(previous?.let { unit.formatInput(it).ifEmpty { "0" } }.orEmpty()) }
-    var compound by remember { mutableStateOf(exercise.isCompound) }
-    var preview by remember { mutableStateOf(false) }
-    val entered = input.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..9999.0 }
-    val kg = if (previous != null && input == unit.formatInput(previous)) previous else entered?.let(unit::toKg)
-    fun save(ramp: List<Pair<Double, Int>>) {
-        add(TemplateDefaultsHelper.buildDefaultDraft(exercise.name,
-            MuscleGroup.fromNameOrDefault(exercise.muscleGroup), compound, kg ?: return, ramp))
-    }
-    if (preview && kg != null) {
-        WarmupPreview(kg, unit, exercise.usesBar(), true, { preview = false }, ::save)
+    if (exercise.isCompound) {
+        WarmupPreview(previous ?: 0.0, unit, exercise.usesBar(), 5, true, close) { plan ->
+            add(TemplateExerciseDraft(exercise.name, MuscleGroup.fromNameOrDefault(exercise.muscleGroup),
+                plan.size, 5, plan.first { !it.isWarmup }.weightKg, plan))
+        }
         return
     }
-    AlertDialog(onDismissRequest = close, title = { Text(exercise.name) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(input, { value ->
-                    val normalized = value.replace(',', '.')
-                    if (normalized.matches(Regex("[0-9]{0,4}([.][0-9]{0,3})?"))) input = normalized
-                }, label = { Text("Current working weight (${unit.symbol})") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(compound, { compound = true }, { Text("Compound") })
-                    FilterChip(!compound, { compound = false }, { Text("Isolation") })
-                }
-                Text("3 working sets × ${if (compound) 5 else 8} reps")
-                Text("Enter 0 for bodyweight.", style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = { TextButton(enabled = kg != null, onClick = {
-            if (kg == 0.0) save(emptyList()) else preview = true
-        }) { Text(if (kg == 0.0) "Add exercise" else "Next") } },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
+    var input by remember { mutableStateOf(previous?.let { unit.formatInput(it).ifBlank { "0" } }.orEmpty()) }
+    val kg = input.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..9999.0 }?.let(unit::toKg)
+    AlertDialog(onDismissRequest = close, title = { Text(exercise.name) }, text = {
+        Column {
+            OutlinedTextField(input, { input = it }, singleLine = true,
+                label = { Text("Working weight (${unit.symbol})") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            Text("3 × 8 reps · Enter 0 for bodyweight")
+        }
+    }, confirmButton = { TextButton(enabled = kg != null, onClick = {
+        add(TemplateDefaultsHelper.buildDefaultDraft(exercise.name,
+            MuscleGroup.fromNameOrDefault(exercise.muscleGroup), false, kg ?: return@TextButton))
+    }) { Text("Add exercise") } }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
 }
 
 @Composable
 internal fun WarmupPreview(
-    weight: Double, unit: WeightUnit, barbell: Boolean, template: Boolean,
-    close: () -> Unit, apply: (List<Pair<Double, Int>>) -> Unit
+    weight: Double, unit: WeightUnit, barbell: Boolean, reps: Int, template: Boolean,
+    close: () -> Unit, apply: (List<TemplateSetPlan>) -> Unit
 ) {
     val prefs by LocalGym.current.equipment.collectAsState()
-    key(weight, prefs, barbell) {
-        val ramp by produceState<List<Pair<Double, Int>>?>(null) {
-            value = withContext(Dispatchers.Default) { LiftingMath.warmups(weight, prefs, barbell) }
-        }
-        AlertDialog(onDismissRequest = close, title = { Text("Add warmup sets?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Working weight · ${unit.format(weight)}")
-                    when {
-                        weight <= 0 -> Text("Enter the first working set’s weight first.")
-                        ramp == null -> LinearProgressIndicator()
-                        ramp.isNullOrEmpty() -> Text("No lighter load available with your equipment.")
-                        else -> ramp.orEmpty().forEachIndexed { index, (kg, reps) ->
-                            Text("W${index + 1}    ${unit.format(kg)} × $reps")
+    val initial = unit.formatInput(weight).ifBlank { if (template) "0" else "" }
+    var input by remember { mutableStateOf(initial) }
+    var build by remember { mutableStateOf(!template) }
+    var backoffs by remember { mutableStateOf(false) }
+    val top = input.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..9999.0 }
+        ?.let { if (input == initial) weight else unit.toKg(it) }
+    AlertDialog(onDismissRequest = close, title = { Text(if (template) "Plan working sets" else "Build warmup sets") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(input, { input = it }, singleLine = true,
+                    label = { Text("Top set weight (${unit.symbol})") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                if (template) Text("Enter 0 for bodyweight.", style = MaterialTheme.typography.bodySmall)
+                if (template) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(build, { build = it })
+                    Text("Build warmup sets")
+                }
+                if (build) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(backoffs, { backoffs = it })
+                    Text("Add two backoff sets (−15%)")
+                }
+                if (!template) Text("Replaces the planned sets for this exercise.", style = MaterialTheme.typography.bodySmall)
+                if (top != null) key(top, prefs, build, backoffs) {
+                    val plan by produceState<List<TemplateSetPlan>?>(null) {
+                        value = withContext(Dispatchers.Default) {
+                            if (build) LiftingMath.rampPlan(top, reps, prefs, barbell, backoffs)
+                            else List(3) { TemplateSetPlan(reps, top) }
                         }
                     }
+                    if (plan == null) LinearProgressIndicator()
+                    else if (plan.isNullOrEmpty()) Text("Choose a heavier top weight or turn off backoffs.")
+                    else plan.orEmpty().forEach { p ->
+                        val label = when (p.tags) { 1 -> "Warmup"; 2 -> "Top"; 4 -> "Backoff"; else -> "Work" }
+                        Text("$label    ${unit.format(p.weightKg)} × ${p.reps}")
+                    }
+                    Button(enabled = !plan.isNullOrEmpty(), onClick = { apply(plan.orEmpty()) }) {
+                        Text(if (template) "Add exercise" else "Build sets")
+                    }
                 }
-            },
-            confirmButton = {
-                if (!ramp.isNullOrEmpty()) TextButton(onClick = { apply(ramp.orEmpty()) }) { Text("Add warmups") }
-            },
-            dismissButton = {
-                if (template) {
-                    TextButton(onClick = close) { Text("Back") }
-                    TextButton(onClick = { apply(emptyList()) }) { Text("Skip warmups") }
-                } else TextButton(onClick = close) { Text("Cancel") }
-            })
-    }
+            }
+        }, confirmButton = { TextButton(onClick = close) { Text("Cancel") } })
 }

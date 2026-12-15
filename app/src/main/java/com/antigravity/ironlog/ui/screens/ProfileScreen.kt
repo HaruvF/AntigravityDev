@@ -91,12 +91,10 @@ fun ProfileScreen(
     weightUnit: WeightUnit,
     calorieGoalMode: CalorieGoalMode,
     totalWorkouts: Int,
-    rpe11ModeEnabled: Boolean,
     onUpdateAthleteName: (String) -> Unit,
     onUpdateManualBodyFat: (Double) -> Unit,
     onUpdatePinnedLifts: (List<String>) -> Unit,
     onUpdatePinnedAchievements: (List<String>) -> Unit,
-    onToggleRpe11Mode: (Boolean) -> Unit
 ) {
     val tokens = LocalRpeThemeTokens.current
     var showEditNameDialog by remember { mutableStateOf(false) }
@@ -525,90 +523,6 @@ fun ProfileScreen(
             }
         }
 
-        // 5. Unlockable RPE 11 MODE (greyed out until >= 1 Platinum Trophy earned!)
-        item {
-            val isUnlocked = achievements.platinumCount >= 1
-            val isActive = isUnlocked && rpe11ModeEnabled
-            val modeAccent = when {
-                isActive -> Color(0xFFFF1E3C)
-                isUnlocked -> CyberColors.PlatinumTrophy
-                else -> MaterialTheme.colorScheme.outline
-            }
-            Box(modifier = Modifier.alpha(if (isUnlocked) 1f else 0.56f)) {
-                CyberCard(accentColor = modeAccent) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = CyberChipShape,
-                                color = modeAccent.copy(alpha = 0.18f),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (isUnlocked) Icons.Rounded.Whatshot else Icons.Rounded.Lock,
-                                        contentDescription = null,
-                                        tint = modeAccent,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "RPE 11 MODE",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 15.sp,
-                                        color = modeAccent,
-                                        maxLines = 1
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Surface(
-                                        shape = CyberChipShape,
-                                        color = modeAccent.copy(alpha = 0.20f)
-                                    ) {
-                                        Text(
-                                            text = when {
-                                                isActive -> "ACTIVE"
-                                                isUnlocked -> "UNLOCKED"
-                                                else -> "LOCKED"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = modeAccent,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = when {
-                                        isActive -> "Failure every set • Max aggression • Drop sets & partials enabled"
-                                        isUnlocked -> "Platinum unlocked! Engage to push every set to absolute failure."
-                                        else -> "Earn at least 1 Platinum trophy to unlock extreme failure coaching."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = isActive,
-                            enabled = isUnlocked,
-                            onCheckedChange = { onToggleRpe11Mode(it) }
-                        )
-                    }
-                }
-            }
-        }
     }
 
     if (showEditNameDialog) {

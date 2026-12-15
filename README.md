@@ -25,4 +25,4 @@ Install the original RPE 11 keystore privately at `~/.android/rpe11.keystore`. B
 
 ### Exercise demonstrations
 
-The 861 offline GIFs pair start and finish photos from [Free Exercise DB](https://github.com/yuhonas/free-exercise-db/tree/1970b4a8326c2e2f65d289aca7f9b7420fddf48e) (Unlicense). To regenerate them on macOS, run `swift tools/forms.swift /path/to/free-exercise-db` from the project root using that revision. The generator matches catalog names exactly and skips missing, duplicate and incompatible image pairs. The app also recognizes three common aliases for Arnold dumbbell press, leg extensions and wide-grip lat pulldown. Exercises without a match retain their written cues.
+The offline stickman library includes 67 animated catalog entries and static muscle focus illustrations for the remaining exercises. To regenerate from the repository root, install @napi-rs/canvas and gifenc for Node.js and run `node tools/forms.cjs`. No network access is needed during workouts.

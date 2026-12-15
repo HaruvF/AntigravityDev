@@ -4,6 +4,7 @@ import com.antigravity.ironlog.data.local.Equipment
 import com.antigravity.ironlog.data.local.ExerciseSetEntity
 import com.antigravity.ironlog.data.local.WorkoutWithSets
 import kotlin.math.*
+import com.antigravity.ironlog.data.model.TemplateSetPlan
 
 object LiftingMath {
     val tagNames = listOf("Warmup", "Top Set", "Backoff", "Paused", "Beltless", "Failure")
@@ -69,6 +70,20 @@ object LiftingMath {
             }
             weight to reps
         }.distinctBy { it.first }.filter { it.first > 0 && it.first < target - 0.001 }
+    }
+
+    fun rampPlan(top: Double, reps: Int, prefs: Equipment, barbell: Boolean, backoffs: Boolean): List<TemplateSetPlan> {
+        val ramp = warmups(top, prefs, barbell)
+        if (ramp.isEmpty()) return emptyList()
+        val lighter = round(top * 850.0) / 1000.0
+        if (backoffs && (lighter <= 0 || lighter >= top || (barbell && lighter < prefs.barKg))) return emptyList()
+        return ramp.map { (kg, n) -> TemplateSetPlan(n, kg, true) } + List(3) { i ->
+            when {
+                !backoffs -> TemplateSetPlan(reps, top)
+                i == 0 -> TemplateSetPlan(reps, top, workTag = TOP)
+                else -> TemplateSetPlan(reps, lighter, workTag = BACKOFF)
+            }
+        }
     }
 
     fun ghosts(active: WorkoutWithSets, history: List<WorkoutWithSets>): Map<Long, ExerciseSetEntity> {
