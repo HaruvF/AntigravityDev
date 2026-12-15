@@ -17,6 +17,7 @@ import com.antigravity.ironlog.data.health.HealthStepsSnapshot
 import com.antigravity.ironlog.data.local.BodyMeasurementEntity
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.local.ExerciseSetEntity
+import com.antigravity.ironlog.data.local.ScheduledWorkoutEntity
 import com.antigravity.ironlog.data.local.WeightLogEntity
 import com.antigravity.ironlog.data.local.WorkoutEntity
 import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
@@ -36,12 +37,18 @@ import com.antigravity.ironlog.util.CoachChatEngine
 import com.antigravity.ironlog.util.CoachChatMessage
 import com.antigravity.ironlog.util.CoachWorkoutBlueprint
 import com.antigravity.ironlog.util.DailyMaintenanceSummary
+import com.antigravity.ironlog.util.ExerciseDeduplicator
 import com.antigravity.ironlog.util.OutlierFilter
 import com.antigravity.ironlog.util.OverloadSuggestion
+import com.antigravity.ironlog.util.PrEvaluator
 import com.antigravity.ironlog.util.ProgressiveOverloadEngine
 import com.antigravity.ironlog.util.StatsCalculator
 import com.antigravity.ironlog.util.SuggestionActionType
+import com.antigravity.ironlog.util.WeeklySummaryCalculator
+import com.antigravity.ironlog.util.WeeklySummaryReport
+import com.antigravity.ironlog.util.WorkoutNotificationManager
 import com.antigravity.ironlog.util.WorkoutStatsSummary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -52,8 +59,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.roundToInt
+
+data class PostWorkoutSummaryData(
+    val finishedWorkout: WorkoutWithSets,
+    val durationSeconds: Long,
+    val completedSetsCount: Int,
+    val totalVolumeKg: Double,
+    val prsHitCount: Int,
+    val workoutsThisWeek: Int,
+    val weeklyGoal: Int,
+    val workoutsRemainingThisWeek: Int,
+    val hardestSet: ExerciseSetEntity?,
+    val wasFromTemplate: Boolean
+)
 
 class IronLogViewModel(
     application: Application,
@@ -74,6 +96,9 @@ class IronLogViewModel(
     val workoutTemplates: StateFlow<List<WorkoutTemplateWithExercises>> = repository.workoutTemplates
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val scheduledWorkouts: StateFlow<List<ScheduledWorkoutEntity>> = repository.scheduledWorkouts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val bodyMeasurements: StateFlow<List<BodyMeasurementEntity>> = repository.bodyMeasurements
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -86,6 +111,17 @@ class IronLogViewModel(
             SharingStarted.WhileSubscribed(5000),
             UserPreferences(themeMode = preferencesRepository.getCachedThemeModeSync())
         )
+
+    private val _postWorkoutSummary = MutableStateFlow<PostWorkoutSummaryData?>(null)
+    val postWorkoutSummary: StateFlow<PostWorkoutSummaryData?> = _postWorkoutSummary.asStateFlow()
+
+    private val _pendingSaveAsTemplateWorkout = MutableStateFlow<WorkoutWithSets?>(null)
+    val pendingSaveAsTemplateWorkout: StateFlow<WorkoutWithSets?> = _pendingSaveAsTemplateWorkout.asStateFlow()
+
+    private val _activeWeeklySummary = MutableStateFlow<WeeklySummaryReport?>(null)
+    val activeWeeklySummary: StateFlow<WeeklySummaryReport?> = _activeWeeklySummary.asStateFlow()
+
+    private val manuallyEditedSetIds = mutableSetOf<Long>()
 
     private val _healthSteps = MutableStateFlow(HealthStepsSnapshot())
     val healthSteps: StateFlow<HealthStepsSnapshot> = _healthSteps.asStateFlow()
@@ -217,16 +253,127 @@ class IronLogViewModel(
         onTimerFinished = {
             vibrateRestFinished()
             com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.TIMER_DONE)
-            _snackbarMessages.tryEmit("REST OVER // GET UNDER THE BAR")
+            WorkoutNotificationManager.postRestTimerFinishedNotification(
+                context = getApplication(),
+                activeWorkout = activeWorkout.value,
+                weightUnit = preferences.value.weightUnit
+            )
+            _snackbarMessages.tryEmit("LET'S GOOO!! 🔥 REST OVER — GET UNDER THE BAR")
         }
     )
 
     val restTimerState: StateFlow<RestTimerState> = restTimerController.state
 
     init {
+        WorkoutNotificationManager.ensureChannels(getApplication())
         viewModelScope.launch {
             repository.ensureSeeded()
             refreshHealthSteps(showFeedback = false)
+            delay(900L)
+            checkAndTriggerWeeklySummaryIfDue()
+        }
+        // Keep ongoing active-workout notification updated every second (elapsed time, next set, depleting rest bar)
+        viewModelScope.launch {
+            var lastHadActive = false
+            while (isActive) {
+                val active = activeWorkout.value
+                if (active != null) {
+                    lastHadActive = true
+                    WorkoutNotificationManager.updateActiveWorkoutNotification(
+                        context = getApplication(),
+                        activeWorkout = active,
+                        restTimerState = restTimerState.value,
+                        weightUnit = preferences.value.weightUnit
+                    )
+                } else if (lastHadActive) {
+                    lastHadActive = false
+                    manuallyEditedSetIds.clear()
+                    WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
+                }
+                delay(1000L)
+            }
+        }
+    }
+
+    private fun latestUserWeightKg(): Double {
+        val latestBio = bodyMeasurements.value.firstOrNull()
+        val latestWeightLog = weightLogs.value.firstOrNull()
+        return when {
+            latestWeightLog != null && latestBio != null ->
+                if (latestWeightLog.recordedAtEpochMs >= latestBio.recordedAtEpochMs) latestWeightLog.weightKg else latestBio.weightKg
+            latestWeightLog != null -> latestWeightLog.weightKg
+            latestBio != null -> latestBio.weightKg
+            else -> 75.0
+        }
+    }
+
+    private fun buildWeeklySummaryReport(): WeeklySummaryReport {
+        val prefs = preferences.value
+        val stepsToday = healthSteps.value.syncedStepsToday?.takeIf { it > 0 } ?: prefs.manualStepsToday
+        val lookup = exerciseCatalog.value.associateBy { it.name.lowercase(Locale.US) }
+        return WeeklySummaryCalculator.calculate(
+            completedWorkouts = completedWorkouts.value,
+            weeklyGoal = prefs.weeklyWorkoutGoal,
+            userWeightKg = latestUserWeightKg(),
+            dailyStepsEstimate = stepsToday,
+            catalogLookup = lookup
+        )
+    }
+
+    private fun checkAndTriggerWeeklySummaryIfDue() {
+        val prefs = preferences.value
+        if (WeeklySummaryCalculator.shouldAutoShowWeeklySummary(
+                preferredDayOfWeek = prefs.weeklySummaryDayOfWeek,
+                lastShownIsoWeek = prefs.lastWeeklySummaryIsoWeek
+            )
+        ) {
+            _activeWeeklySummary.value = buildWeeklySummaryReport()
+        }
+    }
+
+    fun openWeeklySummaryNow() {
+        _activeWeeklySummary.value = buildWeeklySummaryReport()
+    }
+
+    fun dismissWeeklySummary() {
+        val current = _activeWeeklySummary.value
+        _activeWeeklySummary.value = null
+        if (current != null) {
+            viewModelScope.launch {
+                preferencesRepository.markWeeklySummaryShown(current.isoWeekKey)
+            }
+        }
+    }
+
+    fun setWeeklySummaryDayOfWeek(dayIso: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setWeeklySummaryDayOfWeek(dayIso)
+        }
+    }
+
+    fun scheduleTemplateForDate(dateIso: String, templateId: Long) {
+        viewModelScope.launch {
+            repository.scheduleTemplateForDate(dateIso, templateId)
+            _snackbarMessages.emit("Workout scheduled for $dateIso")
+        }
+    }
+
+    fun clearScheduledDate(dateIso: String) {
+        viewModelScope.launch {
+            repository.clearScheduledDate(dateIso)
+            _snackbarMessages.emit("Cleared schedule for $dateIso")
+        }
+    }
+
+    fun setExerciseRestSeconds(exerciseName: String, seconds: Int?) {
+        viewModelScope.launch {
+            preferencesRepository.setExerciseRestSeconds(exerciseName, seconds)
+            val msg = if (seconds == null) {
+                "Rest timer for $exerciseName reset to default"
+            } else {
+                "Rest timer for $exerciseName set to ${seconds}s"
+            }
+            _snackbarMessages.emit(msg)
         }
     }
 
@@ -524,13 +671,85 @@ class IronLogViewModel(
     }
 
     fun finishActiveWorkout() {
-        val current = activeWorkout.value?.workout ?: return
+        val snapshot = activeWorkout.value ?: return
+        val current = snapshot.workout
+        val now = System.currentTimeMillis()
+        val elapsedSec = ((now - current.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
         com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.WORKOUT_START)
         viewModelScope.launch {
             restTimerController.skip()
             repository.finishWorkout(current)
+            WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
+
+            val finishedSnapshot = snapshot.copy(
+                workout = current.copy(
+                    finishedAtEpochMs = now,
+                    durationSeconds = elapsedSec
+                )
+            )
+            val completedSets = finishedSnapshot.completedSets
+            val hardestSet = completedSets
+                .filter { it.weightKg > 0.0 || it.reps > 0 }
+                .maxWithOrNull(compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps })
+                ?: finishedSnapshot.sets.maxWithOrNull(compareBy<ExerciseSetEntity> { it.weightKg }.thenBy { it.reps })
+            val priorThisWeek = WeeklySummaryCalculator.countWorkoutsThisWeek(
+                completedWorkouts.value.filter { it.workout.id != current.id }
+            )
+            val totalThisWeek = priorThisWeek + 1
+            val goal = preferences.value.weeklyWorkoutGoal.coerceIn(1, 7)
+            val remaining = (goal - totalThisWeek).coerceAtLeast(0)
+
+            _postWorkoutSummary.value = PostWorkoutSummaryData(
+                finishedWorkout = finishedSnapshot,
+                durationSeconds = elapsedSec,
+                completedSetsCount = completedSets.size,
+                totalVolumeKg = finishedSnapshot.totalVolumeKg,
+                prsHitCount = completedSets.count { it.isPr },
+                workoutsThisWeek = totalThisWeek,
+                weeklyGoal = goal,
+                workoutsRemainingThisWeek = remaining,
+                hardestSet = hardestSet,
+                wasFromTemplate = current.sourceTemplateId != null
+            )
             _snackbarMessages.emit("Session crushed & logged!")
         }
+    }
+
+    fun ratePostWorkoutHardestSetRpe(setId: Long, rpe: Double) {
+        viewModelScope.launch {
+            repository.updateSetRpe(setId, rpe)
+            val label = if (rpe >= 11.0) "RPE 11 UNLOCKED 🔥" else "RPE ${rpe.roundToInt()} saved"
+            _snackbarMessages.emit(label)
+        }
+    }
+
+    fun dismissPostWorkoutSummary() {
+        val current = _postWorkoutSummary.value
+        _postWorkoutSummary.value = null
+        if (current != null && !current.wasFromTemplate && current.finishedWorkout.sets.isNotEmpty()) {
+            _pendingSaveAsTemplateWorkout.value = current.finishedWorkout
+        }
+    }
+
+    fun confirmSaveFinishedAsTemplate(customTitle: String, folderName: String) {
+        val source = _pendingSaveAsTemplateWorkout.value ?: return
+        _pendingSaveAsTemplateWorkout.value = null
+        viewModelScope.launch {
+            if (folderName.isNotBlank()) {
+                preferencesRepository.addTemplateFolder(folderName)
+            }
+            repository.saveWorkoutAsTemplate(
+                source = source,
+                customTitle = customTitle,
+                folderName = folderName
+            )
+            val title = customTitle.trim().ifEmpty { source.workout.name }
+            _snackbarMessages.emit("Saved \"$title\" as a template!")
+        }
+    }
+
+    fun dismissSaveAsTemplatePrompt() {
+        _pendingSaveAsTemplateWorkout.value = null
     }
 
     fun discardActiveWorkout() {
@@ -538,6 +757,7 @@ class IronLogViewModel(
         viewModelScope.launch {
             restTimerController.skip()
             repository.discardWorkout(current.id)
+            WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
             _snackbarMessages.emit("Active session discarded")
         }
     }
@@ -606,7 +826,13 @@ class IronLogViewModel(
     }
 
     fun startRestTimerAtSet(setId: Long) {
-        restTimerController.start(preferences.value.defaultRestSeconds, anchorSetId = setId)
+        val exerciseName = activeWorkout.value?.sets?.firstOrNull { it.id == setId }?.exerciseName
+        val restSec = if (exerciseName != null) {
+            preferences.value.restSecondsForExercise(exerciseName)
+        } else {
+            preferences.value.defaultRestSeconds
+        }
+        restTimerController.start(restSec, anchorSetId = setId)
     }
 
     fun addSetForExercise(exerciseName: String, muscleGroup: MuscleGroup) {
@@ -616,16 +842,64 @@ class IronLogViewModel(
         }
     }
 
+    private fun hasPerformedExerciseInHistory(exerciseName: String): Boolean {
+        val targetKey = ExerciseDeduplicator.canonicalKey(exerciseName)
+        return completedWorkouts.value.any { w ->
+            w.completedSets.any { ExerciseDeduplicator.canonicalKey(it.exerciseName) == targetKey }
+        }
+    }
+
     fun updateSetValues(set: ExerciseSetEntity, weightInDisplayUnit: Double, reps: Int) {
         val unit = preferences.value.weightUnit
-        val weightKg = unit.toKg(weightInDisplayUnit.coerceAtLeast(0.0))
-        viewModelScope.launch {
-            repository.updateSet(set.copy(weightKg = weightKg, reps = reps.coerceAtLeast(0)))
+        val cleanDisplayWeight = weightInDisplayUnit.coerceAtLeast(0.0)
+        val cleanReps = reps.coerceAtLeast(0)
+        val weightKg = unit.toKg(cleanDisplayWeight)
+        if (set.setNumber > 1) {
+            manuallyEditedSetIds.add(set.id)
         }
+        viewModelScope.launch {
+            repository.updateSet(set.copy(weightKg = weightKg, reps = cleanReps))
+
+            // First-time exercise auto-cascade: Set 1 weight (+20%) & reps (-30%) applied to next uncompleted sets
+            if (set.setNumber == 1 && cleanDisplayWeight > 0.0 && cleanReps > 0 && !hasPerformedExerciseInHistory(set.exerciseName)) {
+                val activeSets = activeWorkout.value?.sets
+                    ?.filter { it.exerciseName == set.exerciseName && it.setNumber > 1 && !it.isCompleted && it.id !in manuallyEditedSetIds }
+                    .orEmpty()
+                if (activeSets.isNotEmpty()) {
+                    val step = if (unit == WeightUnit.KG) 0.5 else 2.5
+                    val nextDisplayWeight = ((cleanDisplayWeight * 1.20) / step).roundToInt() * step
+                    val nextWeightKg = unit.toKg(nextDisplayWeight.coerceAtLeast(0.0))
+                    val nextReps = (cleanReps * 0.70).roundToInt().coerceAtLeast(1)
+                    activeSets.forEach { nextSet ->
+                        repository.updateSet(
+                            nextSet.copy(
+                                weightKg = nextWeightKg,
+                                reps = nextReps
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun evaluateSetWillBePr(set: ExerciseSetEntity): Boolean {
+        val activeSets = activeWorkout.value?.sets.orEmpty()
+        val catalogEntry = exerciseCatalog.value.firstOrNull {
+            it.name.equals(set.exerciseName, ignoreCase = true)
+        }
+        return PrEvaluator.isSetNewPr(
+            candidate = set,
+            completedWorkouts = completedWorkouts.value,
+            earlierCompletedSetsInCurrentWorkout = activeSets.filter { it.isCompleted && it.id != set.id },
+            catalogEntry = catalogEntry,
+            prTimeRange = preferences.value.prTimeRange
+        )
     }
 
     fun toggleSetCompleted(set: ExerciseSetEntity) {
         val newCompleted = !set.isCompleted
+        val isNewPr = if (newCompleted) evaluateSetWillBePr(set) else false
         if (newCompleted) {
             com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.SET_CHECK)
         }
@@ -633,11 +907,13 @@ class IronLogViewModel(
             repository.updateSet(
                 set.copy(
                     isCompleted = newCompleted,
-                    completedAtEpochMs = if (newCompleted) System.currentTimeMillis() else null
+                    completedAtEpochMs = if (newCompleted) System.currentTimeMillis() else null,
+                    isPr = isNewPr
                 )
             )
             if (newCompleted && preferences.value.autoStartRestTimer) {
-                restTimerController.start(preferences.value.defaultRestSeconds, anchorSetId = set.id)
+                val restSec = preferences.value.restSecondsForExercise(set.exerciseName)
+                restTimerController.start(restSec, anchorSetId = set.id)
             }
         }
     }

@@ -111,6 +111,8 @@ fun SettingsScreen(
     onSetCompletionAnimationMode: (CompletionAnimationMode) -> Unit,
     onToggleCompletionAnimation: (SetCompletionAnimationStyle) -> Unit,
     onSetSoundEffectsEnabled: (Boolean) -> Unit,
+    onSetWeeklySummaryDayOfWeek: (Int) -> Unit,
+    onOpenWeeklySummaryNow: () -> Unit,
     onSyncOnlineExercises: () -> Unit,
     onImportCsv: (String) -> Unit,
     onBuildJsonExport: suspend () -> String,
@@ -654,6 +656,55 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                }
+            }
+
+            // 4B. Weekly Summary Popup Day
+            item {
+                CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+                    Text(
+                        text = "WEEKLY SUMMARY POPUP",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Pick which day of the week calculates & pops up your weekly summary (workouts, workout + steps calories, volume lifted, PRs hit, and hype motivation).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val days = listOf(
+                        1 to "Mon",
+                        2 to "Tue",
+                        3 to "Wed",
+                        4 to "Thu",
+                        5 to "Fri",
+                        6 to "Sat",
+                        7 to "Sun"
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        days.forEach { (iso, label) ->
+                            FilterChip(
+                                selected = preferences.weeklySummaryDayOfWeek == iso,
+                                onClick = { onSetWeeklySummaryDayOfWeek(iso) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    CyberTonalButton(
+                        onClick = onOpenWeeklySummaryNow,
+                        accentColor = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("VIEW THIS WEEK'S SUMMARY NOW", maxLines = 1)
                     }
                 }
             }

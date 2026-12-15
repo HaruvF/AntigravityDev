@@ -1,9 +1,17 @@
 package com.antigravity.ironlog.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -17,6 +25,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.model.ThemeMode
@@ -39,8 +49,11 @@ import com.antigravity.ironlog.ui.components.CyberDrawerContent
 import com.antigravity.ironlog.ui.components.FullScreenEffectController
 import com.antigravity.ironlog.ui.components.FullScreenSetCompletionOverlay
 import com.antigravity.ironlog.ui.components.LocalFullScreenEffectController
+import com.antigravity.ironlog.ui.components.PostWorkoutSummaryDialog
 import com.antigravity.ironlog.ui.components.PrCelebrationOverlay
+import com.antigravity.ironlog.ui.components.SaveWorkoutAsTemplateDialog
 import com.antigravity.ironlog.ui.components.SidebarTab
+import com.antigravity.ironlog.ui.components.WeeklySummaryDialog
 import com.antigravity.ironlog.ui.screens.AchievementsScreen
 import com.antigravity.ironlog.ui.screens.BodyOverviewScreen
 import com.antigravity.ironlog.ui.screens.CoachChatScreen
@@ -55,11 +68,18 @@ import com.antigravity.ironlog.util.ThemeSoundEngine
 import com.antigravity.ironlog.viewmodel.IronLogViewModel
 import kotlinx.coroutines.launch
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun IronLogApp(viewModel: IronLogViewModel) {
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
     val completedWorkouts by viewModel.completedWorkouts.collectAsStateWithLifecycle()
     val templates by viewModel.workoutTemplates.collectAsStateWithLifecycle()
+    val scheduledWorkouts by viewModel.scheduledWorkouts.collectAsStateWithLifecycle()
     val exerciseCatalog by viewModel.exerciseCatalog.collectAsStateWithLifecycle()
     val bodyMeasurements by viewModel.bodyMeasurements.collectAsStateWithLifecycle()
     val weightLogs by viewModel.weightLogs.collectAsStateWithLifecycle()
@@ -74,6 +94,9 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val dailyMaintenance by viewModel.dailyMaintenance.collectAsStateWithLifecycle()
     val restTimerState by viewModel.restTimerState.collectAsStateWithLifecycle()
     val isSyncingDb by viewModel.isSyncingDb.collectAsStateWithLifecycle()
+    val postWorkoutSummary by viewModel.postWorkoutSummary.collectAsStateWithLifecycle()
+    val pendingSaveAsTemplate by viewModel.pendingSaveAsTemplateWorkout.collectAsStateWithLifecycle()
+    val activeWeeklySummary by viewModel.activeWeeklySummary.collectAsStateWithLifecycle()
 
     val latestUserWeightKg = weightLogs.firstOrNull()?.weightKg
         ?: bodyMeasurements.firstOrNull()?.weightKg
@@ -87,6 +110,38 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val fullScreenFx = remember { FullScreenEffectController() }
     val appContext = LocalContext.current
+
+    // Keep screen awake whenever a workout is live
+    val isWorkoutLive = activeWorkout != null
+    DisposableEffect(isWorkoutLive) {
+        val window = appContext.findActivity()?.window
+        if (isWorkoutLive) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Request POST_NOTIFICATIONS on Android 13+ cleanly when a workout becomes live
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+    var askedNotifPermission by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isWorkoutLive) {
+        if (isWorkoutLive && !askedNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                askedNotifPermission = true
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         ThemeSoundEngine.init(appContext)
@@ -151,7 +206,6 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(innerPadding)
-                                        .displayCutoutPadding()
                                         .imePadding()
                                 ) {
                     CyberCompactTopBar(
@@ -204,6 +258,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             SidebarTab.TEMPLATES -> WorkoutScreen(
                                 activeWorkout = activeWorkout,
                                 templates = templates,
+                                scheduledWorkouts = scheduledWorkouts,
                                 templateFolders = preferences.templateFolders,
                                 exerciseCatalog = exerciseCatalog,
                                 personalRecords = stats.personalRecords,
@@ -214,6 +269,12 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onOpenCoachChat = { currentTab = SidebarTab.COACH_CHAT },
                                 onStartEmptyWorkout = { viewModel.startEmptyWorkout(it) },
                                 onStartTemplate = { viewModel.startFromTemplate(it) },
+                                onAssignScheduledDate = { dateIso, templateId ->
+                                    viewModel.scheduleTemplateForDate(dateIso, templateId)
+                                },
+                                onClearScheduledDate = { dateIso ->
+                                    viewModel.clearScheduledDate(dateIso)
+                                },
                                 onCreateTemplate = { title, sub, exs, folder ->
                                     viewModel.createCustomTemplate(title, sub, exs, folder)
                                 },
@@ -237,6 +298,9 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onUpdateExerciseNote = { name, note ->
                                     viewModel.updateExerciseNote(name, note)
                                 },
+                                onSetExerciseRestSeconds = { name, sec ->
+                                    viewModel.setExerciseRestSeconds(name, sec)
+                                },
                                 onMoveExercise = { name, delta ->
                                     viewModel.moveActiveExercise(name, delta)
                                 },
@@ -245,6 +309,9 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 },
                                 onUpdateSet = { set, weight, reps ->
                                     viewModel.updateSetValues(set, weight, reps)
+                                },
+                                onEvaluateSetWillBePr = { set ->
+                                    viewModel.evaluateSetWillBePr(set)
                                 },
                                 onToggleSetCompleted = { viewModel.toggleSetCompleted(it) },
                                 onDeleteSet = { viewModel.deleteSet(it) },
@@ -369,6 +436,8 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onSetCompletionAnimationMode = { viewModel.setCompletionAnimationMode(it) },
                                 onToggleCompletionAnimation = { viewModel.toggleCompletionAnimation(it) },
                                 onSetSoundEffectsEnabled = { viewModel.setSoundEffectsEnabled(it) },
+                                onSetWeeklySummaryDayOfWeek = { viewModel.setWeeklySummaryDayOfWeek(it) },
+                                onOpenWeeklySummaryNow = { viewModel.openWeeklySummaryNow() },
                                 onSyncOnlineExercises = { viewModel.syncOnlineExerciseDatabase() },
                                 onImportCsv = { viewModel.importCsvWorkouts(it) },
                                 onBuildJsonExport = { viewModel.buildJsonExport() },
@@ -383,6 +452,37 @@ fun IronLogApp(viewModel: IronLogViewModel) {
             }
                         }
         }
+                }
+
+                // Post-Workout "YOU CRUSHED IT TODAY!" Summary Screen + Hardest Set RPE (1-10 + Secret 11)
+                postWorkoutSummary?.let { summary ->
+                    PostWorkoutSummaryDialog(
+                        summary = summary,
+                        weightUnit = preferences.weightUnit,
+                        onSaveRpe = { setId, rpe -> viewModel.ratePostWorkoutHardestSetRpe(setId, rpe) },
+                        onDone = { viewModel.dismissPostWorkoutSummary() }
+                    )
+                }
+
+                // Follow-up Prompt: Save custom non-template workout as a reusable template
+                pendingSaveAsTemplate?.let { finished ->
+                    SaveWorkoutAsTemplateDialog(
+                        workout = finished,
+                        existingFolders = preferences.templateFolders,
+                        onConfirmSave = { title, folder ->
+                            viewModel.confirmSaveFinishedAsTemplate(title, folder)
+                        },
+                        onDismiss = { viewModel.dismissSaveAsTemplatePrompt() }
+                    )
+                }
+
+                // Weekly Summary Popup (fires automatically on chosen day of week or on demand from Settings)
+                activeWeeklySummary?.let { report ->
+                    WeeklySummaryDialog(
+                        report = report,
+                        weightUnit = preferences.weightUnit,
+                        onDismiss = { viewModel.dismissWeeklySummary() }
+                    )
                 }
 
                 // Top-level full-screen, non-touch-blocking 60fps takeover overlays

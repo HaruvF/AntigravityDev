@@ -141,7 +141,8 @@ data class SetCompleteAnimationEvent(
     val id: Long = System.nanoTime(),
     val exerciseName: String,
     val style: SetCompletionAnimationStyle,
-    val originScreenOffset: Offset? = null
+    val originScreenOffset: Offset? = null,
+    val isWorkoutComplete: Boolean = false
 )
 
 data class PrCelebrationEvent(
@@ -166,9 +167,14 @@ class FullScreenEffectController {
 
     fun triggerSetCompleteAnimation(
         style: SetCompletionAnimationStyle,
-        exerciseName: String = ""
+        exerciseName: String = "",
+        isWorkoutComplete: Boolean = false
     ): SetCompleteAnimationEvent {
-        val ev = SetCompleteAnimationEvent(exerciseName = exerciseName, style = style)
+        val ev = SetCompleteAnimationEvent(
+            exerciseName = exerciseName,
+            style = style,
+            isWorkoutComplete = isWorkoutComplete
+        )
         activeSetEvent = ev
         AnimationAudioHook.onPlaySetCompleteCue?.invoke(style)
         return ev
@@ -700,7 +706,7 @@ private fun HellfireSkullRushOverlay(
                         .padding(horizontal = 26.dp, vertical = 14.dp)
                 ) {
                     Text(
-                        text = "SET COMPLETE //",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE //" else "SET COMPLETE //",
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Black,
                         fontSize = 13.sp,
@@ -922,7 +928,7 @@ private fun IronCrushOverlay(
                         .padding(vertical = 22.dp, horizontal = 16.dp)
                 ) {
                     Text(
-                        text = "SET COMPLETE",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE" else "SET COMPLETE",
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Black,
                         fontSize = 32.sp,
@@ -1176,7 +1182,7 @@ private fun ScreenIgnitionOverlay(
                         modifier = Modifier.size(40.dp)
                     )
                     Text(
-                        text = "SET COMPLETE",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE" else "SET COMPLETE",
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Black,
                         fontSize = 28.sp,
@@ -1352,7 +1358,7 @@ private fun CyberpunkMeltdownOverlay(
                     val offX = (glitchStrength * 10f).roundToInt()
                     val offY = (glitchStrength * 3f).roundToInt()
                     Text(
-                        text = "SET COMPLETE",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE" else "SET COMPLETE",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
@@ -1361,7 +1367,7 @@ private fun CyberpunkMeltdownOverlay(
                         modifier = Modifier.offset { IntOffset(-offX, offY) }
                     )
                     Text(
-                        text = "SET COMPLETE",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE" else "SET COMPLETE",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
@@ -1370,7 +1376,7 @@ private fun CyberpunkMeltdownOverlay(
                         modifier = Modifier.offset { IntOffset(offX, -offY) }
                     )
                     Text(
-                        text = "SET COMPLETE",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE" else "SET COMPLETE",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
@@ -1589,7 +1595,7 @@ private fun SonicDetonationOverlay(
             ) {
                 if (blurSpread > 1) {
                     Text(
-                        text = "SET COMPLETE!",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE!" else "SET COMPLETE!",
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Black,
                         fontSize = 36.sp,
@@ -1598,7 +1604,7 @@ private fun SonicDetonationOverlay(
                         modifier = Modifier.offset { IntOffset(-blurSpread, 0) }
                     )
                     Text(
-                        text = "SET COMPLETE!",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETE!" else "SET COMPLETE!",
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Black,
                         fontSize = 36.sp,
@@ -1618,7 +1624,7 @@ private fun SonicDetonationOverlay(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
                     ) {
                         Text(
-                            text = "SET COMPLETE!",
+                            text = if (event.isWorkoutComplete) "WORKOUT COMPLETE!" else "SET COMPLETE!",
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Black,
                             fontSize = 30.sp,
@@ -1870,7 +1876,7 @@ private fun PinkSupernovaOverlay(
                         .padding(horizontal = 24.dp, vertical = 16.dp)
                 ) {
                     Text(
-                        text = "SET COMPLETED! 💖",
+                        text = if (event.isWorkoutComplete) "WORKOUT COMPLETED! 💖" else "SET COMPLETED! 💖",
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
@@ -2463,7 +2469,7 @@ private fun AnimeCheerOverlay(
                             .padding(horizontal = 24.dp, vertical = 12.dp)
                     ) {
                         Text(
-                            text = "SET COMPLETE! 💖",
+                            text = if (event.isWorkoutComplete) "WORKOUT COMPLETE! 💖" else "SET COMPLETE! 💖",
                             style = TextStyle(
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.Black,
@@ -2730,7 +2736,7 @@ private fun BlastDoorContainmentOverlay(
                     )
                     Column {
                         Text(
-                            text = "SET COMPLETE",
+                            text = if (event.isWorkoutComplete) "WORKOUT COMPLETE" else "SET COMPLETE",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Black,
                             fontSize = 20.sp,
@@ -2853,7 +2859,7 @@ private fun GamifiedOverdriveOverlay(
                                 Icon(Icons.Rounded.Bolt, null, tint = barCol, modifier = Modifier.size(22.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "+1 SET COMPLETED // MAXED",
+                                    text = if (event.isWorkoutComplete) "WORKOUT COMPLETE // MAXED" else "+1 SET COMPLETED // MAXED",
                                     fontFamily = tokens.headerFontFamily,
                                     fontWeight = FontWeight.Black,
                                     fontSize = 13.sp,

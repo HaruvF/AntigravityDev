@@ -270,6 +270,19 @@ fun InlineRestTimerBar(
             )
         }
 
+        if (isDone) {
+            // Cross off the finished rest timer across the pill
+            androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
+                val y = size.height * 0.5f
+                drawLine(
+                    color = doneText.copy(alpha = 0.55f),
+                    start = androidx.compose.ui.geometry.Offset(14.dp.toPx(), y),
+                    end = androidx.compose.ui.geometry.Offset(size.width - 34.dp.toPx(), y),
+                    strokeWidth = 2.dp.toPx()
+                )
+            }
+        }
+
         // Centered countdown time — tap to type custom time (or restart when DONE)
         Box(
             contentAlignment = Alignment.Center,
@@ -285,9 +298,10 @@ fun InlineRestTimerBar(
                 .padding(horizontal = 18.dp, vertical = 4.dp)
         ) {
             Text(
-                text = if (isDone) "DONE" else formatShortRest(state.remainingSeconds),
+                text = if (isDone) "REST DONE" else formatShortRest(state.remainingSeconds),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
+                textDecoration = if (isDone) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None,
                 color = if (isDone) doneText else barFg
             )
         }

@@ -3,6 +3,7 @@ package com.antigravity.ironlog.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +78,7 @@ import com.antigravity.ironlog.data.model.PrTimeRange
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
+import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.components.CyberChipShape
 import com.antigravity.ironlog.ui.components.Lift30DayBestSetChart
 import com.antigravity.ironlog.ui.components.WeeklyVolumeBarChart
@@ -830,9 +832,12 @@ private fun HistorySessionCard(
     val groupedSets = remember(session.sets) {
         session.sets.groupBy { it.exerciseName }
     }
+    val prCount = remember(session.sets) {
+        session.sets.count { it.isCompleted && it.isPr }
+    }
 
     CyberCard(
-        accentColor = MaterialTheme.colorScheme.primary,
+        accentColor = if (prCount > 0) CyberColors.GoldTrophy else MaterialTheme.colorScheme.primary,
         onClick = { expanded = !expanded }
     ) {
         Row(
@@ -841,11 +846,45 @@ private fun HistorySessionCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = session.workout.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = session.workout.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (prCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = CyberColors.GoldTrophy.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, CyberColors.GoldTrophy)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEvents,
+                                    contentDescription = "PRs hit",
+                                    tint = CyberColors.GoldTrophy,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    text = "$prCount PR${if (prCount == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = CyberColors.GoldTrophy
+                                )
+                            }
+                        }
+                    }
+                }
                 Text(
                     text = formattedDate,
                     style = MaterialTheme.typography.labelSmall,
@@ -855,7 +894,7 @@ private fun HistorySessionCard(
             Icon(
                 imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = if (prCount > 0) CyberColors.GoldTrophy else MaterialTheme.colorScheme.primary
             )
         }
 
@@ -917,15 +956,20 @@ private fun HistorySessionCard(
                             s.weightKg == 0.0 -> "${s.reps} reps (BW)"
                             else -> "${weightUnit.format(s.weightKg)} × ${s.reps} reps"
                         }
-                        val rpeTag = s.rpe?.let { " • RPE $it" } ?: ""
+                        val rpeTag = s.rpe?.let {
+                            val rpeDisplay = if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+                            " • RPE $rpeDisplay"
+                        } ?: ""
+                        val prTag = if (s.isPr) "  🏆 PR" else ""
                         val outlierTag = if (isOutlier) " [OUTLIER EXCLUDED]" else ""
                         Text(
-                            text = "  #${s.setNumber}: $detail$rpeTag$outlierTag",
+                            text = "  #${s.setNumber}: $detail$rpeTag$prTag$outlierTag",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isOutlier) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = if (s.isPr) FontWeight.Bold else FontWeight.Normal,
+                            color = when {
+                                isOutlier -> MaterialTheme.colorScheme.error
+                                s.isPr -> CyberColors.GoldTrophy
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                     }

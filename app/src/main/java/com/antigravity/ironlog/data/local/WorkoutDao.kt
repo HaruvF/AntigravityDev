@@ -42,8 +42,11 @@ interface WorkoutDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCatalogExercise(exercise: ExerciseCatalogEntity): Long
 
-    @Query("UPDATE exercise_catalog SET equipment = 'imported' WHERE LOWER(equipment) LIKE '%import%' AND LOWER(equipment) != 'imported'")
-    suspend fun normalizeImportedEquipment()
+    @Query("UPDATE exercise_catalog SET equipment = 'strength' WHERE LOWER(equipment) LIKE '%import%'")
+    suspend fun clearImportedEquipmentTags()
+
+    @Query("UPDATE exercise_catalog SET equipment = :equipment WHERE id = :id")
+    suspend fun updateCatalogEquipment(id: Long, equipment: String)
 
     @Query("DELETE FROM exercise_catalog WHERE id = :id")
     suspend fun deleteCatalogExerciseById(id: Long)
@@ -80,6 +83,26 @@ interface WorkoutDao {
 
     @Update
     suspend fun updateSet(set: ExerciseSetEntity)
+
+    @Query("UPDATE exercise_sets SET rpe = :rpe WHERE id = :setId")
+    suspend fun updateSetRpe(setId: Long, rpe: Double)
+
+    @Query("UPDATE exercise_sets SET isPr = :isPr WHERE id = :setId")
+    suspend fun updateSetPr(setId: Long, isPr: Boolean)
+
+    @Query("SELECT COUNT(*) FROM exercise_sets WHERE isPr = 1")
+    suspend fun getPrSetCount(): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM exercise_sets es
+        INNER JOIN workouts w ON w.id = es.workoutId
+        WHERE w.finishedAtEpochMs IS NOT NULL
+          AND es.isCompleted = 1
+          AND LOWER(es.exerciseName) = LOWER(:exerciseName)
+        """
+    )
+    suspend fun getCompletedHistoryCountForExercise(exerciseName: String): Int
 
     @Query("DELETE FROM exercise_sets WHERE id = :setId")
     suspend fun deleteSetById(setId: Long)
@@ -174,6 +197,16 @@ interface WorkoutDao {
         }
         return templateId
     }
+
+    // --- Scheduled Workout Calendar ---
+    @Query("SELECT * FROM scheduled_workouts ORDER BY dateIso ASC")
+    fun observeScheduledWorkouts(): Flow<List<ScheduledWorkoutEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertScheduledWorkout(entry: ScheduledWorkoutEntity)
+
+    @Query("DELETE FROM scheduled_workouts WHERE dateIso = :dateIso")
+    suspend fun deleteScheduledWorkout(dateIso: String)
 
     // --- Body Measurements ---
     @Query("SELECT * FROM body_measurements ORDER BY recordedAtEpochMs DESC")

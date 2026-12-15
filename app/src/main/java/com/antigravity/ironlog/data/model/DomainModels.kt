@@ -462,8 +462,16 @@ data class UserPreferences(
         "Powerlifting",
         "Hypertrophy",
         "Classic Splits"
-    )
-)
+    ),
+    val exerciseRestSeconds: Map<String, Int> = emptyMap(),
+    val weeklySummaryDayOfWeek: Int = 7, // ISO 1=Mon .. 7=Sun
+    val lastWeeklySummaryIsoWeek: String = ""
+) {
+    fun restSecondsForExercise(exerciseName: String): Int {
+        val key = exerciseName.trim().lowercase(java.util.Locale.US)
+        return exerciseRestSeconds[key] ?: defaultRestSeconds
+    }
+}
 
 data class TemplateExerciseDraft(
     val name: String,

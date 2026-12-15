@@ -668,6 +668,170 @@ class BodyAndOverloadTest {
         }.toSet()
         assertTrue("Random mode should produce multiple animation styles", distinctRandom.size >= 7)
     }
+
+    @Test
+    fun prEvaluatorPreventsDuplicateSameWeightRepsAndKeepsProgressivePrs() {
+        val historyWorkout = WorkoutWithSets(
+            workout = WorkoutEntity(
+                id = 1L,
+                name = "Prev Bench",
+                startedAtEpochMs = System.currentTimeMillis() - 7L * 86_400_000L,
+                finishedAtEpochMs = System.currentTimeMillis() - 7L * 86_400_000L + 3600_000L,
+                durationSeconds = 3600L
+            ),
+            sets = listOf(
+                ExerciseSetEntity(
+                    id = 10L,
+                    workoutId = 1L,
+                    exerciseName = "Barbell Bench Press",
+                    muscleGroup = "CHEST",
+                    setNumber = 1,
+                    reps = 5,
+                    weightKg = 100.0,
+                    isCompleted = true
+                )
+            )
+        )
+
+        val set1NewPr = ExerciseSetEntity(
+            id = 21L,
+            workoutId = 2L,
+            exerciseName = "Barbell Bench Press",
+            muscleGroup = "CHEST",
+            setNumber = 1,
+            reps = 5,
+            weightKg = 105.0,
+            isCompleted = true
+        )
+        assertTrue(
+            "105x5 should beat 100x5 historical PR",
+            com.antigravity.ironlog.util.PrEvaluator.isSetNewPr(
+                candidate = set1NewPr,
+                completedWorkouts = listOf(historyWorkout),
+                earlierCompletedSetsInCurrentWorkout = emptyList()
+            )
+        )
+
+        val set2SameWeightReps = set1NewPr.copy(id = 22L, setNumber = 2)
+        assertFalse(
+            "Repeating 105x5 in the same session must NOT count as another PR",
+            com.antigravity.ironlog.util.PrEvaluator.isSetNewPr(
+                candidate = set2SameWeightReps,
+                completedWorkouts = listOf(historyWorkout),
+                earlierCompletedSetsInCurrentWorkout = listOf(set1NewPr)
+            )
+        )
+
+        val set3Heavier = set1NewPr.copy(id = 23L, setNumber = 3, weightKg = 110.0)
+        assertTrue(
+            "Increasing weight to 110x5 MUST count as a new PR while keeping set 1 highlighted",
+            com.antigravity.ironlog.util.PrEvaluator.isSetNewPr(
+                candidate = set3Heavier,
+                completedWorkouts = listOf(historyWorkout),
+                earlierCompletedSetsInCurrentWorkout = listOf(set1NewPr, set2SameWeightReps)
+            )
+        )
+
+        // Chronological PR backfill preserves old PR tags even after a future workout beats them
+        val workout2 = WorkoutWithSets(
+            workout = WorkoutEntity(
+                id = 2L,
+                name = "Week 2",
+                startedAtEpochMs = System.currentTimeMillis() - 3L * 86_400_000L,
+                finishedAtEpochMs = System.currentTimeMillis() - 3L * 86_400_000L + 3600_000L,
+                durationSeconds = 3600L
+            ),
+            sets = listOf(set1NewPr, set2SameWeightReps, set3Heavier)
+        )
+        val workout3 = WorkoutWithSets(
+            workout = WorkoutEntity(
+                id = 3L,
+                name = "Week 3",
+                startedAtEpochMs = System.currentTimeMillis() - 86_400_000L,
+                finishedAtEpochMs = System.currentTimeMillis() - 86_400_000L + 3600_000L,
+                durationSeconds = 3600L
+            ),
+            sets = listOf(
+                ExerciseSetEntity(
+                    id = 31L,
+                    workoutId = 3L,
+                    exerciseName = "Barbell Bench Press",
+                    muscleGroup = "CHEST",
+                    setNumber = 1,
+                    reps = 5,
+                    weightKg = 115.0,
+                    isCompleted = true
+                )
+            )
+        )
+        val prIds = com.antigravity.ironlog.util.PrEvaluator.computeChronologicalPrSetIds(
+            completedWorkouts = listOf(historyWorkout, workout2, workout3),
+            catalogLookup = emptyMap()
+        )
+        assertTrue("Set 1 (105x5) keeps historical PR tag", 21L in prIds)
+        assertFalse("Set 2 repeat (105x5) does NOT get PR tag", 22L in prIds)
+        assertTrue("Set 3 (110x5) keeps historical PR tag", 23L in prIds)
+        assertTrue("Future PR (115x5) gets PR tag", 31L in prIds)
+    }
+
+    @Test
+    fun weeklySummaryCalculatorComputesMetricsAndHasTenMotivationMessages() {
+        assertEquals(10, com.antigravity.ironlog.util.WeeklySummaryCalculator.MOTIVATION_POOL.size)
+        val today = java.time.LocalDate.of(2026, 12, 15) // Tuesday
+        val zone = java.time.ZoneId.of("UTC")
+        val ts = today.atStartOfDay(zone).plusHours(10).toInstant().toEpochMilli()
+        val session = WorkoutWithSets(
+            workout = WorkoutEntity(
+                id = 50L,
+                name = "Push Day",
+                startedAtEpochMs = ts,
+                finishedAtEpochMs = ts + 3600_000L,
+                durationSeconds = 3600L
+            ),
+            sets = listOf(
+                ExerciseSetEntity(
+                    id = 501L,
+                    workoutId = 50L,
+                    exerciseName = "Larsen Press",
+                    muscleGroup = "CHEST",
+                    setNumber = 1,
+                    reps = 6,
+                    weightKg = 90.0,
+                    isCompleted = true,
+                    isPr = true
+                )
+            )
+        )
+        val report = com.antigravity.ironlog.util.WeeklySummaryCalculator.calculate(
+            completedWorkouts = listOf(session),
+            weeklyGoal = 4,
+            userWeightKg = 80.0,
+            dailyStepsEstimate = 8000,
+            today = today,
+            zoneId = zone
+        )
+        assertEquals(1, report.workoutsCompleted)
+        assertEquals(1, report.prsHitCount)
+        assertEquals(540.0, report.totalVolumeKg, 0.01)
+        assertTrue(report.workoutCaloriesBurned > 200)
+        assertTrue(report.stepCaloriesBurned > 200)
+        assertEquals(report.workoutCaloriesBurned + report.stepCaloriesBurned, report.totalCaloriesBurned)
+        assertTrue(report.motivationMessage.isNotBlank())
+        assertTrue(
+            com.antigravity.ironlog.util.WeeklySummaryCalculator.shouldAutoShowWeeklySummary(
+                preferredDayOfWeek = 2,
+                lastShownIsoWeek = "",
+                today = today
+            )
+        )
+        assertFalse(
+            com.antigravity.ironlog.util.WeeklySummaryCalculator.shouldAutoShowWeeklySummary(
+                preferredDayOfWeek = 7,
+                lastShownIsoWeek = "",
+                today = today
+            )
+        )
+    }
 }
 
 

@@ -117,14 +117,19 @@ import com.antigravity.ironlog.util.ExercisePersonalRecord
 import com.antigravity.ironlog.util.OverloadSuggestion
 import com.antigravity.ironlog.util.ProgressiveOverloadEngine
 import com.antigravity.ironlog.util.StatsCalculator
+import com.antigravity.ironlog.data.local.ScheduledWorkoutEntity
+import com.antigravity.ironlog.ui.components.TodayScheduledWorkoutCard
+import com.antigravity.ironlog.ui.components.WorkoutCalendarCard
 import com.antigravity.ironlog.util.SuggestionActionType
 import com.antigravity.ironlog.viewmodel.RestTimerState
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 
 @Composable
 fun WorkoutScreen(
     activeWorkout: WorkoutWithSets?,
     templates: List<WorkoutTemplateWithExercises>,
+    scheduledWorkouts: List<ScheduledWorkoutEntity>,
     templateFolders: List<String>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     personalRecords: List<ExercisePersonalRecord>,
@@ -135,6 +140,8 @@ fun WorkoutScreen(
     onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
+    onAssignScheduledDate: (String, Long) -> Unit,
+    onClearScheduledDate: (String) -> Unit,
     onCreateTemplate: (String, String, List<TemplateExerciseDraft>, String) -> Unit,
     onCreateFolder: (String) -> Unit,
     onDeleteFolder: (String) -> Unit,
@@ -148,9 +155,11 @@ fun WorkoutScreen(
     onAddCustomExercise: (String, MuscleGroup) -> Unit,
     onApplyOverloadSuggestion: (OverloadSuggestion) -> Unit,
     onUpdateExerciseNote: (String, String) -> Unit,
+    onSetExerciseRestSeconds: (String, Int?) -> Unit,
     onMoveExercise: (String, Int) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
+    onEvaluateSetWillBePr: (ExerciseSetEntity) -> Boolean,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: (String) -> Unit,
@@ -164,6 +173,7 @@ fun WorkoutScreen(
     if (activeWorkout == null) {
         WorkoutTemplatesDashboard(
             templates = templates,
+            scheduledWorkouts = scheduledWorkouts,
             templateFolders = templateFolders,
             exerciseCatalog = exerciseCatalog,
             overloadSuggestions = overloadSuggestions,
@@ -171,6 +181,8 @@ fun WorkoutScreen(
             onOpenCoachChat = onOpenCoachChat,
             onStartEmptyWorkout = onStartEmptyWorkout,
             onStartTemplate = onStartTemplate,
+            onAssignScheduledDate = onAssignScheduledDate,
+            onClearScheduledDate = onClearScheduledDate,
             onCreateTemplate = onCreateTemplate,
             onCreateFolder = onCreateFolder,
             onDeleteFolder = onDeleteFolder,
@@ -194,9 +206,11 @@ fun WorkoutScreen(
             onAddCustomExercise = onAddCustomExercise,
             onApplyOverloadSuggestion = onApplyOverloadSuggestion,
             onUpdateExerciseNote = onUpdateExerciseNote,
+            onSetExerciseRestSeconds = onSetExerciseRestSeconds,
             onMoveExercise = onMoveExercise,
             onAddSet = onAddSet,
             onUpdateSet = onUpdateSet,
+            onEvaluateSetWillBePr = onEvaluateSetWillBePr,
             onToggleSetCompleted = onToggleSetCompleted,
             onDeleteSet = onDeleteSet,
             onRemoveExercise = onRemoveExercise,
@@ -213,6 +227,7 @@ fun WorkoutScreen(
 @Composable
 private fun WorkoutTemplatesDashboard(
     templates: List<WorkoutTemplateWithExercises>,
+    scheduledWorkouts: List<ScheduledWorkoutEntity>,
     templateFolders: List<String>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     overloadSuggestions: List<OverloadSuggestion>,
@@ -220,6 +235,8 @@ private fun WorkoutTemplatesDashboard(
     onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
+    onAssignScheduledDate: (String, Long) -> Unit,
+    onClearScheduledDate: (String) -> Unit,
     onCreateTemplate: (String, String, List<TemplateExerciseDraft>, String) -> Unit,
     onCreateFolder: (String) -> Unit,
     onDeleteFolder: (String) -> Unit,
@@ -237,6 +254,12 @@ private fun WorkoutTemplatesDashboard(
     var folderToDelete by remember { mutableStateOf<String?>(null) }
     // Default all folders collapsed on launch; track only explicitly expanded folders
     val expandedFolders = remember { mutableStateListOf<String>() }
+
+    val todayIso = remember { LocalDate.now().toString() }
+    val todayScheduledTemplate = remember(scheduledWorkouts, templates, todayIso) {
+        val scheduledId = scheduledWorkouts.firstOrNull { it.dateIso == todayIso }?.templateId
+        if (scheduledId != null) templates.firstOrNull { it.template.id == scheduledId } else null
+    }
 
     // Keep manage dialog live when exercises inside a template are deleted
     val liveManagedTemplate = remember(templateToManage?.template?.id, templates) {
@@ -259,6 +282,17 @@ private fun WorkoutTemplatesDashboard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        // HIGHLIGHTED FIRST: Today's scheduled workout from the Workout Calendar!
+        if (todayScheduledTemplate != null) {
+            item(key = "today_scheduled_workout") {
+                TodayScheduledWorkoutCard(
+                    template = todayScheduledTemplate,
+                    onStart = { onStartTemplate(todayScheduledTemplate) },
+                    onClearToday = { onClearScheduledDate(todayIso) }
+                )
+            }
+        }
+
         // Quick actions card (equal width, identical height, optically centered icon + label)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
@@ -292,6 +326,16 @@ private fun WorkoutTemplatesDashboard(
                     }
                 }
             }
+        }
+
+        // Interactive Workout Calendar (assign templates to any date)
+        item(key = "workout_calendar_card") {
+            WorkoutCalendarCard(
+                scheduledWorkouts = scheduledWorkouts,
+                templates = templates,
+                onAssignTemplate = onAssignScheduledDate,
+                onClearDate = onClearScheduledDate
+            )
         }
 
         // Progressive Overload Coach (collapsed by default)
@@ -1188,9 +1232,11 @@ private fun ActiveWorkoutContent(
     onAddCustomExercise: (String, MuscleGroup) -> Unit,
     onApplyOverloadSuggestion: (OverloadSuggestion) -> Unit,
     onUpdateExerciseNote: (String, String) -> Unit,
+    onSetExerciseRestSeconds: (String, Int?) -> Unit,
     onMoveExercise: (String, Int) -> Unit,
     onAddSet: (String, MuscleGroup) -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
+    onEvaluateSetWillBePr: (ExerciseSetEntity) -> Boolean,
     onToggleSetCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: (String) -> Unit,
@@ -1230,13 +1276,22 @@ private fun ActiveWorkoutContent(
     val exerciseAnimEvents = remember { mutableStateMapOf<String, SetCompleteAnimationEvent>() }
     var animNonce by remember { mutableIntStateOf(0) }
 
-    fun triggerSetCompleteAnimation(exerciseName: String, overrideStyle: SetCompletionAnimationStyle? = null) {
+    fun triggerSetCompleteAnimation(
+        exerciseName: String,
+        overrideStyle: SetCompletionAnimationStyle? = null,
+        isWorkoutComplete: Boolean = false
+    ) {
         val style = overrideStyle
-            ?: SetCompletionAnimationRouter.resolveStyle(preferences, animNonce++)
+            ?: if (isWorkoutComplete && preferences.completionAnimationsEnabled) {
+                preferences.themeMode.defaultAnimation
+            } else {
+                SetCompletionAnimationRouter.resolveStyle(preferences, animNonce++)
+            }
             ?: return
         val ev = fullScreenFx.triggerSetCompleteAnimation(
             style = style,
-            exerciseName = exerciseName
+            exerciseName = exerciseName,
+            isWorkoutComplete = isWorkoutComplete
         )
         exerciseAnimEvents[exerciseName] = ev
     }
@@ -1302,21 +1357,6 @@ private fun ActiveWorkoutContent(
                     ?: activeWorkout.sets.firstOrNull()?.id
             }
         }
-    }
-
-    fun isSetNewPr(set: ExerciseSetEntity): Boolean {
-        if (set.weightKg <= 0.0 || set.reps <= 0) return false
-        val existingPr = StatsCalculator.findPersonalRecordFor(set.exerciseName, personalRecords)
-            ?: return false // Only celebrate beating an established record
-        if (existingPr.maxWeightKg <= 0.0) return false
-        val formula = StatsCalculator.selectOneRepMaxFormula(
-            set.exerciseName,
-            catalogByName[set.exerciseName.lowercase()]
-        )
-        val set1Rm = StatsCalculator.calculateOneRepMaxKg(set.weightKg, set.reps, formula)
-        return set.weightKg > existingPr.maxWeightKg + 0.01 ||
-            (set.weightKg >= existingPr.maxWeightKg - 0.01 && set.reps > existingPr.repsAtMaxWeight) ||
-            (existingPr.estimatedOneRepMaxKg > 0.0 && set1Rm > existingPr.estimatedOneRepMaxKg + 0.25)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1439,16 +1479,19 @@ private fun ActiveWorkoutContent(
                     val suggestion = activeSuggestionsByExercise[exerciseName]
                     val activeAnimEvent = exerciseAnimEvents[exerciseName]
                     val fallbackStyle = preferences.themeMode.defaultAnimation
-                    val prSetIds = remember(sets, personalRecords) {
-                        sets.filter { it.isCompleted && isSetNewPr(it) }.map { it.id }.toSet()
+                    val prSetIds = remember(sets) {
+                        sets.filter { it.isCompleted && it.isPr }.map { it.id }.toSet()
                     }
+                    val exerciseRestSec = preferences.restSecondsForExercise(exerciseName)
+                    val hasCustomRest = preferences.exerciseRestSeconds.containsKey(exerciseName.trim().lowercase())
                     ExerciseCard(
                         exerciseName = exerciseName,
                         muscleGroup = muscleGroup,
                         sets = sets,
                         prSetIds = prSetIds,
                         weightUnit = weightUnit,
-                        defaultRestSeconds = defaultRestSeconds,
+                        defaultRestSeconds = exerciseRestSec,
+                        hasCustomRestSeconds = hasCustomRest,
                         restTimerState = restTimerState,
                         activeRestAnchorSetId = effectiveRestAnchorSetId,
                         suggestion = suggestion,
@@ -1478,11 +1521,12 @@ private fun ActiveWorkoutContent(
                             }
                         },
                         onUpdateNote = { note -> onUpdateExerciseNote(exerciseName, note) },
+                        onSetExerciseRestSeconds = { sec -> onSetExerciseRestSeconds(exerciseName, sec) },
                         onAddSet = { onAddSet(exerciseName, muscleGroup) },
                         onUpdateSet = onUpdateSet,
                         onToggleCompleted = { set ->
                             val willComplete = !set.isCompleted
-                            if (willComplete && isSetNewPr(set)) {
+                            if (willComplete && onEvaluateSetWillBePr(set)) {
                                 val formula = StatsCalculator.selectOneRepMaxFormula(
                                     set.exerciseName,
                                     catalogByName[set.exerciseName.lowercase()]
@@ -1617,7 +1661,7 @@ private fun ActiveWorkoutContent(
             confirmButton = {
                 CyberButton(onClick = {
                     showFinishDialog = false
-                    triggerSetCompleteAnimation(activeWorkout.workout.name)
+                    triggerSetCompleteAnimation(activeWorkout.workout.name, isWorkoutComplete = true)
                     onFinishWorkout()
                 }) { Text("SAVE") }
             },
@@ -1666,6 +1710,7 @@ private fun ExerciseCard(
     prSetIds: Set<Long>,
     weightUnit: WeightUnit,
     defaultRestSeconds: Int,
+    hasCustomRestSeconds: Boolean,
     restTimerState: RestTimerState,
     activeRestAnchorSetId: Long?,
     suggestion: OverloadSuggestion?,
@@ -1680,6 +1725,7 @@ private fun ExerciseCard(
     onInspectExercise: () -> Unit,
     onApplySuggestion: () -> Unit,
     onUpdateNote: (String) -> Unit,
+    onSetExerciseRestSeconds: (Int?) -> Unit,
     onAddSet: () -> Unit,
     onUpdateSet: (ExerciseSetEntity, Double, Int) -> Unit,
     onToggleCompleted: (ExerciseSetEntity) -> Unit,
@@ -1697,6 +1743,7 @@ private fun ExerciseCard(
     }
     val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
     var showNoteDialog by remember { mutableStateOf(false) }
+    var showExerciseRestDialog by remember { mutableStateOf(false) }
 
     ExerciseFinishAnimatedContainer(
         isAllCompleted = allCompleted,
@@ -1748,12 +1795,39 @@ private fun ExerciseCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
-                        Text(
-                            text = "Tap for cues",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
+                        val restMins = defaultRestSeconds / 60
+                        val restRem = defaultRestSeconds % 60
+                        val restLabel = if (restMins > 0) String.format(java.util.Locale.US, "%d:%02d", restMins, restRem) else "${defaultRestSeconds}s"
+                        Surface(
+                            shape = CyberChipShape,
+                            color = if (hasCustomRestSeconds) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (hasCustomRestSeconds) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.clickable { showExerciseRestDialog = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Timer,
+                                    contentDescription = "Adjust rest for $exerciseName",
+                                    tint = if (hasCustomRestSeconds) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    text = restLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (hasCustomRestSeconds) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (hasCustomRestSeconds) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2060,6 +2134,68 @@ private fun ExerciseCard(
                         }) { Text("Clear") }
                     }
                     TextButton(onClick = { showNoteDialog = false }) { Text("Cancel") }
+                }
+            }
+        )
+    }
+
+    if (showExerciseRestDialog) {
+        var customInput by remember(defaultRestSeconds) { mutableStateOf(defaultRestSeconds.toString()) }
+        AlertDialog(
+            onDismissRequest = { showExerciseRestDialog = false },
+            title = { Text("REST FOR $exerciseName") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Choose a custom rest timer specifically for this exercise.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf(45 to "45s", 60 to "1m", 90 to "90s", 120 to "2m", 180 to "3m", 240 to "4m").forEach { (sec, lbl) ->
+                            FilterChip(
+                                selected = defaultRestSeconds == sec && hasCustomRestSeconds,
+                                onClick = {
+                                    onSetExerciseRestSeconds(sec)
+                                    showExerciseRestDialog = false
+                                },
+                                label = { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customInput,
+                        onValueChange = { raw -> customInput = raw.filter { it.isDigit() }.take(3) },
+                        label = { Text("Custom seconds (10–600)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                CyberButton(onClick = {
+                    val parsed = customInput.toIntOrNull()?.coerceIn(10, 600)
+                    if (parsed != null) {
+                        onSetExerciseRestSeconds(parsed)
+                    }
+                    showExerciseRestDialog = false
+                }) { Text("SAVE") }
+            },
+            dismissButton = {
+                Row {
+                    if (hasCustomRestSeconds) {
+                        TextButton(onClick = {
+                            onSetExerciseRestSeconds(null)
+                            showExerciseRestDialog = false
+                        }) { Text("Use Default") }
+                    }
+                    TextButton(onClick = { showExerciseRestDialog = false }) { Text("Cancel") }
                 }
             }
         )

@@ -198,8 +198,9 @@ fun ExercisesScreen(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
+                            val cleanEquip = exercise.equipment.takeUnless { it.contains("import", ignoreCase = true) || it.isBlank() }
                             Text(
-                                text = "${guidance.repRangeLabel} • ${exercise.equipment}",
+                                text = if (cleanEquip != null) "${guidance.repRangeLabel} • $cleanEquip" else guidance.repRangeLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

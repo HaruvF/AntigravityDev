@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutTemplateEntity::class,
         TemplateExerciseEntity::class,
         BodyMeasurementEntity::class,
-        WeightLogEntity::class
+        WeightLogEntity::class,
+        ScheduledWorkoutEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class IronLogDatabase : RoomDatabase() {
@@ -51,6 +52,20 @@ abstract class IronLogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE workouts ADD COLUMN sourceTemplateId INTEGER DEFAULT NULL"
+                )
+                db.execSQL(
+                    "ALTER TABLE exercise_sets ADD COLUMN isPr INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `scheduled_workouts` (`dateIso` TEXT NOT NULL, `templateId` INTEGER NOT NULL, PRIMARY KEY(`dateIso`))"
+                )
+            }
+        }
+
         fun getInstance(context: Context): IronLogDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -58,7 +73,7 @@ abstract class IronLogDatabase : RoomDatabase() {
                     IronLogDatabase::class.java,
                     "ironlog.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

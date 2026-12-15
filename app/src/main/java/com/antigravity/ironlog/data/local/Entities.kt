@@ -15,7 +15,8 @@ data class WorkoutEntity(
     val notes: String = "",
     val startedAtEpochMs: Long,
     val finishedAtEpochMs: Long? = null,
-    val durationSeconds: Long = 0
+    val durationSeconds: Long = 0,
+    val sourceTemplateId: Long? = null
 )
 
 @Entity(
@@ -44,7 +45,15 @@ data class ExerciseSetEntity(
     val notes: String = "",
     val exerciseOrder: Int = 0,
     val isCompleted: Boolean = false,
-    val completedAtEpochMs: Long? = null
+    val completedAtEpochMs: Long? = null,
+    val isPr: Boolean = false
+)
+
+@Entity(tableName = "scheduled_workouts")
+data class ScheduledWorkoutEntity(
+    @PrimaryKey
+    val dateIso: String, // "YYYY-MM-DD"
+    val templateId: Long
 )
 
 @Entity(

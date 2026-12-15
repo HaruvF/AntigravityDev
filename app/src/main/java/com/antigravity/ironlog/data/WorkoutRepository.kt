@@ -7,6 +7,7 @@ import com.antigravity.ironlog.data.local.BodyMeasurementEntity
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.local.ExerciseDbLoader
 import com.antigravity.ironlog.data.local.ExerciseSetEntity
+import com.antigravity.ironlog.data.local.ScheduledWorkoutEntity
 import com.antigravity.ironlog.data.local.TemplateExerciseEntity
 import com.antigravity.ironlog.data.local.WeightLogEntity
 import com.antigravity.ironlog.data.local.WorkoutDao
@@ -20,6 +21,7 @@ import com.antigravity.ironlog.data.model.TemplateExerciseDraft
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.util.BodyMetricsCalculator
 import com.antigravity.ironlog.util.ExerciseDeduplicator
+import com.antigravity.ironlog.util.PrEvaluator
 import kotlinx.coroutines.flow.Flow
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -35,17 +37,79 @@ class WorkoutRepository(
     val workoutTemplates: Flow<List<WorkoutTemplateWithExercises>> = dao.observeTemplates()
     val bodyMeasurements: Flow<List<BodyMeasurementEntity>> = dao.observeBodyMeasurements()
     val weightLogs: Flow<List<WeightLogEntity>> = dao.observeWeightLogs()
+    val scheduledWorkouts: Flow<List<ScheduledWorkoutEntity>> = dao.observeScheduledWorkouts()
 
     suspend fun ensureSeeded() {
-        if (dao.getCatalogCount() < 100) {
-            val bundled = ExerciseDbLoader.loadBundledExercises(context)
-            if (bundled.isNotEmpty()) {
+        val bundled = ExerciseDbLoader.loadBundledExercises(context)
+        if (bundled.isNotEmpty()) {
+            val existing = dao.getExerciseCatalogOnce()
+            if (existing.isEmpty()) {
                 dao.insertCatalogExercises(bundled)
+            } else {
+                val existingKeys = existing.map { ExerciseDeduplicator.canonicalKey(it.name) }.toHashSet()
+                val missing = bundled.filter { ex ->
+                    val k = ExerciseDeduplicator.canonicalKey(ex.name)
+                    k.isNotEmpty() && existingKeys.add(k)
+                }
+                if (missing.isNotEmpty()) {
+                    dao.insertCatalogExercises(missing)
+                }
             }
         }
-        dao.normalizeImportedEquipment()
+        // Remove any legacy "imported" equipment tags by inferring real equipment
+        val currentCatalog = dao.getExerciseCatalogOnce()
+        currentCatalog
+            .filter { it.equipment.contains("import", ignoreCase = true) }
+            .forEach { entry ->
+                dao.updateCatalogEquipment(entry.id, inferEquipmentFromName(entry.name))
+            }
+        dao.clearImportedEquipmentTags()
         seedDefaultTemplatesIfMissing()
         deduplicateExerciseDatabase()
+        backfillHistoricalPrFlagsIfNeeded()
+    }
+
+    private fun inferEquipmentFromName(name: String): String {
+        val n = name.lowercase(Locale.US)
+        return when {
+            n.contains("cable") || n.contains("pulldown") || n.contains("pushdown") -> "cable"
+            n.contains("dumbbell") || n.contains("db ") -> "dumbbell"
+            n.contains("barbell") || n.contains("bench press") || n.contains("deadlift") || n.contains("squat") -> "barbell"
+            n.contains("kettlebell") -> "kettlebell"
+            n.contains("ez-bar") || n.contains("ez bar") || n.contains("e-z") -> "e-z curl bar"
+            n.contains("machine") || n.contains("smith") || n.contains("pec deck") || n.contains("leg press") || n.contains("hack") -> "machine"
+            n.contains("band") -> "bands"
+            n.contains("pull-up") || n.contains("chin-up") || n.contains("push-up") || n.contains("plank") || n.contains("dip") -> "body only"
+            else -> "strength"
+        }
+    }
+
+    private suspend fun backfillHistoricalPrFlagsIfNeeded() {
+        val prefs = context.getSharedPreferences("rpe11_seed_flags", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("pr_history_backfilled_v1", false)) return
+        val allCompleted = dao.getAllWorkoutsOnce().filter { it.workout.finishedAtEpochMs != null }
+        if (allCompleted.isNotEmpty() && dao.getPrSetCount() == 0) {
+            val catalogLookup = dao.getExerciseCatalogOnce().associateBy { it.name.lowercase(Locale.US) }
+            val prIds = PrEvaluator.computeChronologicalPrSetIds(allCompleted, catalogLookup)
+            prIds.forEach { setId -> dao.updateSetPr(setId, true) }
+        }
+        prefs.edit().putBoolean("pr_history_backfilled_v1", true).apply()
+    }
+
+    suspend fun scheduleTemplateForDate(dateIso: String, templateId: Long) {
+        dao.upsertScheduledWorkout(ScheduledWorkoutEntity(dateIso = dateIso, templateId = templateId))
+    }
+
+    suspend fun clearScheduledDate(dateIso: String) {
+        dao.deleteScheduledWorkout(dateIso)
+    }
+
+    suspend fun updateSetRpe(setId: Long, rpe: Double) {
+        dao.updateSetRpe(setId, rpe)
+    }
+
+    suspend fun hasPerformedExercise(exerciseName: String): Boolean {
+        return dao.getCompletedHistoryCountForExercise(exerciseName) > 0
     }
 
     /**
@@ -181,11 +245,15 @@ class WorkoutRepository(
         val workoutId = dao.insertWorkout(
             WorkoutEntity(
                 name = title.trim().ifEmpty { "Coach Workout" },
-                startedAtEpochMs = now
+                startedAtEpochMs = now,
+                sourceTemplateId = null
             )
         )
         val sets = buildList {
             exercises.forEachIndexed { exIdx, ex ->
+                val performedBefore = hasPerformedExercise(ex.name)
+                val initWeight = if (performedBefore) ex.defaultWeightKg else 0.0
+                val initReps = if (performedBefore) ex.defaultReps else 12
                 for (setNum in 1..ex.defaultSets.coerceIn(1, 10)) {
                     add(
                         ExerciseSetEntity(
@@ -193,8 +261,8 @@ class WorkoutRepository(
                             exerciseName = ex.name,
                             muscleGroup = ex.muscleGroup.name,
                             setNumber = setNum,
-                            reps = ex.defaultReps,
-                            weightKg = ex.defaultWeightKg,
+                            reps = initReps,
+                            weightKg = initWeight,
                             exerciseOrder = exIdx,
                             isCompleted = false
                         )
@@ -220,7 +288,8 @@ class WorkoutRepository(
         return dao.insertWorkout(
             WorkoutEntity(
                 name = name.trim().ifEmpty { "Quick Session" },
-                startedAtEpochMs = System.currentTimeMillis()
+                startedAtEpochMs = System.currentTimeMillis(),
+                sourceTemplateId = null
             )
         )
     }
@@ -230,11 +299,15 @@ class WorkoutRepository(
         val workoutId = dao.insertWorkout(
             WorkoutEntity(
                 name = template.template.title,
-                startedAtEpochMs = now
+                startedAtEpochMs = now,
+                sourceTemplateId = template.template.id
             )
         )
         val sets = buildList {
             template.exercises.sortedBy { it.orderIndex }.forEachIndexed { exIdx, ex ->
+                val performedBefore = hasPerformedExercise(ex.exerciseName)
+                val initWeight = if (performedBefore) ex.defaultWeightKg else 0.0
+                val initReps = if (performedBefore) ex.defaultReps else 12
                 for (setNum in 1..ex.defaultSets) {
                     add(
                         ExerciseSetEntity(
@@ -242,8 +315,8 @@ class WorkoutRepository(
                             exerciseName = ex.exerciseName,
                             muscleGroup = ex.muscleGroup,
                             setNumber = setNum,
-                            reps = ex.defaultReps,
-                            weightKg = ex.defaultWeightKg,
+                            reps = initReps,
+                            weightKg = initWeight,
                             exerciseOrder = exIdx,
                             isCompleted = false
                         )
@@ -262,7 +335,8 @@ class WorkoutRepository(
         val workoutId = dao.insertWorkout(
             WorkoutEntity(
                 name = source.workout.name,
-                startedAtEpochMs = now
+                startedAtEpochMs = now,
+                sourceTemplateId = source.workout.sourceTemplateId
             )
         )
         val orderByName = source.sets
@@ -282,14 +356,19 @@ class WorkoutRepository(
                 notes = s.notes,
                 exerciseOrder = orderByName[s.exerciseName] ?: s.exerciseOrder,
                 isCompleted = false,
-                completedAtEpochMs = null
+                completedAtEpochMs = null,
+                isPr = false
             )
         }
         dao.insertSets(copiedSets)
         return workoutId
     }
 
-    suspend fun saveWorkoutAsTemplate(source: WorkoutWithSets): Long {
+    suspend fun saveWorkoutAsTemplate(
+        source: WorkoutWithSets,
+        customTitle: String? = null,
+        folderName: String = ""
+    ): Long {
         val drafts = source.sets
             .groupBy { it.exerciseName }
             .map { (name, sets) ->
@@ -305,9 +384,10 @@ class WorkoutRepository(
                 )
             }
         return createCustomTemplate(
-            title = source.workout.name,
-            subtitle = "Saved from History",
-            exercises = drafts
+            title = customTitle?.trim()?.takeIf { it.isNotEmpty() } ?: source.workout.name,
+            subtitle = "Saved from Workout",
+            exercises = drafts,
+            folderName = folderName
         )
     }
 
@@ -347,14 +427,20 @@ class WorkoutRepository(
             val distinctCount = allSets.map { it.exerciseName }.distinct().size
             maxOf((allSets.maxOfOrNull { it.exerciseOrder } ?: -1) + 1, distinctCount)
         }
+        val (resolvedWeight, resolvedReps) = if (lastSet != null) {
+            lastSet.weightKg to lastSet.reps
+        } else {
+            val performedBefore = hasPerformedExercise(exerciseName)
+            if (performedBefore) defaultWeightKg to defaultReps else 0.0 to 12
+        }
         dao.insertSet(
             ExerciseSetEntity(
                 workoutId = workoutId,
                 exerciseName = exerciseName,
                 muscleGroup = muscleGroup.name,
                 setNumber = nextSetNumber,
-                reps = lastSet?.reps ?: defaultReps,
-                weightKg = lastSet?.weightKg ?: defaultWeightKg,
+                reps = resolvedReps,
+                weightKg = resolvedWeight,
                 notes = lastSet?.notes.orEmpty(),
                 exerciseOrder = order,
                 isCompleted = false
@@ -609,7 +695,7 @@ class WorkoutRepository(
                     ExerciseCatalogEntity(
                         name = canonical,
                         muscleGroup = group.name,
-                        equipment = "imported",
+                        equipment = inferEquipmentFromName(canonical),
                         category = if (group == MuscleGroup.CARDIO) "cardio" else "strength",
                         metValue = BodyMetricsCalculator.inferExerciseMet(canonical, group),
                         isCompound = group in setOf(MuscleGroup.LEGS, MuscleGroup.BACK, MuscleGroup.CHEST),
@@ -626,6 +712,12 @@ class WorkoutRepository(
                 0
             }
             deduplicateExerciseDatabase()
+            if (insertedWorkouts > 0) {
+                val allCompleted = dao.getAllWorkoutsOnce().filter { it.workout.finishedAtEpochMs != null }
+                val latestCatalog = dao.getExerciseCatalogOnce().associateBy { it.name.lowercase(Locale.US) }
+                val prIds = PrEvaluator.computeChronologicalPrSetIds(allCompleted, latestCatalog)
+                prIds.forEach { setId -> dao.updateSetPr(setId, true) }
+            }
             val insertedSets = newWorkouts.sumOf { it.sets.size }
             insertedWorkouts to insertedSets
         }

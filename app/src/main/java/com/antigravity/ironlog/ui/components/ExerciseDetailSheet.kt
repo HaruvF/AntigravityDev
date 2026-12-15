@@ -75,8 +75,13 @@ fun ExerciseDetailBottomSheet(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
+                val cleanEquip = exercise.equipment.takeUnless { it.contains("import", ignoreCase = true) || it.isBlank() }
                 Text(
-                    text = "${guidance.tier.label.uppercase()} // ${exercise.equipment.uppercase()} // ${exercise.metValue} MET",
+                    text = buildString {
+                        append(guidance.tier.label.uppercase())
+                        if (cleanEquip != null) append(" // ${cleanEquip.uppercase()}")
+                        append(" // ${exercise.metValue} MET")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = accent
                 )
@@ -146,7 +151,7 @@ fun ExerciseDetailBottomSheet(
                 }
             }
 
-            // Form Cues & Instructions
+            // Form Cues & Instructions + Looping Form Demo Animation right below cues
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
                 Text(
                     text = "FORM CUES & EXECUTION",
@@ -162,6 +167,15 @@ fun ExerciseDetailBottomSheet(
                         modifier = Modifier.padding(vertical = 3.dp)
                     )
                 }
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+                ExerciseFormAnimation(
+                    exerciseName = exercise.name,
+                    muscleGroup = group,
+                    accentColor = accent
+                )
             }
 
             if (showAddToWorkoutButton) {

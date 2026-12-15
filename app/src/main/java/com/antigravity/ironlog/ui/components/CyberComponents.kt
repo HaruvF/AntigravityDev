@@ -25,14 +25,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -885,7 +888,7 @@ fun CyberCompactTopBar(
     Column(modifier = modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth().background(topBarBg)) {
             if (isAbyssal) {
-                // Scorched obsidian header with soft molten magma bloom behind logo (no sharp zigzag!)
+                // Scorched obsidian header with soft molten magma bloom behind logo
                 Canvas(modifier = Modifier.matchParentSize()) {
                     drawRect(
                         brush = Brush.verticalGradient(
@@ -899,11 +902,11 @@ fun CyberCompactTopBar(
                                 0.45f to CyberColors.MagmaOrangeGlow.copy(alpha = 0.26f),
                                 1.0f to Color.Transparent
                             ),
-                            center = Offset(72.dp.toPx(), size.height * 0.5f),
+                            center = Offset(72.dp.toPx(), size.height * 0.6f),
                             radius = 52.dp.toPx()
                         ),
                         radius = 52.dp.toPx(),
-                        center = Offset(72.dp.toPx(), size.height * 0.5f)
+                        center = Offset(72.dp.toPx(), size.height * 0.6f)
                     )
                 }
             }
@@ -912,7 +915,13 @@ fun CyberCompactTopBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .windowInsetsPadding(
+                        androidx.compose.foundation.layout.WindowInsets.displayCutout.only(
+                            androidx.compose.foundation.layout.WindowInsetsSides.Top +
+                                androidx.compose.foundation.layout.WindowInsetsSides.Horizontal
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -937,15 +946,13 @@ fun CyberCompactTopBar(
                     val menuInteraction = remember { MutableInteractionSource() }
                     val menuPressed by menuInteraction.collectIsPressedAsState()
 
-                    // Matching 34.dp x 34.dp height/sizing for menu button & skull logo on exact same center axis
-                    Box(
-                        modifier = if (isPastel) Modifier.padding(end = 2.dp, bottom = 3.dp) else Modifier
-                    ) {
+                    // Clean 36dp menu button optically centered on the same axis as the logo & title
+                    Box(contentAlignment = Alignment.Center) {
                         if (isPastel) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .offset(x = 2.dp, y = 3.dp)
+                                    .size(36.dp)
+                                    .offset(x = 2.dp, y = 2.dp)
                                     .clip(menuShape)
                                     .background(CyberColors.PastelPlum)
                             )
@@ -953,10 +960,10 @@ fun CyberCompactTopBar(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(36.dp)
                                 .offset(
                                     x = if (isPastel && menuPressed) 2.dp else 0.dp,
-                                    y = if (isPastel && menuPressed) 3.dp else 0.dp
+                                    y = if (isPastel && menuPressed) 2.dp else 0.dp
                                 )
                                 .clip(menuShape)
                                 .background(menuBg)
@@ -972,15 +979,15 @@ fun CyberCompactTopBar(
                         ) {
                             if (hasActiveWorkout && currentTab != SidebarTab.TEMPLATES) {
                                 BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.secondary) }) {
-                                    Icon(Icons.Rounded.Menu, "Open menu", tint = menuTint, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Rounded.Menu, "Open menu", tint = menuTint, modifier = Modifier.size(20.dp))
                                 }
                             } else {
-                                Icon(Icons.Rounded.Menu, "Open menu", tint = menuTint, modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.Menu, "Open menu", tint = menuTint, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
 
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
 
                     val logoShape = if (isPastel) CircleShape else tokens.chipShape
                     Image(
@@ -988,7 +995,7 @@ fun CyberCompactTopBar(
                         contentDescription = "RPE 11",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(logoShape)
                             .border(
                                 width = if (isPastel) 2.dp else 1.5.dp,

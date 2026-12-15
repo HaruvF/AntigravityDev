@@ -57,6 +57,9 @@ class UserPreferencesRepository(private val context: Context) {
         val PROFILE_PINNED_LIFTS = stringPreferencesKey("profile_pinned_lifts")
         val PROFILE_PINNED_ACHIEVEMENTS = stringPreferencesKey("profile_pinned_achievements")
         val TEMPLATE_FOLDERS = stringPreferencesKey("template_folders")
+        val EXERCISE_REST_SECONDS = stringPreferencesKey("exercise_rest_seconds")
+        val WEEKLY_SUMMARY_DAY = intPreferencesKey("weekly_summary_day")
+        val LAST_WEEKLY_SUMMARY_WEEK = stringPreferencesKey("last_weekly_summary_week")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -80,6 +83,18 @@ class UserPreferencesRepository(private val context: Context) {
             ?.filter { it.isNotEmpty() }
             ?.distinct()
             ?: listOf("Powerlifting", "Hypertrophy", "Classic Splits")
+        val storedRestMap = prefs[Keys.EXERCISE_REST_SECONDS]
+            ?.split("|")
+            ?.mapNotNull { entry ->
+                val parts = entry.split("=", limit = 2)
+                if (parts.size == 2) {
+                    val k = parts[0].trim().lowercase(java.util.Locale.US)
+                    val v = parts[1].trim().toIntOrNull()
+                    if (k.isNotEmpty() && v != null && v in 10..600) k to v else null
+                } else null
+            }
+            ?.toMap()
+            ?: emptyMap()
         val storedName = prefs[Keys.ATHLETE_NAME]?.trim().orEmpty()
         val theme = ThemeMode.fromName(prefs[Keys.THEME_MODE])
         val legacySingle = SetCompletionAnimationStyle.fromName(
@@ -115,7 +130,10 @@ class UserPreferencesRepository(private val context: Context) {
             weeklyWorkoutGoal = (prefs[Keys.WEEKLY_WORKOUT_GOAL] ?: 4).coerceIn(1, 7),
             profilePinnedLifts = pinnedLifts,
             profilePinnedAchievements = pinnedAchievements,
-            templateFolders = storedFolders
+            templateFolders = storedFolders,
+            exerciseRestSeconds = storedRestMap,
+            weeklySummaryDayOfWeek = (prefs[Keys.WEEKLY_SUMMARY_DAY] ?: 7).coerceIn(1, 7),
+            lastWeeklySummaryIsoWeek = prefs[Keys.LAST_WEEKLY_SUMMARY_WEEK].orEmpty()
         )
     }
 
@@ -261,5 +279,39 @@ class UserPreferencesRepository(private val context: Context) {
                 .filterNot { it.equals(folderName, ignoreCase = true) }
                 .joinToString("|")
         }
+    }
+
+    suspend fun setExerciseRestSeconds(exerciseName: String, seconds: Int?) {
+        val key = exerciseName.trim().lowercase(java.util.Locale.US).replace("|", "").replace("=", "")
+        if (key.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.EXERCISE_REST_SECONDS]
+                ?.split("|")
+                ?.mapNotNull { entry ->
+                    val parts = entry.split("=", limit = 2)
+                    if (parts.size == 2) {
+                        val k = parts[0].trim().lowercase(java.util.Locale.US)
+                        val v = parts[1].trim().toIntOrNull()
+                        if (k.isNotEmpty() && v != null) k to v else null
+                    } else null
+                }
+                ?.toMap()
+                ?.toMutableMap()
+                ?: mutableMapOf()
+            if (seconds == null) {
+                current.remove(key)
+            } else {
+                current[key] = seconds.coerceIn(10, 600)
+            }
+            prefs[Keys.EXERCISE_REST_SECONDS] = current.entries.joinToString("|") { "${it.key}=${it.value}" }
+        }
+    }
+
+    suspend fun setWeeklySummaryDayOfWeek(dayIso: Int) {
+        context.dataStore.edit { it[Keys.WEEKLY_SUMMARY_DAY] = dayIso.coerceIn(1, 7) }
+    }
+
+    suspend fun markWeeklySummaryShown(isoWeekKey: String) {
+        context.dataStore.edit { it[Keys.LAST_WEEKLY_SUMMARY_WEEK] = isoWeekKey }
     }
 }
