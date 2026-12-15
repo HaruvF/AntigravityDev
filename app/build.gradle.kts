@@ -16,8 +16,8 @@ android {
         manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "2.4.0"
+        versionCode = 19
+        versionName = "2.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -26,8 +26,8 @@ android {
     }
 
     buildTypes {
-        debug {
-            if (providers.gradleProperty("sideBySide").isPresent) {
+        if (providers.gradleProperty("sideBySide").isPresent) {
+            configureEach {
                 applicationIdSuffix = ".preview"
                 versionNameSuffix = "-preview"
                 manifestPlaceholders["appLabel"] = "RPE 11 Preview"
