@@ -60,6 +60,7 @@ class UserPreferencesRepository(private val context: Context) {
         val EXERCISE_REST_SECONDS = stringPreferencesKey("exercise_rest_seconds")
         val WEEKLY_SUMMARY_DAY = intPreferencesKey("weekly_summary_day")
         val LAST_WEEKLY_SUMMARY_WEEK = stringPreferencesKey("last_weekly_summary_week")
+        val LAST_CALENDAR_MONTH_PROMPTED = stringPreferencesKey("last_calendar_month_prompted")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -133,7 +134,8 @@ class UserPreferencesRepository(private val context: Context) {
             templateFolders = storedFolders,
             exerciseRestSeconds = storedRestMap,
             weeklySummaryDayOfWeek = (prefs[Keys.WEEKLY_SUMMARY_DAY] ?: 7).coerceIn(1, 7),
-            lastWeeklySummaryIsoWeek = prefs[Keys.LAST_WEEKLY_SUMMARY_WEEK].orEmpty()
+            lastWeeklySummaryIsoWeek = prefs[Keys.LAST_WEEKLY_SUMMARY_WEEK].orEmpty(),
+            lastCalendarMonthPrompted = prefs[Keys.LAST_CALENDAR_MONTH_PROMPTED].orEmpty()
         )
     }
 
@@ -313,5 +315,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun markWeeklySummaryShown(isoWeekKey: String) {
         context.dataStore.edit { it[Keys.LAST_WEEKLY_SUMMARY_WEEK] = isoWeekKey }
+    }
+
+    suspend fun markCalendarMonthPrompted(monthKey: String) {
+        context.dataStore.edit { it[Keys.LAST_CALENDAR_MONTH_PROMPTED] = monthKey }
     }
 }

@@ -205,6 +205,9 @@ interface WorkoutDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertScheduledWorkout(entry: ScheduledWorkoutEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertScheduledWorkouts(entries: List<ScheduledWorkoutEntity>)
+
     @Query("DELETE FROM scheduled_workouts WHERE dateIso = :dateIso")
     suspend fun deleteScheduledWorkout(dateIso: String)
 

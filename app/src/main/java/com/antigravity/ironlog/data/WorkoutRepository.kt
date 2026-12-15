@@ -100,6 +100,12 @@ class WorkoutRepository(
         dao.upsertScheduledWorkout(ScheduledWorkoutEntity(dateIso = dateIso, templateId = templateId))
     }
 
+    suspend fun scheduleMultipleDates(entries: List<ScheduledWorkoutEntity>) {
+        if (entries.isNotEmpty()) {
+            dao.upsertScheduledWorkouts(entries)
+        }
+    }
+
     suspend fun clearScheduledDate(dateIso: String) {
         dao.deleteScheduledWorkout(dateIso)
     }

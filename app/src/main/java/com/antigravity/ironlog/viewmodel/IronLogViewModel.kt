@@ -46,6 +46,7 @@ import com.antigravity.ironlog.util.StatsCalculator
 import com.antigravity.ironlog.util.SuggestionActionType
 import com.antigravity.ironlog.util.WeeklySummaryCalculator
 import com.antigravity.ironlog.util.WeeklySummaryReport
+import com.antigravity.ironlog.util.WorkoutCalendarHelper
 import com.antigravity.ironlog.util.WorkoutNotificationManager
 import com.antigravity.ironlog.util.WorkoutStatsSummary
 import kotlinx.coroutines.delay
@@ -61,8 +62,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 import kotlin.math.roundToInt
+
+data class NewMonthCalendarPromptData(
+    val sourceMonth: YearMonth,
+    val targetMonth: YearMonth,
+    val sourceWorkoutCount: Int
+)
 
 data class PostWorkoutSummaryData(
     val finishedWorkout: WorkoutWithSets,
@@ -120,6 +129,9 @@ class IronLogViewModel(
 
     private val _activeWeeklySummary = MutableStateFlow<WeeklySummaryReport?>(null)
     val activeWeeklySummary: StateFlow<WeeklySummaryReport?> = _activeWeeklySummary.asStateFlow()
+
+    private val _pendingNewMonthCalendarCopy = MutableStateFlow<NewMonthCalendarPromptData?>(null)
+    val pendingNewMonthCalendarCopy: StateFlow<NewMonthCalendarPromptData?> = _pendingNewMonthCalendarCopy.asStateFlow()
 
     private val manuallyEditedSetIds = mutableSetOf<Long>()
 
@@ -271,6 +283,7 @@ class IronLogViewModel(
             refreshHealthSteps(showFeedback = false)
             delay(900L)
             checkAndTriggerWeeklySummaryIfDue()
+            checkNewMonthCalendarCopyIfDue()
         }
         // Keep ongoing active-workout notification updated every second (elapsed time, next set, depleting rest bar)
         viewModelScope.launch {
@@ -331,6 +344,48 @@ class IronLogViewModel(
         }
     }
 
+    private fun checkNewMonthCalendarCopyIfDue() {
+        val currentMonth = YearMonth.now()
+        val previousMonth = currentMonth.minusMonths(1)
+        val prefs = preferences.value
+        if (prefs.lastCalendarMonthPrompted == currentMonth.toString()) return
+        val scheduled = scheduledWorkouts.value
+        val prevCount = WorkoutCalendarHelper.countInMonth(scheduled, previousMonth)
+        val currCount = WorkoutCalendarHelper.countInMonth(scheduled, currentMonth)
+        if (prevCount > 0 && currCount == 0) {
+            _pendingNewMonthCalendarCopy.value = NewMonthCalendarPromptData(
+                sourceMonth = previousMonth,
+                targetMonth = currentMonth,
+                sourceWorkoutCount = prevCount
+            )
+        }
+    }
+
+    fun confirmCopyPreviousMonthCalendar() {
+        val prompt = _pendingNewMonthCalendarCopy.value ?: return
+        _pendingNewMonthCalendarCopy.value = null
+        viewModelScope.launch {
+            val copied = WorkoutCalendarHelper.buildCopiedMonthSchedule(
+                scheduledWorkouts = scheduledWorkouts.value,
+                sourceMonth = prompt.sourceMonth,
+                targetMonth = prompt.targetMonth
+            )
+            repository.scheduleMultipleDates(copied)
+            preferencesRepository.markCalendarMonthPrompted(prompt.targetMonth.toString())
+            _snackbarMessages.emit("Copied ${copied.size} workouts into ${prompt.targetMonth.month.name.lowercase().replaceFirstChar { it.uppercase() }}!")
+        }
+    }
+
+    fun dismissNewMonthCalendarPrompt() {
+        val prompt = _pendingNewMonthCalendarCopy.value
+        _pendingNewMonthCalendarCopy.value = null
+        if (prompt != null) {
+            viewModelScope.launch {
+                preferencesRepository.markCalendarMonthPrompted(prompt.targetMonth.toString())
+            }
+        }
+    }
+
     fun openWeeklySummaryNow() {
         _activeWeeklySummary.value = buildWeeklySummaryReport()
     }
@@ -355,6 +410,61 @@ class IronLogViewModel(
         viewModelScope.launch {
             repository.scheduleTemplateForDate(dateIso, templateId)
             _snackbarMessages.emit("Workout scheduled for $dateIso")
+        }
+    }
+
+    fun scheduleTemplateWithRepeat(
+        startDateIso: String,
+        templateId: Long,
+        intervalDays: Int,
+        repeatForWholeMonth: Boolean
+    ) {
+        val startDate = runCatching { LocalDate.parse(startDateIso) }.getOrNull() ?: return
+        viewModelScope.launch {
+            val extraDates = WorkoutCalendarHelper.buildRepeatDates(
+                startDate = startDate,
+                intervalDays = intervalDays,
+                repeatForWholeMonth = repeatForWholeMonth
+            )
+            val entries = extraDates.map { d ->
+                ScheduledWorkoutEntity(dateIso = d.toString(), templateId = templateId)
+            }
+            repository.scheduleMultipleDates(entries)
+            val msg = if (repeatForWholeMonth) {
+                "Added ${entries.size} repeat date${if (entries.size == 1) "" else "s"} every $intervalDays days this month!"
+            } else {
+                "Also scheduled in +$intervalDays days (${extraDates.firstOrNull()})"
+            }
+            _snackbarMessages.emit(msg)
+        }
+    }
+
+    fun copyCurrentWeekToNextWeek() {
+        viewModelScope.launch {
+            val copied = WorkoutCalendarHelper.buildCopyWeekToNextWeek(scheduledWorkouts.value)
+            if (copied.isEmpty()) {
+                _snackbarMessages.emit("No workouts scheduled in the current week to copy")
+            } else {
+                repository.scheduleMultipleDates(copied)
+                _snackbarMessages.emit("Copied ${copied.size} workout${if (copied.size == 1) "" else "s"} from this week to next week!")
+            }
+        }
+    }
+
+    fun copyPreviousMonthInto(targetMonth: YearMonth) {
+        viewModelScope.launch {
+            val sourceMonth = targetMonth.minusMonths(1)
+            val copied = WorkoutCalendarHelper.buildCopiedMonthSchedule(
+                scheduledWorkouts = scheduledWorkouts.value,
+                sourceMonth = sourceMonth,
+                targetMonth = targetMonth
+            )
+            if (copied.isEmpty()) {
+                _snackbarMessages.emit("No workouts found in ${sourceMonth.month.name.lowercase().replaceFirstChar { it.uppercase() }} to copy")
+            } else {
+                repository.scheduleMultipleDates(copied)
+                _snackbarMessages.emit("Copied ${copied.size} workouts from ${sourceMonth.month.name.lowercase().replaceFirstChar { it.uppercase() }}!")
+            }
         }
     }
 

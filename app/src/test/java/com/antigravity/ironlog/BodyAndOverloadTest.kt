@@ -832,6 +832,81 @@ class BodyAndOverloadTest {
             )
         )
     }
+
+    @Test
+    fun animationSoundThemesStayConstantWithTheirAnimationTheme() {
+        assertEquals(
+            com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.PINK_SUPERNOVA.soundTheme
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.ANIME_CHEER.soundTheme
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.HELLFIRE_SKULL.soundTheme
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.IRON_CRUSH.soundTheme
+        )
+        assertEquals(
+            com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK,
+            com.antigravity.ironlog.data.model.SetCompletionAnimationStyle.CYBERPUNK_MELTDOWN.soundTheme
+        )
+    }
+
+    @Test
+    fun workoutCalendarHelperHandlesRepeatCopyWeekAndCopyMonth() {
+        // 1. Repeat once (+7 days) and repeat for whole month (Dec 1 -> Dec 8, 15, 22, 29)
+        val dec1 = java.time.LocalDate.of(2026, 12, 1) // Tuesday
+        val onceNextWeek = com.antigravity.ironlog.util.WorkoutCalendarHelper.buildRepeatDates(dec1, 7, repeatForWholeMonth = false)
+        assertEquals(listOf(java.time.LocalDate.of(2026, 12, 8)), onceNextWeek)
+
+        val wholeMonth = com.antigravity.ironlog.util.WorkoutCalendarHelper.buildRepeatDates(dec1, 7, repeatForWholeMonth = true)
+        assertEquals(
+            listOf(
+                java.time.LocalDate.of(2026, 12, 8),
+                java.time.LocalDate.of(2026, 12, 15),
+                java.time.LocalDate.of(2026, 12, 22),
+                java.time.LocalDate.of(2026, 12, 29)
+            ),
+            wholeMonth
+        )
+
+        // 2. Copy current week (Dec 14 Mon .. Dec 20 Sun) to next week (+7 days)
+        val currentWeekEntries = listOf(
+            com.antigravity.ironlog.data.local.ScheduledWorkoutEntity("2026-12-15", 10L),
+            com.antigravity.ironlog.data.local.ScheduledWorkoutEntity("2026-12-17", 20L),
+            com.antigravity.ironlog.data.local.ScheduledWorkoutEntity("2026-12-01", 99L) // outside current week
+        )
+        val copiedWeek = com.antigravity.ironlog.util.WorkoutCalendarHelper.buildCopyWeekToNextWeek(
+            scheduledWorkouts = currentWeekEntries,
+            referenceDate = java.time.LocalDate.of(2026, 12, 15)
+        )
+        assertEquals(2, copiedWeek.size)
+        assertEquals("2026-12-22", copiedWeek[0].dateIso)
+        assertEquals(10L, copiedWeek[0].templateId)
+        assertEquals("2026-12-24", copiedWeek[1].dateIso)
+        assertEquals(20L, copiedWeek[1].templateId)
+
+        // 3. Copy December 2026 weekday pattern into January 2027 (Tuesdays remain Tuesdays!)
+        val decTuesdays = listOf(
+            com.antigravity.ironlog.data.local.ScheduledWorkoutEntity("2026-12-01", 10L),
+            com.antigravity.ironlog.data.local.ScheduledWorkoutEntity("2026-12-08", 10L),
+            com.antigravity.ironlog.data.local.ScheduledWorkoutEntity("2026-12-15", 10L),
+            com.antigravity.ironlog.data.local.ScheduledWorkoutEntity("2026-12-22", 10L)
+        )
+        val janCopied = com.antigravity.ironlog.util.WorkoutCalendarHelper.buildCopiedMonthSchedule(
+            scheduledWorkouts = decTuesdays,
+            sourceMonth = java.time.YearMonth.of(2026, 12),
+            targetMonth = java.time.YearMonth.of(2027, 1)
+        )
+        assertEquals(4, janCopied.size)
+        assertTrue(janCopied.all { java.time.LocalDate.parse(it.dateIso).dayOfWeek == java.time.DayOfWeek.TUESDAY })
+        assertTrue(janCopied.all { it.templateId == 10L })
+    }
 }
 
 

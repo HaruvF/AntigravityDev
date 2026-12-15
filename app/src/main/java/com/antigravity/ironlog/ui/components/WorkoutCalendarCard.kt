@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,22 +19,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,10 +62,17 @@ import androidx.compose.ui.unit.sp
 import com.antigravity.ironlog.data.local.ScheduledWorkoutEntity
 import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
 import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
+import com.antigravity.ironlog.util.WorkoutCalendarHelper
+import com.antigravity.ironlog.viewmodel.NewMonthCalendarPromptData
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private data class PendingCalendarRepeat(
+    val startDate: LocalDate,
+    val template: WorkoutTemplateWithExercises
+)
 
 /**
  * Highlighted hero card shown FIRST at the top of the Workout screen whenever
@@ -140,19 +156,26 @@ fun TodayScheduledWorkoutCard(
 }
 
 /**
- * Interactive monthly Workout Calendar where users can tap any date to assign a template.
+ * Interactive monthly Workout Calendar:
+ * - Tap any date to assign a template, then optionally repeat in +X days (once or rest of month)
+ * - Copy current week to next week (+7 days) in one tap
+ * - Copy previous month's weekday routine into the visible month anytime
  */
 @Composable
 fun WorkoutCalendarCard(
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
     templates: List<WorkoutTemplateWithExercises>,
     onAssignTemplate: (dateIso: String, templateId: Long) -> Unit,
+    onScheduleRepeat: (startDateIso: String, templateId: Long, intervalDays: Int, repeatForWholeMonth: Boolean) -> Unit,
+    onCopyCurrentWeekToNextWeek: () -> Unit,
+    onCopyPreviousMonthInto: (YearMonth) -> Unit,
     onClearDate: (dateIso: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
     var visibleMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDateForPicker by remember { mutableStateOf<LocalDate?>(null) }
+    var pendingRepeat by remember { mutableStateOf<PendingCalendarRepeat?>(null) }
 
     val today = remember { LocalDate.now() }
     val scheduledByDate = remember(scheduledWorkouts) {
@@ -307,10 +330,38 @@ fun WorkoutCalendarCard(
                         }
                     }
                 }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Quick calendar automation row: Copy This Week -> Next Week & Copy Prev Month
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CyberTonalButton(
+                        onClick = onCopyCurrentWeekToNextWeek,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("COPY WEEK → NEXT", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    CyberOutlinedButton(
+                        onClick = { onCopyPreviousMonthInto(visibleMonth) },
+                        accentColor = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("COPY PREV MONTH", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
 
+    // 1. Date -> Template Picker Dialog
     selectedDateForPicker?.let { pickedDate ->
         val iso = pickedDate.toString()
         val currentAssigned = scheduledByDate[iso]?.let { templateById[it.templateId] }
@@ -381,6 +432,7 @@ fun WorkoutCalendarCard(
                                     .clickable {
                                         onAssignTemplate(iso, tpl.template.id)
                                         selectedDateForPicker = null
+                                        pendingRepeat = PendingCalendarRepeat(pickedDate, tpl)
                                     }
                             ) {
                                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -411,4 +463,145 @@ fun WorkoutCalendarCard(
             }
         )
     }
+
+    // 2. Follow-up Repeat Popup: Repeat in +X days (same day next week or custom) & optionally whole month
+    pendingRepeat?.let { req ->
+        var daysInput by remember(req.startDate, req.template.template.id) { mutableStateOf("7") }
+        var repeatWholeMonth by remember(req.startDate, req.template.template.id) { mutableStateOf(false) }
+        val interval = (daysInput.toIntOrNull() ?: 7).coerceIn(1, 31)
+        val previewDates = remember(req.startDate, interval, repeatWholeMonth) {
+            WorkoutCalendarHelper.buildRepeatDates(req.startDate, interval, repeatWholeMonth)
+        }
+        val dayName = req.startDate.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }
+        val shortDateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.US) }
+
+        AlertDialog(
+            onDismissRequest = { pendingRepeat = null },
+            icon = { Icon(Icons.Rounded.Repeat, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("REPEAT WORKOUT?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Add \"${req.template.template.title}\" again after $dayName (${req.startDate.format(shortDateFmt)})?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    // Quick interval presets (default +7 days = same day next week)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf(7 to "Next Week (7d)", 3 to "+3d", 4 to "+4d", 5 to "+5d", 14 to "+14d").forEach { (d, lbl) ->
+                            FilterChip(
+                                selected = interval == d,
+                                onClick = { daysInput = d.toString() },
+                                label = { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = daysInput,
+                        onValueChange = { raw -> daysInput = raw.filter { it.isDigit() }.take(2) },
+                        label = { Text("Days forward (1–31)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Repeat for whole month",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (repeatWholeMonth) {
+                                    "Adds ${previewDates.size} date${if (previewDates.size == 1) "" else "s"}: " +
+                                        previewDates.joinToString(", ") { it.format(shortDateFmt) }
+                                } else {
+                                    "Adds once on ${previewDates.firstOrNull()?.format(shortDateFmt).orEmpty()}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Switch(
+                            checked = repeatWholeMonth,
+                            onCheckedChange = { repeatWholeMonth = it }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                CyberButton(
+                    enabled = previewDates.isNotEmpty(),
+                    onClick = {
+                        onScheduleRepeat(
+                            req.startDate.toString(),
+                            req.template.template.id,
+                            interval,
+                            repeatWholeMonth
+                        )
+                        pendingRepeat = null
+                    }
+                ) {
+                    Text(
+                        if (repeatWholeMonth) "REPEAT MONTH (${previewDates.size})"
+                        else "ADD (+${interval}d)",
+                        maxLines = 1
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRepeat = null }) {
+                    Text("ONLY THIS DAY")
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Automatic prompt shown when a new month starts and the previous month had a scheduled routine calendar.
+ */
+@Composable
+fun NewMonthCalendarCopyDialog(
+    prompt: NewMonthCalendarPromptData,
+    onCopyRoutine: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val monthFmt = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US) }
+    val prevName = prompt.sourceMonth.format(monthFmt)
+    val currName = prompt.targetMonth.format(monthFmt)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("NEW MONTH CALENDAR") },
+        text = {
+            Text(
+                text = "Welcome to $currName! Copy your $prevName routine calendar (${prompt.sourceWorkoutCount} scheduled workouts) into $currName with your weekly training days aligned?",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            CyberButton(onClick = onCopyRoutine) {
+                Text("COPY ROUTINE")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("START FRESH")
+            }
+        }
+    )
 }

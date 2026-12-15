@@ -141,6 +141,9 @@ fun WorkoutScreen(
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
     onAssignScheduledDate: (String, Long) -> Unit,
+    onScheduleRepeat: (String, Long, Int, Boolean) -> Unit,
+    onCopyCurrentWeekToNextWeek: () -> Unit,
+    onCopyPreviousMonthInto: (java.time.YearMonth) -> Unit,
     onClearScheduledDate: (String) -> Unit,
     onCreateTemplate: (String, String, List<TemplateExerciseDraft>, String) -> Unit,
     onCreateFolder: (String) -> Unit,
@@ -182,6 +185,9 @@ fun WorkoutScreen(
             onStartEmptyWorkout = onStartEmptyWorkout,
             onStartTemplate = onStartTemplate,
             onAssignScheduledDate = onAssignScheduledDate,
+            onScheduleRepeat = onScheduleRepeat,
+            onCopyCurrentWeekToNextWeek = onCopyCurrentWeekToNextWeek,
+            onCopyPreviousMonthInto = onCopyPreviousMonthInto,
             onClearScheduledDate = onClearScheduledDate,
             onCreateTemplate = onCreateTemplate,
             onCreateFolder = onCreateFolder,
@@ -236,6 +242,9 @@ private fun WorkoutTemplatesDashboard(
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
     onAssignScheduledDate: (String, Long) -> Unit,
+    onScheduleRepeat: (String, Long, Int, Boolean) -> Unit,
+    onCopyCurrentWeekToNextWeek: () -> Unit,
+    onCopyPreviousMonthInto: (java.time.YearMonth) -> Unit,
     onClearScheduledDate: (String) -> Unit,
     onCreateTemplate: (String, String, List<TemplateExerciseDraft>, String) -> Unit,
     onCreateFolder: (String) -> Unit,
@@ -328,12 +337,15 @@ private fun WorkoutTemplatesDashboard(
             }
         }
 
-        // Interactive Workout Calendar (assign templates to any date)
+        // Interactive Workout Calendar (assign templates, repeat in +X days / whole month, copy week/month)
         item(key = "workout_calendar_card") {
             WorkoutCalendarCard(
                 scheduledWorkouts = scheduledWorkouts,
                 templates = templates,
                 onAssignTemplate = onAssignScheduledDate,
+                onScheduleRepeat = onScheduleRepeat,
+                onCopyCurrentWeekToNextWeek = onCopyCurrentWeekToNextWeek,
+                onCopyPreviousMonthInto = onCopyPreviousMonthInto,
                 onClearDate = onClearScheduledDate
             )
         }

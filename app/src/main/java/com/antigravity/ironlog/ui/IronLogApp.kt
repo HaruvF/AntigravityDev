@@ -49,6 +49,7 @@ import com.antigravity.ironlog.ui.components.CyberDrawerContent
 import com.antigravity.ironlog.ui.components.FullScreenEffectController
 import com.antigravity.ironlog.ui.components.FullScreenSetCompletionOverlay
 import com.antigravity.ironlog.ui.components.LocalFullScreenEffectController
+import com.antigravity.ironlog.ui.components.NewMonthCalendarCopyDialog
 import com.antigravity.ironlog.ui.components.PostWorkoutSummaryDialog
 import com.antigravity.ironlog.ui.components.PrCelebrationOverlay
 import com.antigravity.ironlog.ui.components.SaveWorkoutAsTemplateDialog
@@ -97,6 +98,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val postWorkoutSummary by viewModel.postWorkoutSummary.collectAsStateWithLifecycle()
     val pendingSaveAsTemplate by viewModel.pendingSaveAsTemplateWorkout.collectAsStateWithLifecycle()
     val activeWeeklySummary by viewModel.activeWeeklySummary.collectAsStateWithLifecycle()
+    val pendingNewMonthCalendarCopy by viewModel.pendingNewMonthCalendarCopy.collectAsStateWithLifecycle()
 
     val latestUserWeightKg = weightLogs.firstOrNull()?.weightKg
         ?: bodyMeasurements.firstOrNull()?.weightKg
@@ -145,8 +147,9 @@ fun IronLogApp(viewModel: IronLogViewModel) {
 
     LaunchedEffect(Unit) {
         ThemeSoundEngine.init(appContext)
-        AnimationAudioHook.onPlaySetCompleteCue = {
-            ThemeSoundEngine.play(SoundCue.EXERCISE_COMPLETE)
+        AnimationAudioHook.onPlaySetCompleteCue = { style ->
+            // Each animation always plays the sound effect matching its own theme!
+            ThemeSoundEngine.play(SoundCue.EXERCISE_COMPLETE, theme = style.soundTheme)
         }
         AnimationAudioHook.onPlayPrBlastCue = {
             ThemeSoundEngine.play(SoundCue.PR_BLAST)
@@ -271,6 +274,15 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onStartTemplate = { viewModel.startFromTemplate(it) },
                                 onAssignScheduledDate = { dateIso, templateId ->
                                     viewModel.scheduleTemplateForDate(dateIso, templateId)
+                                },
+                                onScheduleRepeat = { startIso, templateId, intervalDays, wholeMonth ->
+                                    viewModel.scheduleTemplateWithRepeat(startIso, templateId, intervalDays, wholeMonth)
+                                },
+                                onCopyCurrentWeekToNextWeek = {
+                                    viewModel.copyCurrentWeekToNextWeek()
+                                },
+                                onCopyPreviousMonthInto = { targetMonth ->
+                                    viewModel.copyPreviousMonthInto(targetMonth)
                                 },
                                 onClearScheduledDate = { dateIso ->
                                     viewModel.clearScheduledDate(dateIso)
@@ -482,6 +494,15 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                         report = report,
                         weightUnit = preferences.weightUnit,
                         onDismiss = { viewModel.dismissWeeklySummary() }
+                    )
+                }
+
+                // New Month Calendar Prompt: ask whether to copy previous month's routine calendar
+                pendingNewMonthCalendarCopy?.let { prompt ->
+                    NewMonthCalendarCopyDialog(
+                        prompt = prompt,
+                        onCopyRoutine = { viewModel.confirmCopyPreviousMonthCalendar() },
+                        onDismiss = { viewModel.dismissNewMonthCalendarPrompt() }
                     )
                 }
 

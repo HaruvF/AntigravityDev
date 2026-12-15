@@ -297,6 +297,17 @@ enum class SetCompletionAnimationStyle(
         stamp = "X-ED OUT"
     );
 
+    /**
+     * Each animation always plays the sound effect belonging to its own theme,
+     * regardless of the user's active UI theme.
+     */
+    val soundTheme: ThemeMode
+        get() = when (this) {
+            HELLFIRE_SKULL, IRON_CRUSH, SCREEN_IGNITION -> ThemeMode.ABYSSAL_METAL
+            PINK_SUPERNOVA, ANIME_CHEER -> ThemeMode.PASTEL_POP
+            CYBERPUNK_MELTDOWN, SONIC_DETONATION, BLAST_DOOR, GAMIFIED_TOAST, LASER_X_OUT -> ThemeMode.CYBERPUNK
+        }
+
     companion object {
         fun fromName(raw: String?): SetCompletionAnimationStyle = when (raw) {
             "HEAVY_SLAM", "heavy" -> IRON_CRUSH
@@ -465,7 +476,8 @@ data class UserPreferences(
     ),
     val exerciseRestSeconds: Map<String, Int> = emptyMap(),
     val weeklySummaryDayOfWeek: Int = 7, // ISO 1=Mon .. 7=Sun
-    val lastWeeklySummaryIsoWeek: String = ""
+    val lastWeeklySummaryIsoWeek: String = "",
+    val lastCalendarMonthPrompted: String = ""
 ) {
     fun restSecondsForExercise(exerciseName: String): Int {
         val key = exerciseName.trim().lowercase(java.util.Locale.US)
