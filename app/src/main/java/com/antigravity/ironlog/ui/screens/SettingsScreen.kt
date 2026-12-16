@@ -255,7 +255,12 @@ fun SettingsScreen(
                                     com.antigravity.ironlog.ui.theme.cyberAccents.forEach { (name, color) ->
                                         FilterChip(selected = preferences.cyberAccent == name,
                                             onClick = { onCyberAccent(name) },
-                                            label = { Text(name, color = color) },
+                                            leadingIcon = {
+                                                Box(Modifier.size(12.dp).background(color, CircleShape)
+                                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                                            },
+                                            label = { Text(if (name == "White") "White · Light" else name,
+                                                color = MaterialTheme.colorScheme.onSurface) },
                                             modifier = Modifier.padding(end = 6.dp))
                                     }
                                 }
@@ -1067,7 +1072,7 @@ private fun ThemePreviewCard(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = mode.tagline,
+                    text = if (mode == ThemeMode.CYBERPUNK && cyberAccent == "White") "White • Light mode" else mode.tagline,
                     fontFamily = fontFam,
                     fontSize = 11.sp,
                     color = mutedCol,

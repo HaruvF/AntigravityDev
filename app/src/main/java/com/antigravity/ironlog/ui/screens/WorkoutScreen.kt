@@ -127,6 +127,8 @@ import com.antigravity.ironlog.ui.components.LocalFullScreenEffectController
 import com.antigravity.ironlog.ui.components.PrCelebrationEvent
 import com.antigravity.ironlog.ui.components.SetCompleteAnimationEvent
 import com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter
+import com.antigravity.ironlog.ui.theme.accentInk
+import com.antigravity.ironlog.ui.theme.recordInk
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.ExercisePersonalRecord
@@ -389,7 +391,7 @@ private fun WorkoutTemplatesDashboard(
         // Progressive Overload Coach (collapsed by default)
         item {
             val rpe11Active = overloadSuggestions.any { it.isRpe11Mode }
-            val coachAccent = if (rpe11Active) Color(0xFFFF1E3C) else MaterialTheme.colorScheme.tertiary
+            val coachAccent = if (rpe11Active) accentInk(Color(0xFFFF1E3C)) else MaterialTheme.colorScheme.tertiary
             CyberCard(
                 accentColor = coachAccent,
                 onClick = { coachExpanded = !coachExpanded }
@@ -479,10 +481,10 @@ private fun WorkoutTemplatesDashboard(
                                 SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
                                 SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
                                 SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
-                                SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
-                                SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
+                                SuggestionActionType.TEMPO_PAUSE -> accentInk(Color(0xFFA855F7))
+                                SuggestionActionType.AMRAP_FINISHER -> accentInk(Color(0xFFFF5E3A))
                                 SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
-                                SuggestionActionType.RPE11_FAILURE -> Color(0xFFFF1E3C)
+                                SuggestionActionType.RPE11_FAILURE -> accentInk(Color(0xFFFF1E3C))
                             }
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2660,10 +2662,10 @@ private fun ExerciseCard(
                     SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
                     SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
                     SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
-                    SuggestionActionType.TEMPO_PAUSE -> Color(0xFFA855F7)
-                    SuggestionActionType.AMRAP_FINISHER -> Color(0xFFFF5E3A)
+                    SuggestionActionType.TEMPO_PAUSE -> accentInk(Color(0xFFA855F7))
+                    SuggestionActionType.AMRAP_FINISHER -> accentInk(Color(0xFFFF5E3A))
                     SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
-                    SuggestionActionType.RPE11_FAILURE -> Color(0xFFFF1E3C)
+                    SuggestionActionType.RPE11_FAILURE -> accentInk(Color(0xFFFF1E3C))
                 }
                 Surface(
                     shape = CyberChipShape,
@@ -3099,7 +3101,7 @@ private fun SetEditorRow(
                         fontFamily = tokens.numberFontFamily,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (isPr) CyberColors.GoldTrophy else MaterialTheme.colorScheme.onSurface,
+                        color = if (isPr) recordInk else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -3113,7 +3115,7 @@ private fun SetEditorRow(
                                 text = "PR",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
-                                color = CyberColors.GoldTrophy,
+                                color = recordInk,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                         }

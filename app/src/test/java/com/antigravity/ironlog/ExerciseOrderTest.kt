@@ -3,6 +3,7 @@ package com.antigravity.ironlog
 import com.antigravity.ironlog.ui.screens.ExerciseDrag
 import com.antigravity.ironlog.ui.theme.cyberAccents
 import com.antigravity.ironlog.ui.theme.cyberScheme
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -38,9 +39,29 @@ class ExerciseOrderTest {
         assertEquals(0, drag.destination)
     }
 
+    @Test fun whiteUsesLightSurfacesAndReadableText() {
+        val theme = cyberScheme("White")
+        assertTrue(theme.background.luminance() > .85f)
+        assertTrue(theme.surfaceContainer.luminance() > .95f)
+        listOf(
+            theme.onSurface to theme.surface, theme.onBackground to theme.background,
+            theme.onSurfaceVariant to theme.surfaceContainerHighest, theme.primary to theme.surface,
+            theme.onPrimary to theme.primary, theme.secondary to theme.background,
+            theme.onSecondary to theme.secondary, theme.onTertiary to theme.tertiary,
+            theme.onSecondaryContainer to theme.secondaryContainer, theme.error to theme.surface
+        ).forEach { (ink, background) ->
+            val a = ink.luminance() + .05f
+            val b = background.luminance() + .05f
+            assertTrue(maxOf(a, b) / minOf(a, b) >= 4.5f)
+        }
+    }
+
     @Test fun everyCyberColorHasDistinctSurfacesAndControls() {
         val schemes = cyberAccents.keys.map { cyberScheme(it) }
-        assertEquals(cyberAccents.values.toList(), schemes.map { it.primary })
+        cyberAccents.filterKeys { it != "White" }.forEach { (name, color) ->
+            assertEquals(color, cyberScheme(name).primary)
+            assertTrue(cyberScheme(name).background.luminance() < .1f)
+        }
         assertEquals(5, schemes.map { it.background }.distinct().size)
         assertEquals(5, schemes.map { it.surfaceContainer }.distinct().size)
         assertEquals(5, schemes.map { it.secondaryContainer }.distinct().size)

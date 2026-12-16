@@ -228,16 +228,23 @@ fun InlineRestTimerBar(
     val progress = state.progress.coerceIn(0f, 1f)
     var showTimeDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
-    val trackBg = if (tokens.isLight) Color(0xFFE7DDFC) else if (tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK) MaterialTheme.colorScheme.surfaceContainerHigh else InlineRestTrack
-    val doneBg = if (tokens.isLight) Color(0xFFE8DCE4) else InlineRestDoneBg
-    val doneText = if (tokens.isLight) Color(0xFF7A4463) else InlineRestDoneText
+    val white = tokens.isLight && tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK
+    val scheme = MaterialTheme.colorScheme
+    val trackBg = when {
+        white -> scheme.surfaceContainerHigh
+        tokens.isLight -> Color(0xFFE7DDFC)
+        tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> scheme.surfaceContainerHigh
+        else -> InlineRestTrack
+    }
+    val doneBg = if (white) scheme.surfaceVariant else if (tokens.isLight) Color(0xFFE8DCE4) else InlineRestDoneBg
+    val doneText = if (white) scheme.onSurfaceVariant else if (tokens.isLight) Color(0xFF7A4463) else InlineRestDoneText
     val activeFill = when (tokens.mode) {
         com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP -> Color(0xFF8B6CE8)
         com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL -> Color(0xFFFF4D00)
         com.antigravity.ironlog.data.model.ThemeMode.FORGE -> Color(0xFFFFB45C)
-        com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> inlineRestAccent
+        com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> if (white) Color(0xFF9DCEED) else inlineRestAccent
     }
-    val barFg = if (tokens.isLight && !isDone && progress < 0.35f) Color(0xFF4A1936) else Color.White
+    val barFg = if (white) scheme.onSurface else if (tokens.isLight && !isDone && progress < 0.35f) Color(0xFF4A1936) else Color.White
 
     Box(
         modifier = modifier

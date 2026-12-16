@@ -71,6 +71,7 @@ import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberChipShape
+import com.antigravity.ironlog.ui.theme.accentInk
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.AchievementItem
@@ -222,10 +223,10 @@ fun ProfileScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MiniTrophyStat("P", achievements.platinumCount, CyberColors.PlatinumTrophy)
-                            MiniTrophyStat("G", achievements.goldCount, CyberColors.GoldTrophy)
-                            MiniTrophyStat("S", achievements.silverCount, CyberColors.SilverTrophy)
-                            MiniTrophyStat("B", achievements.bronzeCount, CyberColors.BronzeTrophy)
+                            MiniTrophyStat("P", achievements.platinumCount, accentInk(CyberColors.PlatinumTrophy))
+                            MiniTrophyStat("G", achievements.goldCount, accentInk(CyberColors.GoldTrophy))
+                            MiniTrophyStat("S", achievements.silverCount, accentInk(CyberColors.SilverTrophy))
+                            MiniTrophyStat("B", achievements.bronzeCount, accentInk(CyberColors.BronzeTrophy))
                         }
                     }
                 }
@@ -439,7 +440,7 @@ fun ProfileScreen(
                     if (idx > 0) {
                         Spacer(Modifier.height(8.dp))
                     }
-                    val tierColor = Color(trophy.tier.accentHex)
+                    val tierColor = accentInk(Color(trophy.tier.accentHex))
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -814,7 +815,7 @@ private fun SelectThreeAchievementsDialog(
             LazyColumn(modifier = Modifier.height(300.dp)) {
                 items(sorted, key = { it.id }) { item ->
                     val isPicked = item.id in selected
-                    val tierColor = Color(item.tier.accentHex)
+                    val tierColor = accentInk(Color(item.tier.accentHex))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier

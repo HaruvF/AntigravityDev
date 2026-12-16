@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.ui.components.CyberSectionHeader
+import com.antigravity.ironlog.ui.theme.accentInk
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.util.AchievementCategory
 import com.antigravity.ironlog.util.AchievementItem
@@ -86,21 +87,21 @@ fun AchievementsScreen(
     ) {
         // PlayStation-Style Trophy Cabinet Strip
         item {
-            CyberCard(accentColor = CyberColors.PlatinumTrophy) {
+            CyberCard(accentColor = accentInk(CyberColors.PlatinumTrophy)) {
                 Text(
                     text = "TROPHY CASE",
                     style = MaterialTheme.typography.labelLarge,
-                    color = CyberColors.PlatinumTrophy
+                    color = accentInk(CyberColors.PlatinumTrophy)
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    TrophyCountPill("PLATINUM", overview.platinumCount, CyberColors.PlatinumTrophy, Modifier.weight(1f))
-                    TrophyCountPill("GOLD", overview.goldCount, CyberColors.GoldTrophy, Modifier.weight(1f))
-                    TrophyCountPill("SILVER", overview.silverCount, CyberColors.SilverTrophy, Modifier.weight(1f))
-                    TrophyCountPill("BRONZE", overview.bronzeCount, CyberColors.BronzeTrophy, Modifier.weight(1f))
+                    TrophyCountPill("PLATINUM", overview.platinumCount, accentInk(CyberColors.PlatinumTrophy), Modifier.weight(1f))
+                    TrophyCountPill("GOLD", overview.goldCount, accentInk(CyberColors.GoldTrophy), Modifier.weight(1f))
+                    TrophyCountPill("SILVER", overview.silverCount, accentInk(CyberColors.SilverTrophy), Modifier.weight(1f))
+                    TrophyCountPill("BRONZE", overview.bronzeCount, accentInk(CyberColors.BronzeTrophy), Modifier.weight(1f))
                 }
             }
         }
@@ -140,7 +141,7 @@ fun AchievementsScreen(
                         label = { Text("All Tiers", style = MaterialTheme.typography.labelSmall) }
                     )
                     TrophyTier.entries.reversed().forEach { tier ->
-                        val color = Color(tier.accentHex)
+                        val color = accentInk(Color(tier.accentHex))
                         FilterChip(
                             selected = selectedTier == tier,
                             onClick = { selectedTier = if (selectedTier == tier) null else tier },
@@ -168,7 +169,7 @@ fun AchievementsScreen(
         }
 
         items(visibleItems, key = { it.id }) { item ->
-            val tierColor = Color(item.tier.accentHex)
+            val tierColor = accentInk(Color(item.tier.accentHex))
             val cardAccent = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.outline
 
             CyberCard(accentColor = cardAccent) {

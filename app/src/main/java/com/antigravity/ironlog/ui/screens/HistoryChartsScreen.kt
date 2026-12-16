@@ -81,6 +81,7 @@ import com.antigravity.ironlog.data.model.PrTimeRange
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.ui.components.CyberButtonShape
 import com.antigravity.ironlog.ui.components.CyberCard
+import com.antigravity.ironlog.ui.theme.recordInk
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.components.CyberChipShape
 import com.antigravity.ironlog.ui.components.Lift30DayBestSetChart
@@ -850,7 +851,7 @@ private fun HistorySessionCard(
     }
 
     CyberCard(
-        accentColor = if (prCount > 0) CyberColors.GoldTrophy else MaterialTheme.colorScheme.primary,
+        accentColor = if (prCount > 0) recordInk else MaterialTheme.colorScheme.primary,
         onClick = { expanded = !expanded }
     ) {
         Row(
@@ -875,7 +876,7 @@ private fun HistorySessionCard(
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = CyberColors.GoldTrophy.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, CyberColors.GoldTrophy)
+                            border = BorderStroke(1.dp, recordInk)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -884,7 +885,7 @@ private fun HistorySessionCard(
                                 Icon(
                                     imageVector = Icons.Rounded.EmojiEvents,
                                     contentDescription = "PRs hit",
-                                    tint = CyberColors.GoldTrophy,
+                                    tint = recordInk,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(Modifier.width(3.dp))
@@ -892,7 +893,7 @@ private fun HistorySessionCard(
                                     text = "$prCount PR${if (prCount == 1) "" else "s"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Black,
-                                    color = CyberColors.GoldTrophy
+                                    color = recordInk
                                 )
                             }
                         }
@@ -907,7 +908,7 @@ private fun HistorySessionCard(
             Icon(
                 imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                 contentDescription = null,
-                tint = if (prCount > 0) CyberColors.GoldTrophy else MaterialTheme.colorScheme.primary
+                tint = if (prCount > 0) recordInk else MaterialTheme.colorScheme.primary
             )
         }
 
@@ -984,7 +985,7 @@ private fun HistorySessionCard(
                             fontWeight = if (s.isPr) FontWeight.Bold else FontWeight.Normal,
                             color = when {
                                 isOutlier -> MaterialTheme.colorScheme.error
-                                s.isPr -> CyberColors.GoldTrophy
+                                s.isPr -> recordInk
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )

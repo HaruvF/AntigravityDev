@@ -382,7 +382,26 @@ val cyberAccents = mapOf(
     "Yellow" to CyberColors.CyberVolt, "Purple" to Color(0xFFC391FF), "White" to Color.White
 )
 
+private val CyberWhite = lightColorScheme(
+    primary = Color(0xFF152333), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDFE8F2), onPrimaryContainer = Color(0xFF102234),
+    secondary = Color(0xFF175880), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD8ECFA), onSecondaryContainer = Color(0xFF083553),
+    tertiary = Color(0xFF006758), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFC9F0E7), onTertiaryContainer = Color(0xFF003E35),
+    background = Color(0xFFF2F5F8), onBackground = Color(0xFF101923),
+    surface = Color.White, onSurface = Color(0xFF101923),
+    surfaceDim = Color(0xFFDCE2E9), surfaceBright = Color.White, surfaceTint = Color(0xFF52687B),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFCFF),
+    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFE9EFF5),
+    surfaceContainerHighest = Color(0xFFDCE5EE), surfaceVariant = Color(0xFFE3EAF1),
+    onSurfaceVariant = Color(0xFF435365), outline = Color(0xFF657689), outlineVariant = Color(0xFFAFBDCB),
+    inversePrimary = Color(0xFFB2DFFF), inverseSurface = Color(0xFF152333), inverseOnSurface = Color.White,
+    error = Color(0xFFAC182D), onError = Color.White
+)
+
 internal fun cyberScheme(name: String): ColorScheme {
+    if (name == "White") return CyberWhite
     val accent = cyberAccents[name] ?: CyberColors.NeonCyan
     val base = Color(0xFF08090D)
     fun tint(amount: Float) = Color(
@@ -407,6 +426,22 @@ internal fun cyberScheme(name: String): ColorScheme {
 }
 
 @Composable
+internal fun accentInk(color: Color): Color {
+    val tokens = LocalRpeThemeTokens.current
+    if (tokens.mode != ThemeMode.CYBERPUNK || !tokens.isLight) return color
+    return when (color) {
+        CyberColors.GoldTrophy -> Color(0xFF694300)
+        CyberColors.PlatinumTrophy -> Color(0xFF005369)
+        CyberColors.SilverTrophy -> Color(0xFF394657)
+        CyberColors.BronzeTrophy -> Color(0xFF773A10)
+        else -> androidx.compose.ui.graphics.lerp(color, Color.Black, .35f)
+    }
+}
+
+internal val recordInk: Color
+    @Composable get() = accentInk(CyberColors.GoldTrophy)
+
+@Composable
 internal fun liftAccent(original: Color) =
     if (LocalRpeThemeTokens.current.mode == ThemeMode.CYBERPUNK) MaterialTheme.colorScheme.primary else original
 
@@ -419,8 +454,9 @@ fun IronLogTheme(
     val cyber = androidx.compose.runtime.remember(cyberAccent) { cyberScheme(cyberAccent) }
     val accent = cyber.primary
     val tokens = if (themeMode == ThemeMode.CYBERPUNK) CyberpunkTokens.copy(
+        isLight = cyberAccent == "White",
         defaultCardBorderColor = accent.copy(alpha = 0.45f),
-        positiveAccent = accent,
+        positiveAccent = cyber.tertiary,
         confettiColors = listOf(accent, cyber.secondary, cyber.onSurface, cyber.outline)
     ) else tokensForTheme(themeMode)
     val colorScheme = when (themeMode) {
