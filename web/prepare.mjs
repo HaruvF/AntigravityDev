@@ -1,0 +1,73 @@
+import fs from "node:fs";
+const root = "../app/src/main/";
+const load = (f) => JSON.parse(fs.readFileSync(f));
+const cues = load("src/cues.json"),
+  forms = load(root + "assets/forms.json");
+const catalog = load(root + "assets/exercises_db.json").map(
+  ({
+    name,
+    equipment,
+    isCompound,
+    muscleGroup,
+    primaryMuscle,
+    secondaryMuscles,
+  }) => {
+    if (!cues[name]) throw Error("Missing cues for " + name);
+    return {
+      name,
+      equipment,
+      compound: isCompound,
+      group: muscleGroup,
+      primary: primaryMuscle,
+      secondary: secondaryMuscles,
+      gif: forms[name.toLowerCase()],
+    };
+  },
+);
+fs.writeFileSync("src/catalog.json", JSON.stringify(catalog));
+fs.cpSync(root + "assets/forms", "public/forms", { recursive: true });
+fs.copyFileSync(root + "res/mipmap-xxxhdpi/ic_launcher.png", "public/icon.png");
+const repo = fs.readFileSync(
+  root + "java/com/antigravity/ironlog/data/WorkoutRepository.kt",
+  "utf8",
+);
+const plans = [
+  ...repo.matchAll(
+    /PresetTemplateSpec\(\s*title = "([^"]+)",\s*subtitle = ".*?",\s*folder = "([^"]+)",\s*exercises = listOf\(([\s\S]*?)\n\s*\)\s*\)/g,
+  ),
+].map(([, name, folder, block], id) => ({
+  id: "preset" + id,
+  name,
+  folder,
+  ex: [
+    ...block.matchAll(
+      /TemplateExerciseDraft\("([^"]+)", MuscleGroup\.\w+, (\d+), (\d+), ([\d.]+)\)/g,
+    ),
+  ].map(([, name, n, r, w]) => ({
+    name,
+    sets: Array.from({ length: +n }, () => ({ w: +w, r: +r, t: 0 })),
+  })),
+}));
+if (plans.length !== 11 || plans.some((p) => !p.ex.length))
+  throw Error("Check Android template format");
+fs.writeFileSync("src/presets.json", JSON.stringify(plans));
+
+const anatomy = fs.readFileSync(
+  root + "java/com/antigravity/ironlog/ui/components/ExerciseAnatomy.kt",
+  "utf8",
+);
+const [common, front, back] = anatomy
+  .split(/private val (?:common|front|back) =/)
+  .slice(1)
+  .map((block) =>
+    Array.from(block.matchAll(/region\("([^"]*)", "([^"]+)"\)/g), (m) =>
+      m.slice(1),
+    ),
+  );
+fs.writeFileSync(
+  "src/figures.json",
+  JSON.stringify([
+    [...common, ...front],
+    [...common, ...back],
+  ]),
+);

@@ -1,5 +1,7 @@
 # RPE 11 — Native Android Training & Bio-Metrics App
 
+[Open RPE 11 for iPhone](https://haruvf.github.io/AntigravityDev/) · [Home Screen setup and web development](web/README.md)
+
 Native Android strength, workout, and bio-metrics tracker built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Room**, **DataStore**, and **Android Health Connect**.
 
 ## Features

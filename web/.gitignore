@@ -1,0 +1,8 @@
+node_modules/
+dist/
+public/forms/
+public/icon.png
+src/catalog.json
+src/presets.json
+*.log
+src/figures.json

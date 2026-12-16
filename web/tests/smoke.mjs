@@ -1,0 +1,108 @@
+﻿import { preview } from "vite";
+import { webkit, chromium } from "playwright";
+import assert from "node:assert/strict";
+import { zipSync, strToU8 } from "fflate";
+const server = process.env.PUBLIC_URL
+  ? null
+  : await preview({
+      base: "/AntigravityDev/",
+      preview: { host: "127.0.0.1", port: 4173, strictPort: true },
+    });
+try {
+  for (const engine of [webkit, chromium]) {
+    const browser = await engine.launch();
+    try {
+      const ctx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      const p = await ctx.newPage(),
+        errors = [];
+      p.setDefaultTimeout(6500);
+      p.on("pageerror", (e) => {
+        errors.push(e);
+        console.error(e);
+      });
+      p.on("dialog", (d) => d.accept());
+      const tap = (name) =>
+        p.getByRole("button", { name, exact: true }).first().click();
+      const visible = (s) => p.getByText(s, { exact: true }).first().waitFor();
+      await p.goto(
+        process.env.PUBLIC_URL || "http://127.0.0.1:4173/AntigravityDev/",
+      );
+      await visible("Training");
+      await p.evaluate(() => document.fonts.ready);
+      if (process.env.TEMP)
+        await p.screenshot({
+          path: process.env.TEMP + "/rpe-" + engine.name() + ".png",
+        });
+      for (const w of [320, 390]) {
+        await p.setViewportSize({ width: w, height: 844 });
+        assert(
+          await p.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+      }
+      await tap("Start workout");
+      await tap("Add exercise");
+      await p.getByRole("searchbox").fill("barbell bench press medium");
+      await p.locator(".exercise").first().click();
+      await p.locator(".sheet input[type=number]").fill("100");
+      await tap("Add to workout");
+      await tap("Complete set 1");
+      await p.waitForTimeout(300);
+      if (await p.evaluate(() => !!navigator.serviceWorker)) {
+        await p.waitForFunction(
+          () => !!navigator.serviceWorker.controller,
+          null,
+          { timeout: 90000 },
+        );
+        await ctx.setOffline(true);
+        console.log(engine.name(), "offline");
+      }
+      await p.reload();
+      await p.getByLabel("Undo set 1").waitFor();
+      await tap("Skip");
+      await tap("Finish");
+      await tap("Save workout");
+      await tap("Continue");
+      await tap("Continue");
+      await tap("Profile");
+      await visible("100 kg × 5");
+      await tap("Library");
+      await p.getByRole("searchbox").fill("barbell bench press medium");
+      await p.locator(".exercise").first().click();
+      await p.waitForFunction(
+        () => document.querySelector(".demo")?.naturalWidth > 0,
+      );
+      await visible("Form cues");
+      await tap("Body");
+      await p
+        .locator("input[type=file]")
+        .evaluate((el) => (el.click = () => {}));
+      await tap("Import Apple Health ZIP or XML");
+      await p
+        .locator("input[type=file]")
+        .setInputFiles({
+          name: "export.zip",
+          mimeType: "application/zip",
+          buffer: Buffer.from(
+            zipSync({
+              "apple_health_export/export.xml": strToU8(
+                '<Record type="HKQuantityTypeIdentifierBodyMass" unit="kg" value="81" startDate="2026-01-01 11:00:00"/>',
+              ),
+            }),
+          ),
+        });
+      await visible("81 kg");
+      assert.deepEqual(errors, []);
+      console.log(engine.name(), "passed");
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  server?.httpServer.close();
+}
