@@ -101,6 +101,7 @@ fun SettingsScreen(
     exerciseCatalogCount: Int,
     isSyncingDb: Boolean,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onCyberAccent: (String) -> Unit,
     onSetWeightUnit: (WeightUnit) -> Unit,
     onSetDefaultRestSeconds: (Int) -> Unit,
     onSetAutoStartRest: (Boolean) -> Unit,
@@ -248,6 +249,16 @@ fun SettingsScreen(
                                 selected = preferences.themeMode == mode,
                                 onClick = { onSetThemeMode(mode) }
                             )
+                            if (mode == ThemeMode.CYBERPUNK && preferences.themeMode == mode) {
+                                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                    com.antigravity.ironlog.ui.theme.cyberAccents.forEach { (name, color) ->
+                                        FilterChip(selected = preferences.cyberAccent == name,
+                                            onClick = { onCyberAccent(name) },
+                                            label = { Text(name, color = color) },
+                                            modifier = Modifier.padding(end = 6.dp))
+                                    }
+                                }
+                            }
                         }
                     }
 

@@ -3,6 +3,7 @@ package com.antigravity.ironlog.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -57,6 +58,7 @@ internal fun WarmupPreview(
     var input by remember { mutableStateOf(initial) }
     var build by remember { mutableStateOf(!template) }
     var backoffs by remember { mutableStateOf(false) }
+    var drop by remember { mutableIntStateOf(15) }
     val top = input.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..9999.0 }
         ?.let { if (input == initial) weight else unit.toKg(it) }
     AlertDialog(onDismissRequest = close, title = { Text(if (template) "Plan working sets" else "Build warmup sets") },
@@ -72,13 +74,18 @@ internal fun WarmupPreview(
                 }
                 if (build) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Checkbox(backoffs, { backoffs = it })
-                    Text("Add two backoff sets (−15%)")
+                    Text("Add two backoff sets")
+                }
+                if (build && backoffs) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    for (percent in listOf(10, 12, 15, 20, 25)) {
+                        FilterChip(drop == percent, { drop = percent }, { Text("−$percent%") }, Modifier.padding(end = 4.dp))
+                    }
                 }
                 if (!template) Text("Replaces the planned sets for this exercise.", style = MaterialTheme.typography.bodySmall)
-                if (top != null) key(top, prefs, build, backoffs) {
+                if (top != null) key(top, prefs, build, backoffs, drop) {
                     val plan by produceState<List<TemplateSetPlan>?>(null) {
                         value = withContext(Dispatchers.Default) {
-                            if (build) LiftingMath.rampPlan(top, reps, prefs, barbell, backoffs)
+                            if (build) LiftingMath.rampPlan(top, reps, prefs, barbell, backoffs, drop)
                             else List(3) { TemplateSetPlan(reps, top) }
                         }
                     }

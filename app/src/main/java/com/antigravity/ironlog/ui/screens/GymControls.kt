@@ -34,10 +34,10 @@ internal fun ExerciseTools(
             @Composable fun action(label: String, click: () -> Unit) {
                 DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; click() })
             }
-            if (compound && sets.none { it.isCompleted }) action("Build warmup sets") { preview = true }
+            if (compound && sets.none { it.isCompleted || it.tags and LiftingMath.BACKOFF != 0 }) action("Build warmup sets") { preview = true }
             action("Exercise notes", note)
             action("Form & muscles", inspect)
-            if (sets.none { it.isCompleted }) action("Swap for today only", swap)
+            if (sets.none { it.isCompleted }) action("Replace exercise (today only)", swap)
             if (others.isNotEmpty() || group != null) action("Link superset") { link = true }
             up?.let { action("Move up", it) }
             down?.let { action("Move down", it) }
@@ -60,7 +60,7 @@ internal fun ExerciseTools(
 }
 
 @Composable
-internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>) {
+internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>, canBackoff: Boolean) {
     val gym = LocalGym.current
     val ghosts by gym.ghosts.collectAsState()
     val ghost = ghosts[set.id]
@@ -77,7 +77,7 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
                 }
             }
         }
-        if (set.isCompleted && !set.isWarmup) TextButton(onClick = { open = true }) { Text("Backoff") }
+        if (canBackoff) TextButton(onClick = { open = true }) { Text("Backoff") }
     }
     if (set.isCompleted && set.prMask != 0) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -120,10 +120,10 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
                         }
                     }
                 }
-                if (!set.isWarmup && max > 0) {
+                if (canBackoff && max > 0) {
                     Text("Estimated max · ${unit.format(max)}", style = MaterialTheme.typography.titleMedium)
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        for (d in listOf(10,12,15)) FilterChip(!target && drop == d, { target = false; drop = d }, { Text("−$d%") })
+                        for (d in listOf(10,12,15,20,25)) FilterChip(!target && drop == d, { target = false; drop = d }, { Text("−$d%") })
                         FilterChip(target, { target = true }, { Text("Target RPE") })
                     }
                     if (target) {

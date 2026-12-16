@@ -36,6 +36,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val ATHLETE_NAME = stringPreferencesKey("athlete_name")
+        val CYBER_ACCENT = stringPreferencesKey("cyber_accent")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val DEFAULT_REST_SECONDS = intPreferencesKey("default_rest_seconds")
@@ -130,6 +131,7 @@ class UserPreferencesRepository(private val context: Context) {
         UserPreferences(
             athleteName = storedName.ifEmpty { "RPE 11 ATHLETE" },
             themeMode = theme,
+            cyberAccent = prefs[Keys.CYBER_ACCENT] ?: "Cyan",
             weightUnit = WeightUnit.fromName(prefs[Keys.WEIGHT_UNIT]),
             defaultRestSeconds = prefs[Keys.DEFAULT_REST_SECONDS] ?: 90,
             autoStartRestTimer = prefs[Keys.AUTO_START_REST_TIMER] ?: true,
@@ -159,6 +161,10 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setAthleteName(name: String) {
         val cleaned = name.trim().take(32).ifEmpty { "RPE 11 ATHLETE" }
         context.dataStore.edit { it[Keys.ATHLETE_NAME] = cleaned }
+    }
+
+    suspend fun setCyberAccent(name: String) {
+        context.dataStore.edit { it[Keys.CYBER_ACCENT] = name }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

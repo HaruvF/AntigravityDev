@@ -11,6 +11,20 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WorkoutDao {
+    @Transaction
+    suspend fun reorderWorkout(workoutId: Long, orderedNames: List<String>) {
+        orderedNames.forEachIndexed { index, name -> updateExerciseOrder(workoutId, name, index) }
+    }
+
+    @Transaction
+    suspend fun applySetCount(workoutId: Long, name: String, kg: Double, reps: Int, count: Int) {
+        if (activeById(workoutId) == null) return
+        val rows = getSetsForExercise(workoutId, name)
+        com.antigravity.ironlog.util.SessionRules.addSetTargets(rows, kg, reps, count).forEach {
+            if (it.id == 0L) insertSet(it) else updateSet(it)
+        }
+    }
+
     @Query("SELECT * FROM equipment WHERE id = 1")
     fun equipment(): Flow<Equipment?>
 

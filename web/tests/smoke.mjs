@@ -66,6 +66,22 @@ try {
       await p.reload();
       await p.getByLabel("Undo set 1").waitFor();
       await tap("Skip");
+      await tap("Hide suggestion");
+      await tap("Complete set 2");
+      await tap("Backoff");
+      await tap("−25%");
+      await tap("Fill backoffs · 75 kg");
+      assert.equal(
+        await p.getByRole("button", { name: "Backoff", exact: true }).count(),
+        0,
+      );
+      assert.equal(await p.getByLabel("Weight 4").inputValue(), "75");
+      await tap("Complete set 3");
+      await tap("Complete set 4");
+      await tap("Expand exercise");
+      await p.getByLabel("Undo set 4").waitFor();
+      await tap("Collapse exercise");
+      await tap("Skip");
       await tap("Finish");
       await tap("Save workout");
       while (await p.getByText("Continue", { exact: true }).isVisible())
@@ -102,6 +118,15 @@ try {
 
       await tap("Open menu");
       await tap("Settings");
+      await tap("Purple");
+      assert.equal(
+        await p
+          .locator(".shell")
+          .evaluate((el) =>
+            getComputedStyle(el).getPropertyValue("--a").trim(),
+          ),
+        "#c391ff",
+      );
       await tap("Forge");
       await p.waitForTimeout(300);
       await p.reload();
@@ -112,7 +137,26 @@ try {
         });
       await tap("Toggle Powerlifting");
       await tap("Manage exercises");
+      const exerciseNames = p.locator(".logger .ename");
+      const first = await exerciseNames.first().textContent();
+      await exerciseNames.first().dispatchEvent("pointerdown");
+      await p.getByText("Move to position", { exact: true }).waitFor();
+      await p.locator(".sheet .secondary").nth(1).click();
+      assert.equal(await exerciseNames.nth(1).textContent(), first);
       await tap("Cancel edit");
+      await tap("Workout");
+      await tap("Launch");
+      await tap("Add exercise");
+      await p.getByRole("searchbox").fill("barbell squat");
+      await p.locator(".exercise").first().click();
+      await tap("Add to workout");
+      await tap("Exercise options");
+      await tap("Replace exercise (today only)");
+      await p.getByRole("searchbox").fill("leg curl");
+      await p.locator(".exercise").first().click();
+      await p.locator(".sheet .primary").click();
+      assert.match(await exerciseNames.first().textContent(), /leg curl/i);
+      await tap("Discard workout");
       await tap("Open menu");
       await tap("Coach Chat");
       await p.getByPlaceholder("Ask Coach...").fill("heavy bench");

@@ -97,3 +97,8 @@ fs.mkdirSync("public/sound", { recursive: true });
 for (const f of fs.readdirSync(root + "res/raw"))
   if (/^sfx_(cyber|metal|pastel)_.*\.wav$/.test(f))
     fs.copyFileSync(root + "res/raw/" + f, "public/sound/" + f);
+
+fs.copyFileSync(
+  root + "res/raw/sfx_boxing_bell.wav",
+  "public/sound/sfx_boxing_bell.wav",
+);

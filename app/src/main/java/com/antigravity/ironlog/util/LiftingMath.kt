@@ -72,10 +72,10 @@ object LiftingMath {
         }.distinctBy { it.first }.filter { it.first > 0 && it.first < target - 0.001 }
     }
 
-    fun rampPlan(top: Double, reps: Int, prefs: Equipment, barbell: Boolean, backoffs: Boolean): List<TemplateSetPlan> {
+    fun rampPlan(top: Double, reps: Int, prefs: Equipment, barbell: Boolean, backoffs: Boolean, drop: Int = 15): List<TemplateSetPlan> {
         val ramp = warmups(top, prefs, barbell)
         if (ramp.isEmpty()) return emptyList()
-        val lighter = round(top * 850.0) / 1000.0
+        val lighter = round(top * (100 - drop) * 10.0) / 1000.0
         if (backoffs && (lighter <= 0 || lighter >= top || (barbell && lighter < prefs.barKg))) return emptyList()
         return ramp.map { (kg, n) -> TemplateSetPlan(n, kg, true) } + List(3) { i ->
             when {

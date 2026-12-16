@@ -118,6 +118,14 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val fullScreenFx = remember { FullScreenEffectController() }
     val appContext = LocalContext.current
+    val effort = remember(completedWorkouts) { com.antigravity.ironlog.util.SessionRules.effort(completedWorkouts) }
+    val latestSession = completedWorkouts.maxOfOrNull { it.workout.finishedAtEpochMs ?: 0L } ?: 0L
+    val recoveryPrefs = remember { appContext.getSharedPreferences("recovery", android.content.Context.MODE_PRIVATE) }
+    var acknowledged by remember { mutableStateOf(recoveryPrefs.getLong("last", 0L)) }
+    LaunchedEffect(activeWorkout?.sets) {
+        val snack = snackbarHostState.currentSnackbarData
+        if (snack?.visuals?.message?.contains("REST OVER") == true) snack.dismiss()
+    }
 
     // Keep screen awake whenever a workout is live
     val isWorkoutLive = activeWorkout != null
@@ -173,7 +181,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
         }
     }
 
-    IronLogTheme(themeMode = preferences.themeMode) {
+    IronLogTheme(themeMode = preferences.themeMode, cyberAccent = preferences.cyberAccent) {
         CompositionLocalProvider(LocalFullScreenEffectController provides fullScreenFx, com.antigravity.ironlog.ui.screens.LocalGym provides viewModel.gym) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -245,6 +253,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                     ) {
                         when (currentTab) {
                             SidebarTab.PROFILE -> ProfileScreen(
+                                effort = effort,
                                 athleteName = preferences.athleteName,
                                 measurements = bodyMeasurements,
                                 weightLogs = weightLogs,
@@ -445,6 +454,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 exerciseCatalogCount = exerciseCatalog.size,
                                 isSyncingDb = isSyncingDb,
                                 onSetThemeMode = { viewModel.setThemeMode(it) },
+                                onCyberAccent = { viewModel.setCyberAccent(it) },
                                 onSetWeightUnit = { viewModel.setWeightUnit(it) },
                                 onSetDefaultRestSeconds = { viewModel.setDefaultRestSeconds(it) },
                                 onSetAutoStartRest = { viewModel.setAutoStartRestTimer(it) },
@@ -475,6 +485,18 @@ fun IronLogApp(viewModel: IronLogViewModel) {
 
                 if (postWorkoutSummary == null && pendingSaveAsTemplate == null && activeWeeklySummary == null &&
                     pendingNewMonthCalendarCopy == null && activeWorkout == null) {
+                    if (effort.recovery && latestSession > acknowledged && trophyQueue.isEmpty()) {
+                        val dismissRecovery = {
+                            acknowledged = latestSession
+                            recoveryPrefs.edit().putLong("last", latestSession).apply()
+                        }
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = dismissRecovery,
+                            title = { androidx.compose.material3.Text("Time to recover?") },
+                            text = { androidx.compose.material3.Text("${effort.high} sessions in a row averaged RPE 9.5–10. Recent repeated lifts have stalled. Consider a deload week or an extra rest day.") },
+                            confirmButton = { androidx.compose.material3.TextButton(onClick = dismissRecovery) { androidx.compose.material3.Text("Got it") } }
+                        )
+                    }
                     trophyQueue.firstOrNull()?.let { trophy ->
                         com.antigravity.ironlog.ui.screens.TrophyPopup(trophy, trophyQueue.size - 1) {
                             viewModel.dismissTrophy(trophy.id)

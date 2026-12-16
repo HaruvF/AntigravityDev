@@ -1029,6 +1029,7 @@ private fun TemplateRoutineCard(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun TemplateEditorDialog(
     previousPlans: Map<String, List<TemplateSetPlan>>,
     initialTemplate: WorkoutTemplateWithExercises?,
@@ -1491,7 +1492,7 @@ private fun TemplateEditorDialog(
                                     )
                                     if (selectedExercises.size > 1) {
                                         Text(
-                                            text = "Use ↑↓ to reorder",
+                                            text = "Hold a lift to reorder",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1546,7 +1547,11 @@ private fun TemplateEditorDialog(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Column(modifier = Modifier.weight(1f)) {
+                                                var moveDraft by remember(draft.name) { mutableStateOf(false) }
+                                                if (moveDraft) PositionPicker(draft.name, selectedExercises.map { it.name }, { moveDraft = false }) { dest ->
+                                                    selectedExercises.add(dest, selectedExercises.removeAt(idx))
+                                                }
+                                                Column(modifier = Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { moveDraft = true }, onLongClickLabel = "Reorder exercise")) {
                                                     Text(
                                                         text = "${idx + 1}. ${draft.name}",
                                                         style = MaterialTheme.typography.bodyMedium,
@@ -1689,7 +1694,7 @@ private fun TemplateEditorDialog(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            if (entry?.isCompound == true) {
+                                            if (entry?.isCompound == true && plans.none { it.tags and 4 != 0 }) {
                                                 TextButton(onClick = { rebuilding = true }) { Text("Build warmup sets") }
                                             }
                                             if (plans.size < 12) {
@@ -2024,7 +2029,8 @@ private fun ActiveWorkoutContent(
         } else {
             val matched = groupedExercises.mapIndexedNotNull { idx, (name, _, _) ->
                 val sug = ProgressiveOverloadEngine.findSuggestionFor(name, overloadSuggestions)
-                if (sug != null) Triple(name, sug, idx) else null
+                if (sug == null || (sug.actionType == com.antigravity.ironlog.util.SuggestionActionType.TOP_SET_BACKOFF &&
+                    groupedExercises[idx].third.any { it.tags and 4 != 0 })) null else Triple(name, sug, idx)
             }
             val maxAllowed = when (coachSuggestionFrequency) {
                 CoachSuggestionFrequency.LOW -> 1
@@ -2191,6 +2197,8 @@ private fun ActiveWorkoutContent(
                             ?: TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseName),
                         barbell = exerciseCatalog.firstOrNull { it.name == exerciseName }?.usesBar()
                             ?: TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseName),
+                        orderedNames = groupedExercises.map { it.first },
+                        onMoveTo = { onMoveExercise(exerciseName, it - index) },
                         otherExercises = groupedExercises.map { it.first }.filterNot { it == exerciseName },
                         onSwap = { swapSet = sets.first(); showExerciseSheet = true },
                         exerciseName = exerciseName,
@@ -2290,6 +2298,10 @@ private fun ActiveWorkoutContent(
     }
     if (showExerciseSheet) {
         ExercisePickerSheet(
+            replacing = swapSet != null,
+            preferred = groupedExercises.takeWhile { it.first != swapSet?.exerciseName }
+                .lastOrNull()?.second?.name ?: swapSet?.muscleGroup,
+            excluded = groupedExercises.map { it.first }.toSet(),
             catalog = exerciseCatalog,
             performedKeys = remember(personalRecords) {
                 com.antigravity.ironlog.util.ExerciseSearchEngine.buildPerformedKeys(personalRecords)
@@ -2438,9 +2450,11 @@ private fun LiveElapsedMetricPill(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun ExerciseCard(
     barbell: Boolean,
     compound: Boolean,
+    orderedNames: List<String>, onMoveTo: (Int) -> Unit,
     otherExercises: List<String>,
     onSwap: () -> Unit,
     exerciseName: String,
@@ -2482,6 +2496,11 @@ private fun ExerciseCard(
         sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
     }
     val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
+    var collapsed by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(allCompleted) }
+    var hideCoach by rememberSaveable(sets.first().workoutId, exerciseName) { mutableStateOf(false) }
+    var reorder by remember { mutableStateOf(false) }
+    if (reorder) PositionPicker(exerciseName, orderedNames, { reorder = false }, onMoveTo)
+    val sourceId = remember(sets) { com.antigravity.ironlog.util.SessionRules.backoffSource(sets) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showExerciseRestDialog by remember { mutableStateOf(false) }
 
@@ -2501,7 +2520,7 @@ private fun ExerciseCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(onClick = onInspectExercise)
+                        .combinedClickable(onClick = { if (allCompleted) collapsed = !collapsed else onInspectExercise() }, onLongClick = { reorder = true }, onLongClickLabel = "Reorder exercise")
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -2576,12 +2595,22 @@ private fun ExerciseCard(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (allCompleted) IconButton(onClick = { collapsed = !collapsed }) {
+                        Icon(if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, if (collapsed) "Expand exercise" else "Collapse exercise")
+                    }
                     ExerciseTools(sets, otherExercises, weightUnit, barbell, compound, onSwap,
                         onMoveUp.takeIf { canMoveUp }, onMoveDown.takeIf { canMoveDown },
                         { showNoteDialog = true }, onInspectExercise, onRemoveExercise)
                 }
             }
 
+            if (collapsed) {
+                Text("✓ ${sets.size} sets complete", style = MaterialTheme.typography.labelSmall)
+                if (isRestTimerVisible && sets.any { it.id == activeRestAnchorSetId }) {
+                    LiveInlineRestTimerBar(restTimerStateFlow, onToggleRestPause, onAdjustRest, onSetCustomRestSeconds, onSkipRest)
+                }
+                return@CyberCard
+            }
             if (currentNote.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Surface(
@@ -2613,7 +2642,7 @@ private fun ExerciseCard(
             }
 
             // Inline per-exercise last-session Coach suggestion strip
-            if (suggestion != null) {
+            if (!hideCoach && suggestion != null) {
                 Spacer(Modifier.height(8.dp))
                 val sugColor = when (suggestion.actionType) {
                     SuggestionActionType.INCREASE_WEIGHT -> LocalRpeThemeTokens.current.positiveAccent
@@ -2670,8 +2699,11 @@ private fun ExerciseCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            IconButton(onClick = { hideCoach = true }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Close, "Hide suggestion", Modifier.size(17.dp))
+                            }
                             Surface(
-                                onClick = onApplySuggestion,
+                                onClick = { onApplySuggestion(); hideCoach = true },
                                 shape = CyberChipShape,
                                 color = sugColor.copy(alpha = 0.24f),
                                 border = BorderStroke(1.dp, sugColor.copy(alpha = 0.6f))
@@ -2695,7 +2727,7 @@ private fun ExerciseCard(
                         )
                     }
                 }
-            } else if (showNewLiftHint) {
+            } else if (showNewLiftHint && !hideCoach) {
                 Spacer(Modifier.height(8.dp))
                 Surface(
                     shape = CyberChipShape,
@@ -2704,12 +2736,17 @@ private fun ExerciseCard(
                         .fillMaxWidth()
                         .clickable(onClick = onInspectExercise)
                 ) {
-                    Text(
-                        text = "NEW LIFT // Log today's sets to unlock coach targets • Tap for cues",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "NEW LIFT // Log today's sets to unlock coach targets • Tap for cues",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                        IconButton(onClick = { hideCoach = true }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Close, "Hide suggestion", Modifier.size(17.dp))
+                        }
+                    }
                 }
             }
 
@@ -2762,7 +2799,7 @@ private fun ExerciseCard(
                         onToggleCompleted = { onToggleCompleted(set) },
                         onDelete = { onDeleteSet(set) }
                     )
-                    SetTools(set, weightUnit, dialog)
+                    SetTools(set, weightUnit, dialog, set.id == sourceId)
                     // Show rest timer bar or divider after EVERY set (including the last set of the exercise)
                     if (isRestTimerVisible && activeRestAnchorSetId == set.id) {
                         LiveInlineRestTimerBar(
@@ -3223,6 +3260,7 @@ private fun LiveInlineRestTimerBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExercisePickerSheet(
+    replacing: Boolean, preferred: String?, excluded: Set<String>,
     catalog: List<ExerciseCatalogEntity>,
     performedKeys: Set<String>,
     onDismiss: () -> Unit,
@@ -3234,7 +3272,12 @@ private fun ExercisePickerSheet(
     var selectedGroup by remember { mutableStateOf<MuscleGroup?>(null) }
     var showCustomDialog by remember { mutableStateOf(false) }
 
-    val filtered = rememberCatalogResults(catalog, performedKeys, searchQuery, selectedGroup).take(80)
+    val results = rememberCatalogResults(catalog, performedKeys, searchQuery, selectedGroup)
+    val filtered = remember(results, preferred, replacing, excluded, performedKeys) {
+        if (!replacing) results.take(80) else results.filterNot { it.name in excluded }.sortedByDescending {
+            it.muscleGroup == preferred && com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey(it.name) in performedKeys
+        }.take(80)
+    }
 
     val pickerListState = rememberLazyListState()
     LaunchedEffect(searchQuery, selectedGroup) {
@@ -3257,7 +3300,7 @@ private fun ExercisePickerSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("ADD EXERCISE", style = MaterialTheme.typography.titleLarge)
+                    Text(if (replacing) "REPLACE EXERCISE" else "ADD EXERCISE", style = MaterialTheme.typography.titleLarge)
                     Text(
                         text = "${catalog.size} lifts loaded",
                         style = MaterialTheme.typography.labelSmall,
@@ -3445,4 +3488,18 @@ private fun ExercisePickerSheet(
             }
         )
     }
+}
+
+@Composable
+private fun PositionPicker(name: String, names: List<String>, close: () -> Unit, move: (Int) -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text("Move $name to position") },
+        text = {
+            LazyColumn {
+                itemsIndexed(names) { index, label ->
+                    TextButton(onClick = { close(); move(index) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${index + 1}. $label", modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = close) { Text("Cancel") } })
 }

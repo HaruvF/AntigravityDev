@@ -87,12 +87,13 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     fun backoff(set: ExerciseSetEntity, kg: Double, reps: Int?, count: Int?) = edit(set) { all, s ->
         val rows = all.filter { it.exerciseName == s.exerciseName }.sortedBy { it.setNumber }
         val remaining = rows.filter { !it.isCompleted && !it.isWarmup && it.setNumber > s.setNumber }
-        val size = count ?: remaining.size.coerceAtLeast(1)
+        if (com.antigravity.ironlog.util.SessionRules.backoffSource(rows) != s.id || set.weightKg != s.weightKg) return@edit
+        val size = com.antigravity.ironlog.util.SessionRules.backoffCount(remaining.size, count)
         repeat(size) { i ->
             val old = remaining.getOrNull(i)
             val row = old ?: s.copy(id = 0, setNumber = rows.last().setNumber + i - remaining.size + 1,
                 isCompleted = false, completedAtEpochMs = null, isPr = false, prMask = 0, prDelta = 0.0)
-            val new = row.copy(weightKg = kg, reps = reps ?: row.reps, rpe = null, tags = LiftingMath.BACKOFF)
+            val new = row.copy(weightKg = kg, reps = reps ?: row.reps, rpe = null, tags = ((old?.tags ?: 0) and 7.inv()) or LiftingMath.BACKOFF)
             if (old == null) dao.insertSet(new) else dao.updateSet(new)
         }
     }

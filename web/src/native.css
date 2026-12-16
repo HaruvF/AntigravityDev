@@ -435,3 +435,14 @@ progress {
 .setrow.editing {
   grid-template-columns: 38px 1.3fr 1fr;
 }
+
+.ename {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.logger .spread .circle {
+  flex: none;
+}
+.logger .ename {
+  min-height: 40px;
+}

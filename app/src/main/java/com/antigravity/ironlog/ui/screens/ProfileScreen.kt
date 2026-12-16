@@ -81,6 +81,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun ProfileScreen(
+    effort: com.antigravity.ironlog.util.SessionRules.Effort,
     athleteName: String,
     measurements: List<BodyMeasurementEntity>,
     weightLogs: List<WeightLogEntity>,
@@ -145,6 +146,14 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item {
+            CyberCard {
+                Text("PRODUCTIVE EFFORT  •  RPE 7.5–9", style = MaterialTheme.typography.labelLarge)
+                Text(if (effort.rated == 0) "Rate a working set to start tracking." else
+                    "${effort.productive} / ${effort.rated} rated sessions • ${(100.0 * effort.productive / effort.rated + 0.5).toInt()}%")
+                Text("Goal 80% • ${effort.high} consecutive sessions at 9.5–10", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         // 1. Athlete Hero Banner with Dynamic Theme Profile Logo, Editable Name & Trophy Counts
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {

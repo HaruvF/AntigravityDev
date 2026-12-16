@@ -72,21 +72,21 @@ object ThemeSoundEngine {
                     (ThemeMode.CYBERPUNK to SoundCue.EXERCISE_COMPLETE) to R.raw.sfx_cyber_complete,
                     (ThemeMode.CYBERPUNK to SoundCue.PR_BLAST) to R.raw.sfx_cyber_pr,
                     (ThemeMode.CYBERPUNK to SoundCue.WORKOUT_START) to R.raw.sfx_cyber_workout,
-                    (ThemeMode.CYBERPUNK to SoundCue.TIMER_DONE) to R.raw.sfx_cyber_timer,
+                    (ThemeMode.CYBERPUNK to SoundCue.TIMER_DONE) to R.raw.sfx_boxing_bell,
 
                     (ThemeMode.PASTEL_POP to SoundCue.UI_TAP) to R.raw.sfx_pastel_tap,
                     (ThemeMode.PASTEL_POP to SoundCue.SET_CHECK) to R.raw.sfx_pastel_set,
                     (ThemeMode.PASTEL_POP to SoundCue.EXERCISE_COMPLETE) to R.raw.sfx_pastel_complete,
                     (ThemeMode.PASTEL_POP to SoundCue.PR_BLAST) to R.raw.sfx_pastel_pr,
                     (ThemeMode.PASTEL_POP to SoundCue.WORKOUT_START) to R.raw.sfx_pastel_workout,
-                    (ThemeMode.PASTEL_POP to SoundCue.TIMER_DONE) to R.raw.sfx_pastel_timer,
+                    (ThemeMode.PASTEL_POP to SoundCue.TIMER_DONE) to R.raw.sfx_boxing_bell,
 
                     (ThemeMode.ABYSSAL_METAL to SoundCue.UI_TAP) to R.raw.sfx_metal_tap,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.SET_CHECK) to R.raw.sfx_metal_set,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.EXERCISE_COMPLETE) to R.raw.sfx_metal_complete,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.PR_BLAST) to R.raw.sfx_metal_pr,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.WORKOUT_START) to R.raw.sfx_metal_workout,
-                    (ThemeMode.ABYSSAL_METAL to SoundCue.TIMER_DONE) to R.raw.sfx_metal_timer
+                    (ThemeMode.ABYSSAL_METAL to SoundCue.TIMER_DONE) to R.raw.sfx_boxing_bell
                 )
                 mapping.forEach { (key, resId) ->
                     loadedIds[key] = pool.load(appCtx, resId, 1)

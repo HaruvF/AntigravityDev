@@ -455,6 +455,7 @@ enum class SampleWorkoutPack(
 data class UserPreferences(
     val athleteName: String = "RPE 11 ATHLETE",
     val themeMode: ThemeMode = ThemeMode.CYBERPUNK,
+    val cyberAccent: String = "Cyan",
     val weightUnit: WeightUnit = WeightUnit.KG,
     val defaultRestSeconds: Int = 90,
     val autoStartRestTimer: Boolean = true,

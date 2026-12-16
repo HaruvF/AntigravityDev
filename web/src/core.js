@@ -48,7 +48,7 @@ export const initial = (plans) => ({
   notify: false,
 });
 export const set = (w = 0, r = 5, t = 0) => ({ w, r, t });
-export function plan(top, reps, bar, step, warm, back) {
+export function plan(top, reps, bar, step, warm, back, drop = 15) {
   if (!warm) return Array.from({ length: 3 }, () => set(top, reps));
   const ramp = [bar || top * 0.2, top * 0.4, top * 0.6, top * 0.8]
     .map((w, i) =>
@@ -65,12 +65,16 @@ export function plan(top, reps, bar, step, warm, back) {
         s.w < top &&
         a.findIndex((v) => v.w === s.w) === i,
     );
-  if (!ramp.length || (back && round(top * 0.85) < bar))
+  if (!ramp.length || (back && round((top * (100 - drop)) / 100) < bar))
     throw Error("Choose a heavier top weight or turn off warmups.");
   return [
     ...ramp,
     ...Array.from({ length: 3 }, (_, i) =>
-      back ? (i ? set(round(top * 0.85), 5, 4) : set(top, 5, 2)) : set(top, 5),
+      back
+        ? i
+          ? set(round((top * (100 - drop)) / 100), 5, 4)
+          : set(top, 5, 2)
+        : set(top, 5),
     ),
   ];
 }

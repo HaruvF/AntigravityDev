@@ -297,7 +297,7 @@ const ghost = computed(
 );
 const searches = computed(() => {
   const terms = text.value.toLowerCase().trim().split(/\s+/);
-  return data.value.filter(
+  const list = data.value.filter(
     (x) =>
       (group.value === "All" || group.value === x.group) &&
       terms.every((t) =>
@@ -306,6 +306,9 @@ const searches = computed(() => {
           .includes(t),
       ),
   );
+  return swap.value
+    ? replacements(list, workout.value, focus.value, lookup.value, last.value)
+    : list;
 });
 watch([text, group], () => (count.value = 35));
 const recent = computed(() =>
@@ -527,6 +530,7 @@ const proposed = computed(() => {
       d.value.step,
       warm.value,
       back.value,
+      drop.value,
     );
   } catch {
     return [];
@@ -537,6 +541,7 @@ function setup(x, existing = false) {
   rebuild.value = existing;
   warm.value = existing;
   back.value = false;
+  drop.value = 15;
   top.value = weight(
     (existing ? focus.value.sets.find((s) => !(s.t & 1)) : suggested.value[0])
       ?.w || 0,
@@ -549,7 +554,7 @@ function apply() {
   else if (swap.value) {
     const i = workout.value.ex.indexOf(focus.value);
     item.link = focus.value.link;
-    item.original = copy(focus.value.original || focus.value);
+    if (active.value) item.original = copy(focus.value.original || focus.value);
     workout.value.ex.splice(i, 1, item);
   } else workout.value.ex.push(item);
   modal.value = "";
@@ -637,7 +642,10 @@ async function cue(event) {
       : theme.value === "Pastel Pop"
         ? "pastel"
         : "metal";
-  const file = "./sound/sfx_" + variant + "_" + event + ".wav";
+  const file =
+    event === "timer"
+      ? "./sound/sfx_boxing_bell.wav"
+      : "./sound/sfx_" + variant + "_" + event + ".wav";
   try {
     if (!samples.has(file))
       samples.set(
@@ -660,17 +668,20 @@ function tick() {
   if (w?.until && now.value >= w.until) {
     const late = now.value - w.until;
     rest(0);
-    message("Rest complete · Next set");
+    const generation = restGeneration;
     if (late < 15000) {
+      message("Rest complete · Next set");
       cue("timer");
       if (d.value.notify && window.Notification?.permission === "granted")
         navigator.serviceWorker?.ready
-          .then((reg) =>
-            reg.showNotification("RPE 11", {
-              body: "Rest complete. Ready for your next set?",
-              tag: "rest",
-              icon: "./icon.png",
-            }),
+          .then(
+            (reg) =>
+              generation === restGeneration &&
+              reg.showNotification("RPE 11", {
+                body: "Rest complete. Ready for your next set?",
+                tag: "rest",
+                icon: "./icon.png",
+              }),
           )
           .catch(() =>
             message("Rest complete · System notifications unavailable"),
@@ -700,6 +711,8 @@ onMounted(() => {
   if (d.value.active) tab.value = "Train";
 });
 function complete(x, s, i) {
+  dismissRest();
+  x.expanded = false;
   if (s.done) {
     s.done = false;
     delete s.pr;
@@ -728,7 +741,7 @@ function complete(x, s, i) {
     s.timerId = id();
     workout.value.timerId = s.timerId;
     rest(x.rest ?? d.value.rest);
-  }
+  } else rest(0);
 }
 function finish() {
   const w = d.value.active;
@@ -755,6 +768,7 @@ function commit(mode) {
     notes: w.notes,
   };
   d.value.history.unshift(result);
+  recovery.value = balance.value.recovery;
   d.value.active = null;
   summary.value = result;
   fresh.value = unlock(d.value, stats.value);
@@ -910,6 +924,8 @@ async function importFile(e) {
 const modalTitle = computed(
   () =>
     ({
+      position: "Move to position",
+      backoffs: "Fill backoffs",
       rest: "Exercise rest",
       quick: "Start workout",
       folder: "Create folder",
@@ -925,6 +941,71 @@ const modalTitle = computed(
       pin: "Featured lifts",
     })[modal.value],
 );
+import { source, fill, applyCount, effort, replacements } from "./session.js";
+const drops = [10, 12, 15, 20, 25],
+  drop = ref(15),
+  recovery = ref(false);
+const balance = computed(() => effort(d.value.history));
+const finished = (x) => x.sets.length > 0 && x.sets.every((s) => s.done);
+const collapsed = (x) => active.value && finished(x) && !x.expanded;
+const colors = {
+  Cyan: "#00f0ff",
+  Pink: "#ff69b4",
+  Yellow: "#fcee0a",
+  Purple: "#c391ff",
+  White: "#ffffff",
+};
+const accentStyle = computed(() => {
+  if (theme.value !== "Cyberpunk") return {};
+  const color = colors[d.value.cyberAccent] || colors.Cyan;
+  return {
+    "--a": color,
+    "--btn": color,
+    "--line": color + "66",
+    "--second": color === colors.Pink ? colors.Cyan : "#ff2a85",
+  };
+});
+function chooseBackoff(x) {
+  focus.value = x;
+  drop.value = 15;
+  modal.value = "backoffs";
+}
+function generateBackoff() {
+  const x = focus.value;
+  fill(x, source(x), drop.value, d.value.step);
+  x.expanded = false;
+  modal.value = "";
+}
+const loadAfterDrop = computed(
+  () => (source(focus.value)?.w * (100 - drop.value)) / 100,
+);
+function reorderExercise(i) {
+  const list = workout.value.ex;
+  list.splice(i, 0, list.splice(list.indexOf(focus.value), 1)[0]);
+  modal.value = "";
+}
+function holdExercise(x) {
+  clearTimeout(hold);
+  hold = setTimeout(() => {
+    focus.value = x;
+    modal.value = "position";
+  }, 500);
+}
+function inspect(x) {
+  if (modal.value) return;
+  if (active.value && finished(x)) x.expanded = !x.expanded;
+  else details(x.name);
+}
+let restGeneration = 0;
+function dismissRest() {
+  restGeneration++;
+  if (toast.value.startsWith("Rest complete")) toast.value = "";
+  if (d.value.notify && navigator.serviceWorker?.controller)
+    navigator.serviceWorker.ready
+      .then((r) => r.getNotifications({ tag: "rest" }))
+      .then((items) => items.forEach((n) => n.close()))
+      .catch(() => {});
+}
 const targets = computed(() => {
   const result = new Map();
   for (const [name, x] of last.value) {
@@ -936,11 +1017,21 @@ const targets = computed(() => {
       w: s.w + (up && s.w ? d.value.step : 0),
       r: s.r,
     }));
+    const add = work.length <= 2 && !work.some((s) => s.t & 4);
+    if (add) {
+      const best = work.reduce((a, b) => (a.w >= b.w ? a : b));
+      sets[0] = { w: best.w, r: best.r };
+    }
     result.set(name, {
       name,
       sets,
+      add,
       label:
-        (up ? "Load up" : "Repeat") +
+        (add
+          ? "Add set · " + (work.length + 1) + " sets"
+          : up
+            ? "Load up"
+            : "Repeat") +
         " · " +
         show(sets[0].w) +
         " × " +
@@ -950,7 +1041,13 @@ const targets = computed(() => {
   return result;
 });
 function applyTarget(x) {
-  const targetsForLift = targets.value.get(x.name).sets;
+  x.hideCoach = true;
+  const target = targets.value.get(x.name);
+  const targetsForLift = target.sets;
+  if (target.add) {
+    applyCount(x, target.sets[0], target.sets.length + 1);
+    return message("Working set target applied");
+  }
   x.sets
     .filter((s) => !(s.t & 1))
     .forEach((s, i) => {
@@ -984,7 +1081,13 @@ function linkNext() {
 watch(page, () => window.scrollTo(0, 0));
 </script>
 <template>
-  <div class="shell" :data-theme="theme">
+  <div
+    class="shell"
+    :data-theme="theme"
+    :style="accentStyle"
+    @click.capture="dismissRest"
+    @input.capture="dismissRest"
+  >
     <header>
       <button
         class="circle"
@@ -1072,8 +1175,19 @@ watch(page, () => window.scrollTo(0, 0));
                 '.webp'
               "
               alt=""
-            />{{ t }}<Check v-if="theme === t" /></button
-          ><label
+            />{{ t }}<Check v-if="theme === t" />
+          </button>
+          <div class="wrap" v-if="theme === 'Cyberpunk'">
+            <button
+              v-for="(hex, label) in colors"
+              :style="{ color: hex, borderColor: hex }"
+              class="chip"
+              @click="d.cyberAccent = label"
+            >
+              {{ label }} {{ (d.cyberAccent || "Cyan") === label ? "✓" : "" }}
+            </button>
+          </div>
+          <label
             >Age<input
               v-model.number="d.age"
               type="number"
@@ -1236,69 +1350,81 @@ watch(page, () => window.scrollTo(0, 0));
           >
         </button>
         <button v-if="adding || workout" class="primary" @click="setup(info)">
-          <Plus />{{ swap ? "Swap exercise" : "Add exercise" }}
+          <Plus />{{ swap ? "Replace exercise" : "Add exercise" }}
         </button>
       </template>
-      <template v-else-if="page === 'picker' || (tab === 'Library' && !page)">
-        <button
-          v-if="adding"
-          class="sub"
-          @click="
-            page = '';
-            adding = false;
-            swap = false;
-          "
-        >
-          <ChevronLeft /> Back
-        </button>
-        <div class="spread">
-          <h1>{{ adding ? "Choose exercise" : "Exercises" }}</h1>
-          <button
-            class="circle"
-            aria-label="Custom exercise"
-            @click="modal = 'custom'"
-          >
-            <Plus />
-          </button>
-        </div>
-        <label class="search"
-          ><Search /><input
-            placeholder="Search exercises or equipment"
-            v-model="text"
-            type="search"
-        /></label>
-        <div class="scroll">
-          <button
-            v-for="g in ['All', ...groups]"
-            :class="['chip', { selected: group === g }]"
-            @click="group = g"
-          >
-            {{ g.toLowerCase() }}
-          </button>
-        </div>
-        <p>{{ searches.length }} exercises</p>
-        <button
-          v-for="x in searches.slice(0, count)"
-          :key="x.name"
-          class="exercise spread"
-          @click="adding ? setup(x) : details(x.name)"
-        >
-          <div>
-            <b>{{ x.name }}</b><small
-              >{{ x.primary || x.group }} · {{ x.equipment }}</small
+      <template v-else-if="page === 'picker' || (tab === 'Library' && !page)"
+        ><div :class="{ shade: swap }" @click.self="swap && backFromEditor()">
+          <div :class="{ sheet: swap }" :role="swap ? 'dialog' : undefined">
+            <button
+              v-if="adding"
+              class="sub"
+              @click="
+                page = '';
+                adding = false;
+                swap = false;
+              "
             >
+              <ChevronLeft /> Back
+            </button>
+            <div class="spread">
+              <h1>
+                {{
+                  swap
+                    ? "Replace exercise"
+                    : adding
+                      ? "Choose exercise"
+                      : "Exercises"
+                }}
+              </h1>
+              <button
+                class="circle"
+                aria-label="Custom exercise"
+                @click="modal = 'custom'"
+              >
+                <Plus />
+              </button>
+            </div>
+            <label class="search"
+              ><Search /><input
+                placeholder="Search exercises or equipment"
+                v-model="text"
+                type="search"
+            /></label>
+            <div class="scroll">
+              <button
+                v-for="g in ['All', ...groups]"
+                :class="['chip', { selected: group === g }]"
+                @click="group = g"
+              >
+                {{ g.toLowerCase() }}
+              </button>
+            </div>
+            <p>{{ searches.length }} exercises</p>
+            <button
+              v-for="x in searches.slice(0, count)"
+              :key="x.name"
+              class="exercise spread"
+              @click="adding ? setup(x) : details(x.name)"
+            >
+              <div>
+                <b>{{ x.name }}</b><small
+                  >{{ x.primary || x.group }} · {{ x.equipment }}</small
+                >
+              </div>
+              <Info v-if="adding" @click.stop="details(x.name)" /><ChevronRight
+                v-else
+              />
+            </button>
+            <button
+              v-if="count < searches.length"
+              class="secondary"
+              @click="count += 50"
+            >
+              Show more
+            </button>
           </div>
-          <Info v-if="adding" @click.stop="details(x.name)" /><ChevronRight
-            v-else
-          />
-        </button>
-        <button
-          v-if="count < searches.length"
-          class="secondary"
-          @click="count += 50"
-        >
-          Show more
-        </button>
+        </div>
       </template>
       <template v-else-if="page === 'summary'">
         <button
@@ -1402,7 +1528,29 @@ watch(page, () => window.scrollTo(0, 0));
           :class="['box', 'logger', { linked: x.link }]"
         >
           <div class="row">
-            <button class="ename" @click="details(x.name)">{{ x.name }}</button>
+            <button
+              class="ename"
+              @pointerdown="holdExercise(x)"
+              @pointerup="cancel"
+              @pointercancel="cancel"
+              @contextmenu.prevent="
+                cancel();
+                focus = x;
+                modal = 'position';
+              "
+              @click="inspect(x)"
+            >
+              {{ x.name }}
+            </button>
+            <button
+              v-if="active && finished(x)"
+              :aria-label="
+                collapsed(x) ? 'Expand exercise' : 'Collapse exercise'
+              "
+              @click="x.expanded = !x.expanded"
+            >
+              <component :is="collapsed(x) ? ChevronDown : ChevronUp" />
+            </button>
             <button
               class="sub timer"
               @click="
@@ -1417,115 +1565,135 @@ watch(page, () => window.scrollTo(0, 0));
               <Ellipsis />
             </button>
           </div>
-          <div v-if="active && d.suggestions !== false" class="spread">
-            <small>{{
-              targets.get(x.name)?.label ||
-              "NEW LIFT // Log sets to unlock coach targets"
-            }}</small><button
-              v-if="targets.has(x.name)"
-              class="sub accent"
-              @click="applyTarget(x)"
-            >
-              Apply
-            </button>
-          </div>
-          <small v-if="x.link"
-            >Superset ·
-            {{
-              workout.ex
-                .filter((y) => y !== x && y.link === x.link)
-                .map((y) => y.name)
-                .join(" + ")
-            }}</small
-          >
-          <p v-if="x.notes">{{ x.notes }}</p>
-          <div :class="['setrow', 'labels', { editing }]">
-            <span>#</span><span>Weight ({{ d.unit }})</span><span>Reps</span
-            ><Check v-if="active" />
-          </div>
-          <template v-for="(s, i) in x.sets" :key="i">
+          <small v-if="collapsed(x)">✓ {{ x.sets.length }} sets complete</small>
+          <template v-else>
             <div
-              :class="['setrow', { done: s.done, editing }]"
-              @touchstart.passive="swipe = $event.touches[0]"
-              @touchend.passive="swipeEnd($event, s)"
+              v-if="active && d.suggestions !== false && !x.hideCoach"
+              class="spread"
             >
-              <button
-                class="num"
-                @click="tag(s)"
-                @contextmenu.prevent="tag(s)"
-                :aria-label="'Set ' + (i + 1) + ' details'"
+              <small>{{
+                targets.get(x.name)?.label ||
+                "NEW LIFT // Log sets to unlock coach targets"
+              }}</small><button
+                v-if="targets.has(x.name)"
+                class="sub accent"
+                @click="applyTarget(x)"
               >
-                {{ s.t & 1 ? "W" : s.t & 2 ? "T" : s.t & 4 ? "B" : i + 1 }}
-              </button>
-              <input
-                :aria-label="'Weight ' + (i + 1)"
-                type="number"
-                inputmode="decimal"
-                step="any"
-                min="0"
-                :value="weight(s.w)"
-                :disabled="s.done"
-                @focus="$event.target.select()"
-                @input="update(s, 'w', $event.target.value)"
-              />
-              <input
-                :aria-label="'Reps ' + (i + 1)"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                :value="s.r"
-                :disabled="s.done"
-                @focus="$event.target.select()"
-                @input="update(s, 'r', $event.target.value)"
-              />
-
-              <button
-                v-if="active"
-                :class="['tick', { checked: s.done }]"
-                :aria-label="(s.done ? 'Undo' : 'Complete') + ' set ' + (i + 1)"
-                @click="complete(x, s, i)"
+                Apply</button
+              ><button
+                aria-label="Hide suggestion"
+                class="circle"
+                @click="x.hideCoach = true"
               >
-                <Check />
+                <X />
               </button>
             </div>
-            <small v-if="s.t || s.rpe || s.pr?.length" class="tags"
-              >{{ names.filter((_, n) => s.t & (2 ** n)).join(" · ") }}
-              <span v-if="s.rpe"> RPE {{ s.rpe }} </span
-              ><em v-if="s.pr?.length">{{ s.pr.join(" + ") }} PR</em></small
-            >
-            <small
-              v-if="active && s.done && s.timerId"
-              class="inlineRest"
-              :class="{ running: remaining && workout.timerId === s.timerId }"
-              ><Timer />{{
-                remaining && workout.timerId === s.timerId
-                  ? fmtTime(remaining)
-                  : fmtTime(x.rest ?? d.rest)
+            <small v-if="x.link"
+              >Superset ·
+              {{
+                workout.ex
+                  .filter((y) => y !== x && y.link === x.link)
+                  .map((y) => y.name)
+                  .join(" + ")
               }}</small
             >
+            <p v-if="x.notes">{{ x.notes }}</p>
+            <div :class="['setrow', 'labels', { editing }]">
+              <span>#</span><span>Weight ({{ d.unit }})</span><span>Reps</span
+              ><Check v-if="active" />
+            </div>
+            <template v-for="(s, i) in x.sets" :key="i">
+              <div
+                :class="['setrow', { done: s.done, editing }]"
+                @touchstart.passive="swipe = $event.touches[0]"
+                @touchend.passive="swipeEnd($event, s)"
+              >
+                <button
+                  class="num"
+                  @click="tag(s)"
+                  @contextmenu.prevent="tag(s)"
+                  :aria-label="'Set ' + (i + 1) + ' details'"
+                >
+                  {{ s.t & 1 ? "W" : s.t & 2 ? "T" : s.t & 4 ? "B" : i + 1 }}
+                </button>
+                <input
+                  :aria-label="'Weight ' + (i + 1)"
+                  type="number"
+                  inputmode="decimal"
+                  step="any"
+                  min="0"
+                  :value="weight(s.w)"
+                  :disabled="s.done"
+                  @focus="$event.target.select()"
+                  @input="update(s, 'w', $event.target.value)"
+                />
+                <input
+                  :aria-label="'Reps ' + (i + 1)"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  :value="s.r"
+                  :disabled="s.done"
+                  @focus="$event.target.select()"
+                  @input="update(s, 'r', $event.target.value)"
+                />
+
+                <button
+                  v-if="active"
+                  :class="['tick', { checked: s.done }]"
+                  :aria-label="
+                    (s.done ? 'Undo' : 'Complete') + ' set ' + (i + 1)
+                  "
+                  @click="complete(x, s, i)"
+                >
+                  <Check />
+                </button>
+              </div>
+              <button
+                class="sub accent"
+                v-if="active && source(x) === s"
+                @click="chooseBackoff(x)"
+              >
+                Backoff</button
+              ><small v-if="s.t || s.rpe || s.pr?.length" class="tags"
+                >{{ names.filter((_, n) => s.t & (2 ** n)).join(" · ") }}
+                <span v-if="s.rpe"> RPE {{ s.rpe }} </span
+                ><em v-if="s.pr?.length">{{ s.pr.join(" + ") }} PR</em></small
+              >
+              <small
+                v-if="active && s.done && s.timerId"
+                class="inlineRest"
+                :class="{ running: remaining && workout.timerId === s.timerId }"
+                ><Timer />{{
+                  remaining && workout.timerId === s.timerId
+                    ? fmtTime(remaining)
+                    : fmtTime(x.rest ?? d.rest)
+                }}</small
+              >
+              <button
+                v-if="
+                  active &&
+                  !s.done &&
+                  ghost.get(x.name)?.[i] &&
+                  !(s.t & 1) &&
+                  !(ghost.get(x.name)[i].t & 1)
+                "
+                class="sub ghost"
+                @click="useGhost(s, ghost.get(x.name)[i])"
+              >
+                Use last · {{ show(ghost.get(x.name)[i].w) }} ×
+                {{ ghost.get(x.name)[i].r }}
+              </button>
+            </template>
             <button
-              v-if="
-                active &&
-                !s.done &&
-                ghost.get(x.name)?.[i] &&
-                !(s.t & 1) &&
-                !(ghost.get(x.name)[i].t & 1)
+              class="addset"
+              @click="
+                x.sets.push(set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5))
               "
-              class="sub ghost"
-              @click="useGhost(s, ghost.get(x.name)[i])"
             >
-              Use last · {{ show(ghost.get(x.name)[i].w) }} ×
-              {{ ghost.get(x.name)[i].r }}
-            </button>
-          </template>
-          <button
-            class="addset"
-            @click="
-              x.sets.push(set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5))
-            "
+              <Plus />Add set
+            </button></template
           >
-            <Plus />Add set
-          </button>
         </section>
         <button class="primary" @click="pick()"><Plus />Add exercise</button>
         <textarea
@@ -1941,7 +2109,28 @@ watch(page, () => window.scrollTo(0, 0));
           <SquarePen />
         </button>
       </template>
-      <template v-else-if="tab === 'Profile'">
+      <template v-else-if="tab === 'Profile'"
+        ><section class="box">
+          <b>PRODUCTIVE EFFORT · RPE 7.5–9</b>
+          <h2>
+            {{
+              balance.rated
+                ? balance.productive +
+                  " / " +
+                  balance.rated +
+                  " rated sessions · " +
+                  Math.round((100 * balance.productive) / balance.rated) +
+                  "%"
+                : "Rate a working set to start tracking."
+            }}
+          </h2>
+          <progress
+            :value="balance.productive"
+            :max="balance.rated || 1"
+          /><small
+            >Goal 80% · {{ balance.high }} consecutive sessions at 9.5–10</small
+          >
+        </section>
         <h1>{{ d.name || "Profile" }}</h1>
         <section class="box">
           <b>Current bio-stats</b>
@@ -2146,8 +2335,18 @@ watch(page, () => window.scrollTo(0, 0));
             >Build warmup sets<input type="checkbox" v-model="warm"
           /></label>
           <label class="spread" v-if="warm"
-            >Add backoffs (−15%)<input type="checkbox" v-model="back"
+            >Add two backoffs<input type="checkbox" v-model="back"
           /></label>
+          <div class="wrap" v-if="back && warm">
+            <button
+              class="chip"
+              :class="{ selected: drop === n }"
+              v-for="n in drops"
+              @click="drop = n"
+            >
+              −{{ n }}%
+            </button>
+          </div>
           <p>
             {{
               proposed.length
@@ -2160,7 +2359,7 @@ watch(page, () => window.scrollTo(0, 0));
               rebuild
                 ? "Replace sets"
                 : swap
-                  ? "Swap exercise"
+                  ? "Replace exercise"
                   : "Add to workout"
             }}
           </button>
@@ -2221,13 +2420,18 @@ watch(page, () => window.scrollTo(0, 0));
           <template v-if="!focus.sets.some((s) => s.done)">
             <button
               class="secondary"
-              v-if="lookup.get(focus.name)?.compound"
+              v-if="
+                lookup.get(focus.name)?.compound &&
+                !focus.sets.some((s) => s.t & 4)
+              "
               @click="setup(lookup.get(focus.name), true)"
             >
               Build warmup sets
             </button>
-            <button class="secondary" v-if="active" @click="pick(true)">
-              Swap for today only
+            <button class="secondary" @click="pick(true)">
+              {{
+                active ? "Replace exercise (today only)" : "Replace exercise"
+              }}
             </button>
           </template>
           <button
@@ -2258,6 +2462,32 @@ watch(page, () => window.scrollTo(0, 0));
             Remove exercise
           </button>
         </template>
+        <template v-if="modal === 'position'"
+          ><button
+            class="secondary"
+            v-for="(y, i) in workout.ex"
+            @click="reorderExercise(i)"
+          >
+            {{ i + 1 }}. {{ y.name }}
+          </button></template
+        >
+        <template v-if="modal === 'backoffs' && source(focus)"
+          ><h2>{{ focus.name }}</h2>
+          <p>From {{ show(source(focus).w) }} · Rounded to your increment</p>
+          <div class="wrap">
+            <button
+              v-for="n in drops"
+              :class="['chip', { selected: drop === n }]"
+              @click="drop = n"
+            >
+              −{{ n }}%
+            </button>
+          </div>
+          <button class="primary" @click="generateBackoff">
+            Fill backoffs ·
+            {{ show(Math.round(loadAfterDrop / d.step) * d.step) }}
+          </button></template
+        >
         <template v-if="modal === 'tags'">
           <div class="wrap">
             <button
@@ -2344,6 +2574,17 @@ watch(page, () => window.scrollTo(0, 0));
             </option>
           </select></template
         >
+      </section>
+    </div>
+    <div class="shade" v-if="recovery && !fresh.length">
+      <section class="sheet">
+        <h2>Time to recover?</h2>
+        <p>
+          {{ balance.high }} sessions in a row averaged RPE 9.5–10 without
+          progress on repeated lifts. Consider a deload week or an extra rest
+          day.
+        </p>
+        <button class="primary" @click="recovery = false">Got it</button>
       </section>
     </div>
     <div class="shade" v-if="fresh.length">

@@ -503,9 +503,7 @@ class WorkoutRepository(
         val moved = orderedNames.removeAt(currentIdx)
         orderedNames.add(targetIdx, moved)
 
-        orderedNames.forEachIndexed { idx, name ->
-            dao.updateExerciseOrder(workoutId, name, idx)
-        }
+        dao.reorderWorkout(workoutId, orderedNames)
     }
 
     suspend fun updateExerciseNote(workoutId: Long, exerciseName: String, note: String) {
@@ -524,6 +522,7 @@ class WorkoutRepository(
 
         when (suggestion.actionType) {
             com.antigravity.ironlog.util.SuggestionActionType.TOP_SET_BACKOFF -> {
+                if (existing.any { it.tags and 4 != 0 }) return
                 val backOffWeight = suggestion.backOffWeightKg ?: suggestion.suggestedWeightKg
                 val backOffReps = suggestion.backOffReps ?: (suggestion.suggestedReps + 2)
 
@@ -532,7 +531,7 @@ class WorkoutRepository(
                     pending.forEachIndexed { idx, set ->
                         val weight = if (idx == 0) suggestion.suggestedWeightKg else backOffWeight
                         val reps = if (idx == 0) suggestion.suggestedReps else backOffReps
-                        dao.updateSet(set.copy(weightKg = weight, reps = reps))
+                        dao.updateSet(set.copy(weightKg = weight, reps = reps, tags = (set.tags and 7.inv()) or (if (idx == 0) 2 else 4)))
                     }
                     // Ensure there is at least 1 back-off set if only 1 pending set existed
                     val targetCount = suggestion.suggestedSets.coerceAtLeast(2)
@@ -545,6 +544,7 @@ class WorkoutRepository(
                                 exerciseName = suggestion.exerciseName,
                                 muscleGroup = suggestion.muscleGroup.name,
                                 setNumber = nextNum++,
+                                tags = 4,
                                 reps = backOffReps,
                                 weightKg = backOffWeight,
                                 notes = inheritedNote,
@@ -563,6 +563,7 @@ class WorkoutRepository(
                                 exerciseName = suggestion.exerciseName,
                                 muscleGroup = suggestion.muscleGroup.name,
                                 setNumber = nextNum++,
+                                tags = if (idx == 0) 2 else 4,
                                 reps = if (idx == 0) suggestion.suggestedReps else backOffReps,
                                 weightKg = if (idx == 0) suggestion.suggestedWeightKg else backOffWeight,
                                 notes = inheritedNote,
@@ -604,26 +605,8 @@ class WorkoutRepository(
             }
 
             com.antigravity.ironlog.util.SuggestionActionType.ADD_SET -> {
-                pending.forEach { set ->
-                    dao.updateSet(set.copy(weightKg = suggestion.suggestedWeightKg, reps = suggestion.suggestedReps))
-                }
-                val targetCount = maxOf(suggestion.suggestedSets, existing.size + if (existing.size < suggestion.suggestedSets) 1 else 0)
-                val missing = (targetCount - existing.size).coerceAtLeast(if (existing.isEmpty()) 1 else 0)
-                var nextNum = (existing.maxOfOrNull { it.setNumber } ?: 0) + 1
-                repeat(missing) {
-                    dao.insertSet(
-                        ExerciseSetEntity(
-                            workoutId = workoutId,
-                            exerciseName = suggestion.exerciseName,
-                            muscleGroup = suggestion.muscleGroup.name,
-                            setNumber = nextNum++,
-                            reps = suggestion.suggestedReps,
-                            weightKg = suggestion.suggestedWeightKg,
-                            notes = inheritedNote,
-                            isCompleted = false
-                        )
-                    )
-                }
+                dao.applySetCount(workoutId, suggestion.exerciseName, suggestion.suggestedWeightKg,
+                    suggestion.suggestedReps, suggestion.suggestedSets)
             }
 
             else -> {

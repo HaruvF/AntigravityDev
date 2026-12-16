@@ -66,7 +66,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -340,27 +339,23 @@ class IronLogViewModel(
                 if (w?.restEndsAt != null) RestActions.schedule(getApplication(), w.id, w.restEndsAt)
             }
         }
-        // Only run the 1s notification updater on Dispatchers.Default while a workout is actually live
+        viewModelScope.launch {
+            var lastNotifiedSets = activeWorkout.value?.sets
+            // Clearing the expired deadline alone must not dismiss the new completion alert.
+            activeWorkout.map { it?.sets to it?.workout?.restAnchor }.distinctUntilChanged().collect { (sets, anchor) ->
+                if (anchor == null && sets != null && sets == lastNotifiedSets) return@collect
+                if (sets == null) manuallyEditedSetIds.clear()
+                lastNotifiedSets = sets
+                WorkoutNotificationManager.dismissRestDone(getApplication())
+            }
+        }
+        // React to a set change immediately. The timer already emits each second while running.
         viewModelScope.launch(Dispatchers.Default) {
-            activeWorkout
-                .map { it != null }
-                .distinctUntilChanged()
-                .collectLatest { isLive ->
-                    if (isLive) {
-                        while (isActive) {
-                            val active = activeWorkout.value ?: break
-                            WorkoutNotificationManager.updateActiveWorkoutNotification(
-                                context = getApplication(),
-                                activeWorkout = active,
-                                restTimerState = restTimerState.value,
-                                weightUnit = preferences.value.weightUnit
-                            )
-                            delay(1000L)
-                        }
-                    } else {
-                        manuallyEditedSetIds.clear()
-                        WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
-                    }
+            combine(activeWorkout, restTimerState) { current, timer -> current to timer }
+                .collect { (current, timer) ->
+                    WorkoutNotificationManager.updateActiveWorkoutNotification(
+                        getApplication(), current, timer, preferences.value.weightUnit
+                    )
                 }
         }
     }
@@ -1076,7 +1071,7 @@ class IronLogViewModel(
                 com.antigravity.ironlog.util.LiftingMath.restAfter(set, activeWorkout.value?.sets.orEmpty())) {
                 val restSec = preferences.value.restSecondsForExercise(set.exerciseName)
                 restTimerController.start(restSec, anchorSetId = set.id)
-            }
+            } else restTimerController.skip()
         }
     }
 
@@ -1146,6 +1141,8 @@ class IronLogViewModel(
             }
         }
     }
+
+    fun setCyberAccent(name: String) { viewModelScope.launch { preferencesRepository.setCyberAccent(name) } }
 
     fun setThemeMode(mode: ThemeMode) {
         com.antigravity.ironlog.util.ThemeSoundEngine.currentTheme = mode

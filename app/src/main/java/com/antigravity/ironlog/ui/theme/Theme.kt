@@ -377,15 +377,29 @@ private fun shapesForTokens(tokens: RpeThemeTokens): Shapes = when (tokens.mode)
     )
 }
 
+val cyberAccents = mapOf(
+    "Cyan" to CyberColors.NeonCyan, "Pink" to Color(0xFFFF69B4),
+    "Yellow" to CyberColors.CyberVolt, "Purple" to Color(0xFFC391FF), "White" to Color.White
+)
+
 @Composable
 fun IronLogTheme(
     themeMode: ThemeMode,
+    cyberAccent: String = "Cyan",
     content: @Composable () -> Unit
 ) {
-    val tokens = tokensForTheme(themeMode)
+    val accent = cyberAccents[cyberAccent] ?: CyberColors.NeonCyan
+    val tokens = if (themeMode == ThemeMode.CYBERPUNK) CyberpunkTokens.copy(
+        defaultCardBorderColor = accent.copy(alpha = 0.45f),
+        confettiColors = listOf(accent) + CyberpunkTokens.confettiColors.drop(1)
+    ) else tokensForTheme(themeMode)
     val colorScheme = when (themeMode) {
         ThemeMode.FORGE -> ForgeColorScheme
-        ThemeMode.CYBERPUNK -> CyberpunkColorScheme
+        ThemeMode.CYBERPUNK -> if (cyberAccent == "Cyan") CyberpunkColorScheme else CyberpunkColorScheme.copy(
+            primary = accent, onPrimary = Color(0xFF06080F), onPrimaryContainer = accent,
+            primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF06080F), accent, 0.19f),
+            secondary = if (cyberAccent == "Pink") CyberColors.NeonCyan else CyberColors.NeonMagenta
+        )
         ThemeMode.PASTEL_POP -> PastelPopColorScheme
         ThemeMode.ABYSSAL_METAL -> AbyssalMetalColorScheme
     }

@@ -19,9 +19,9 @@ import com.antigravity.ironlog.viewmodel.RestTimerState
 
 /**
  * Manages:
- * 1. Ongoing active-workout notification showing workout name, elapsed time,
+ * 1. Ongoing rest notification showing workout name, elapsed time,
  *    next set (exercise, weight, reps), and a depleting progress bar for active rest timers.
- * 2. High-priority "LET'S GOOO!" push notification with custom hype sound when rest finishes.
+ * 2. Rest completion alert cleared when the log changes or another rest starts.
  */
 object WorkoutNotificationManager {
 
@@ -115,15 +115,14 @@ object WorkoutNotificationManager {
         val nextSetLine = formatNextSetLine(activeWorkout, weightUnit)
 
         val isResting = restTimerState.isVisible && restTimerState.remainingSeconds > 0 && restTimerState.totalSeconds > 0
-        val title = "${activeWorkout.workout.name} • $elapsedStr"
-        val body = if (isResting) {
-            val m = restTimerState.remainingSeconds / 60
-            val s = restTimerState.remainingSeconds % 60
-            val restClock = String.format(java.util.Locale.US, "%d:%02d", m, s)
-            "Rest $restClock • $nextSetLine"
-        } else {
-            nextSetLine
+        if (!isResting) {
+            cancelActiveWorkoutNotification(context)
+            return
         }
+        val title = "${activeWorkout.workout.name} • $elapsedStr"
+        val restClock = String.format(java.util.Locale.US, "%d:%02d",
+            restTimerState.remainingSeconds / 60, restTimerState.remainingSeconds % 60)
+        val body = "Rest $restClock • $nextSetLine"
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ACTIVE_WORKOUT)
             .setSmallIcon(R.drawable.rpe11_launcher_fg)
@@ -136,23 +135,23 @@ object WorkoutNotificationManager {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openAppPendingIntent(context))
 
-        if (isResting) {
-            restTimerState.endsAt?.takeIf { restTimerState.isRunning }?.let { end ->
-                val id = activeWorkout.workout.id
-                builder.setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
-                    .setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(1L))
-                    .setContentText(nextSetLine).setStyle(NotificationCompat.BigTextStyle().bigText(nextSetLine))
-                    .addAction(0, "+30s", RestActions.action(context, RestActions.ADD, id))
-                    .addAction(0, "Skip", RestActions.action(context, RestActions.SKIP, id))
-            }
-            builder.setProgress(restTimerState.totalSeconds, restTimerState.remainingSeconds, false)
-        } else {
-            builder.setProgress(0, 0, false)
+        restTimerState.endsAt?.takeIf { restTimerState.isRunning }?.let { end ->
+            val id = activeWorkout.workout.id
+            builder.setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
+                .setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(1L))
+                .setContentText(nextSetLine).setStyle(NotificationCompat.BigTextStyle().bigText(nextSetLine))
+                .addAction(0, "+30s", RestActions.action(context, RestActions.ADD, id))
+                .addAction(0, "Skip", RestActions.action(context, RestActions.SKIP, id))
         }
+        builder.setProgress(restTimerState.totalSeconds, restTimerState.remainingSeconds, false)
 
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIF_ID_ACTIVE_WORKOUT, builder.build())
         }
+    }
+
+    fun dismissRestDone(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIF_ID_REST_DONE)
     }
 
     fun cancelActiveWorkoutNotification(context: Context) {
@@ -182,6 +181,7 @@ object WorkoutNotificationManager {
             .setStyle(NotificationCompat.BigTextStyle().bigText(nextLine))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setTimeoutAfter(120000L)
             .setAutoCancel(true)
             .setVibrate(longArrayOf(0, 220, 100, 260))
             .setContentIntent(openAppPendingIntent(context))
