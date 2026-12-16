@@ -580,7 +580,7 @@ fun CyberButton(
     val borderColor = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum.copy(alpha = if (enabled) 1f else 0.4f)
         ThemeMode.ABYSSAL_METAL -> CyberColors.MoltenOrange.copy(alpha = if (enabled) 0.9f else 0.3f)
-        ThemeMode.CYBERPUNK -> containerColor.copy(alpha = if (enabled) 0.9f else 0.3f)
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> containerColor.copy(alpha = if (enabled) 0.9f else 0.3f)
     }
 
     ThemedTactileButton(
@@ -630,7 +630,7 @@ fun CyberTonalButton(
     val borderCol = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum.copy(alpha = if (enabled) 1f else 0.4f)
         ThemeMode.ABYSSAL_METAL -> CyberColors.MoltenOrange.copy(alpha = if (enabled) 0.65f else 0.22f)
-        ThemeMode.CYBERPUNK -> accentColor.copy(alpha = if (enabled) 0.5f else 0.2f)
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> accentColor.copy(alpha = if (enabled) 0.5f else 0.2f)
     }
 
     ThemedTactileButton(
@@ -663,7 +663,7 @@ fun CyberOutlinedButton(
     val borderCol = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum.copy(alpha = if (enabled) 1f else 0.4f)
         ThemeMode.ABYSSAL_METAL -> Color(0xFF563429).copy(alpha = if (enabled) 0.9f else 0.35f)
-        ThemeMode.CYBERPUNK -> accentColor.copy(alpha = if (enabled) 0.65f else 0.25f)
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> accentColor.copy(alpha = if (enabled) 0.65f else 0.25f)
     }
     val textCol = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
@@ -673,7 +673,7 @@ fun CyberOutlinedButton(
     val bgCol = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelCream
         ThemeMode.ABYSSAL_METAL -> Color(0xFF110B0A)
-        ThemeMode.CYBERPUNK -> Color.Transparent
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> Color.Transparent
     }
 
     ThemedTactileButton(
@@ -747,7 +747,25 @@ fun CyberCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isAbyssal) {
+                    if (tokens.mode == ThemeMode.FORGE) {
+                        Modifier.drawWithCache {
+                            val finish = Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color.Transparent, Color(0x50000000)))
+                            val seam = Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFFB45C), Color.Transparent))
+                            val pitch = 3.dp.toPx()
+                            onDrawBehind {
+                                drawRect(finish)
+                                var y = pitch
+                                while (y < size.height) {
+                                    drawLine(Color(0x08FFFFFF), Offset(0f, y), Offset(size.width, y))
+                                    y += pitch
+                                }
+                                drawLine(seam, Offset(0f, 1.dp.toPx()), Offset(size.width, 1.dp.toPx()), 1.dp.toPx())
+                                for (x in listOf(7.dp.toPx(), size.width - 7.dp.toPx())) {
+                                    drawCircle(Color(0xFFAD805B), 1.6.dp.toPx(), Offset(x, 7.dp.toPx()))
+                                }
+                            }
+                        }
+                    } else if (isAbyssal) {
                         Modifier.moltenForgedCardSurface(pulseState = null, isCtaButton = false)
                     } else {
                         Modifier
@@ -889,12 +907,12 @@ fun CyberCompactTopBar(
     val topBarBg = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelCream
         ThemeMode.ABYSSAL_METAL -> Color(0xFF140D0B)
-        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.surfaceContainerLow
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.surfaceContainerLow
     }
     val topBarBorder = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
         ThemeMode.ABYSSAL_METAL -> CyberColors.MoltenOrange
-        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -950,17 +968,17 @@ fun CyberCompactTopBar(
                     val menuBg = when (tokens.mode) {
                         ThemeMode.PASTEL_POP -> CyberColors.PastelButter
                         ThemeMode.ABYSSAL_METAL -> Color(0xFF1E1310)
-                        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.surfaceContainerHigh
                     }
                     val menuBorder = when (tokens.mode) {
                         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
                         ThemeMode.ABYSSAL_METAL -> CyberColors.MoltenOrange.copy(alpha = 0.78f)
-                        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                     }
                     val menuTint = when (tokens.mode) {
                         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
                         ThemeMode.ABYSSAL_METAL -> CyberColors.LavaCore
-                        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
+                        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
                     }
                     val menuInteraction = remember { MutableInteractionSource() }
                     val menuPressed by menuInteraction.collectIsPressedAsState()
@@ -1021,7 +1039,7 @@ fun CyberCompactTopBar(
                                 color = when (tokens.mode) {
                                     ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
                                     ThemeMode.ABYSSAL_METAL -> CyberColors.MoltenOrange.copy(alpha = 0.85f)
-                                    ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                    ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
                                 },
                                 shape = logoShape
                             )
@@ -1038,7 +1056,7 @@ fun CyberCompactTopBar(
                         color = when (tokens.mode) {
                             ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
                             ThemeMode.ABYSSAL_METAL -> Color(0xFFFFE1B3)
-                            ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
+                            ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
                         }
                     )
                     Text(
@@ -1114,12 +1132,12 @@ fun CyberDrawerContent(
     val drawerBg = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelCream
         ThemeMode.ABYSSAL_METAL -> Color(0xFF100A09)
-        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.surfaceContainerLow
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.surfaceContainerLow
     }
     val drawerBorder = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
         ThemeMode.ABYSSAL_METAL -> Color(0xFF543025)
-        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     }
 
     Column(
@@ -1165,7 +1183,7 @@ fun CyberDrawerContent(
                             color = when (tokens.mode) {
                                 ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
                                 ThemeMode.ABYSSAL_METAL -> Color(0xFFFFE1B3)
-                                ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
+                                ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
                             }
                         )
                         Text(
@@ -1189,7 +1207,7 @@ fun CyberDrawerContent(
                             when (tokens.mode) {
                                 ThemeMode.PASTEL_POP -> Modifier.border(2.dp, CyberColors.PastelPlum, tokens.chipShape)
                                 ThemeMode.ABYSSAL_METAL -> Modifier.border(1.5.dp, CyberColors.MoltenOrange.copy(alpha = 0.7f), tokens.chipShape)
-                                ThemeMode.CYBERPUNK -> Modifier
+                                ThemeMode.FORGE, ThemeMode.CYBERPUNK -> Modifier
                             }
                         )
                 ) {
@@ -1274,7 +1292,7 @@ private fun DrawerNavItem(
     val selectedBorderColor = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
         ThemeMode.ABYSSAL_METAL -> CyberColors.MoltenOrange.copy(alpha = 0.85f)
-        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
     }
 
     Box(

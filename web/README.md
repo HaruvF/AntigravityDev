@@ -8,7 +8,11 @@ Open [RPE 11](https://haruvf.github.io/AntigravityDev/) in Safari. Tap Share, Ad
 - Restore accepts web JSON and compatible Android database JSON exports. Back up first. Restore replaces local data after confirmation. Native-only settings and achievements can differ. The Android app cannot restore a web JSON file.
 - In Apple Health, use your profile picture and Export All Health Data. Pick the ZIP or export.xml under Body. A local worker reads daily weight and steps. For overlapping sources the highest single-source daily step total is used, which can differ from Health. This is a manual one-way import. No HealthKit access or uploads.
 - Rest timers store a deadline. The running app can play sound and request system alerts where supported. There is no push server. iOS can suspend execution when locked or backgrounded, so keep the app visible for timely alerts.
-- This edition covers core training flows. Native background services, Android database files and the full native analytics and achievement collection are outside this build.
+- This edition covers core training flows. Native background services, Android database files and some advanced native analytics and animation settings are outside this build.
+
+## Android layout and Forge
+
+Use the menu at the top left to switch between the eight Android sections. The web edition reuses the native artwork, audio, exercise library, presets and trophy thresholds. Choose Settings → Appearance → Forge for steel panels and copper edges. The local coach builds sessions from routines and training history using a smaller ruleset than Android. Calorie calculations use approximate exercise intensity. Android CSV files can be merged in History.
 
 ## Development
 

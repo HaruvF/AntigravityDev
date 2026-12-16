@@ -354,6 +354,13 @@ enum class ThemeMode(
         swatchHex = 0xFFFF99C8,
         defaultAnimation = SetCompletionAnimationStyle.PINK_SUPERNOVA
     ),
+    FORGE(
+        dataThemeId = "forge",
+        label = "Forge",
+        tagline = "Brushed steel • Copper seams • Amber sparks",
+        swatchHex = 0xFFFFB45C,
+        defaultAnimation = SetCompletionAnimationStyle.IRON_CRUSH
+    ),
     ABYSSAL_METAL(
         dataThemeId = "abyssal-metal",
         label = "Abyssal Metal",
@@ -365,6 +372,7 @@ enum class ThemeMode(
     companion object {
         fun fromName(raw: String?): ThemeMode = when (raw) {
             "PASTEL_POP", "SOFT_BLUSH", "LIGHT" -> PASTEL_POP
+            "FORGE", "forge" -> FORGE
             "ABYSSAL_METAL", "HELLFIRE_DEMON", "BLOOD_RED" -> ABYSSAL_METAL
             "CYBERPUNK", "CYBER_CYAN", "TOXIC_GREEN", "NEON_PURPLE", "SOLAR_GOLD", "DARK", "SYSTEM" -> CYBERPUNK
             else -> CYBERPUNK

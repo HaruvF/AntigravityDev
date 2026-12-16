@@ -14,14 +14,14 @@ object AppIconSwitcher {
     private fun aliasFor(mode: ThemeMode): String = when (mode) {
         ThemeMode.CYBERPUNK -> "com.antigravity.ironlog.LauncherCyberpunk"
         ThemeMode.PASTEL_POP -> "com.antigravity.ironlog.LauncherPastel"
-        ThemeMode.ABYSSAL_METAL -> "com.antigravity.ironlog.LauncherMetal"
+        ThemeMode.FORGE, ThemeMode.ABYSSAL_METAL -> "com.antigravity.ironlog.LauncherMetal"
     }
 
     fun applyForTheme(context: Context, mode: ThemeMode) {
         runCatching {
             val pm = context.packageManager
             val targetAlias = aliasFor(mode)
-            val allAliases = ThemeMode.entries.map { aliasFor(it) }
+            val allAliases = ThemeMode.entries.map { aliasFor(it) }.distinct()
 
             // Enable target FIRST so the launcher never sees zero active entry points
             val targetComponent = ComponentName(context.packageName, targetAlias)

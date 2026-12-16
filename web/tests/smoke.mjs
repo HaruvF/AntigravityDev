@@ -31,7 +31,7 @@ try {
       await p.goto(
         process.env.PUBLIC_URL || "http://127.0.0.1:4173/AntigravityDev/",
       );
-      await visible("Training");
+      await visible("Tap to assign templates to dates");
       await p.evaluate(() => document.fonts.ready);
       if (process.env.TEMP)
         await p.screenshot({
@@ -45,7 +45,8 @@ try {
           ),
         );
       }
-      await tap("Start workout");
+      await tap("Workout");
+      await tap("Launch");
       await tap("Add exercise");
       await p.getByRole("searchbox").fill("barbell bench press medium");
       await p.locator(".exercise").first().click();
@@ -67,36 +68,63 @@ try {
       await tap("Skip");
       await tap("Finish");
       await tap("Save workout");
-      await tap("Continue");
-      await tap("Continue");
+      while (await p.getByText("Continue", { exact: true }).isVisible())
+        await tap("Continue");
+      await tap("Open menu");
       await tap("Profile");
       await visible("100 kg × 5");
-      await tap("Library");
+      await tap("Open menu");
+      await tap("Exercises");
       await p.getByRole("searchbox").fill("barbell bench press medium");
       await p.locator(".exercise").first().click();
       await p.waitForFunction(
         () => document.querySelector(".demo")?.naturalWidth > 0,
       );
       await visible("Form cues");
-      await tap("Body");
+      await tap("Open menu");
+      await tap("Body Overview");
       await p
         .locator("input[type=file]")
         .evaluate((el) => (el.click = () => {}));
       await tap("Import Apple Health ZIP or XML");
-      await p
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "export.zip",
-          mimeType: "application/zip",
-          buffer: Buffer.from(
-            zipSync({
-              "apple_health_export/export.xml": strToU8(
-                '<Record type="HKQuantityTypeIdentifierBodyMass" unit="kg" value="81" startDate="2026-01-01 11:00:00"/>',
-              ),
-            }),
-          ),
-        });
+      await p.locator("input[type=file]").setInputFiles({
+        name: "export.zip",
+        mimeType: "application/zip",
+        buffer: Buffer.from(
+          zipSync({
+            "apple_health_export/export.xml": strToU8(
+              '<Record type="HKQuantityTypeIdentifierBodyMass" unit="kg" value="81" startDate="2026-01-01 11:00:00"/>',
+            ),
+          }),
+        ),
+      });
       await visible("81 kg");
+
+      await tap("Open menu");
+      await tap("Settings");
+      await tap("Forge");
+      await p.waitForTimeout(300);
+      await p.reload();
+      await p.locator(".shell[data-theme=Forge]").waitFor();
+      if (process.env.TEMP)
+        await p.screenshot({
+          path: process.env.TEMP + "/forge-" + engine.name() + ".png",
+        });
+      await tap("Toggle Powerlifting");
+      await tap("Manage exercises");
+      await tap("Cancel edit");
+      await tap("Open menu");
+      await tap("Coach Chat");
+      await p.getByPlaceholder("Ask Coach...").fill("heavy bench");
+      await tap("Send");
+      await visible("Heavy Bench Power Day");
+      await tap("Open menu");
+      await tap("History");
+      await tap("Workout Log");
+      await visible("Custom Session");
+      await tap("Open menu");
+      await tap("Achievements");
+      await visible("100 kg Bench Club");
       assert.deepEqual(errors, []);
       console.log(engine.name(), "passed");
     } finally {

@@ -939,6 +939,13 @@ private fun ThemePreviewCard(
             fontFamily = FontFamily.SansSerif,
             hardShadowDp = 2.5.dp
         )
+        ThemeMode.FORGE -> ThemePreviewSpec(
+            bg = Color(0xFF0D1115), cardBg = Color(0xFF202830),
+            text = Color(0xFFFFB45C), muted = Color(0xFFB4C0CA),
+            border = if (selected) Color(0xFFFFB45C) else Color(0xFFA56D46),
+            swatches = listOf(Color(0xFF303A43), Color(0xFFA56D46), Color(0xFFFF8956), Color(0xFFFFB45C)),
+            shape = CutCornerShape(8.dp), fontFamily = FontFamily.Monospace, hardShadowDp = 0.dp
+        )
         ThemeMode.ABYSSAL_METAL -> ThemePreviewSpec(
             bg = Color(0xFF0A0606),
             cardBg = Color(0xFF1C1311),
@@ -1007,7 +1014,7 @@ private fun ThemePreviewCard(
                         Text(
                             text = when (mode) {
                                 ThemeMode.PASTEL_POP -> "${mode.label} ✦"
-                                ThemeMode.ABYSSAL_METAL -> mode.label.uppercase()
+                                ThemeMode.FORGE, ThemeMode.ABYSSAL_METAL -> mode.label.uppercase()
                                 ThemeMode.CYBERPUNK -> "${mode.label.uppercase()} //"
                             },
                             fontFamily = fontFam,

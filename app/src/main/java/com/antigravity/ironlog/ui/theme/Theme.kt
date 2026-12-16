@@ -96,7 +96,7 @@ val JaggedMetalChipShape: Shape = forgedShape(3.dp)
 fun logoResForTheme(mode: ThemeMode): Int = when (mode) {
     ThemeMode.CYBERPUNK -> R.drawable.rpe11_logo_cyberpunk
     ThemeMode.PASTEL_POP -> R.drawable.rpe11_logo_pastel
-    ThemeMode.ABYSSAL_METAL -> R.drawable.rpe11_logo_metal
+    ThemeMode.FORGE, ThemeMode.ABYSSAL_METAL -> R.drawable.rpe11_logo_metal
 }
 
 /**
@@ -207,6 +207,15 @@ private val AbyssalMetalTokens = RpeThemeTokens(
 val LocalRpeThemeTokens = staticCompositionLocalOf { CyberpunkTokens }
 
 fun tokensForTheme(mode: ThemeMode): RpeThemeTokens = when (mode) {
+    ThemeMode.FORGE -> CyberpunkTokens.copy(
+        mode = mode, logoResId = logoResForTheme(mode),
+        cardShape = CutCornerShape(8.dp), buttonShape = CutCornerShape(5.dp),
+        chipShape = CutCornerShape(3.dp), navItemShape = CutCornerShape(5.dp),
+        defaultCardBorderColor = Color(0xFFA56D46), useAccentForCardBorder = false,
+        brandSeparator = " ◆ ", brandSubtitle = "FORGED IN STEEL",
+        positiveAccent = Color(0xFF92DBB5),
+        confettiColors = listOf(Color(0xFFFFB45C), Color(0xFFFF7338), Color(0xFFC9D8E0))
+    )
     ThemeMode.CYBERPUNK -> CyberpunkTokens
     ThemeMode.PASTEL_POP -> PastelPopTokens
     ThemeMode.ABYSSAL_METAL -> AbyssalMetalTokens
@@ -238,6 +247,20 @@ private val CyberpunkColorScheme: ColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF1C2640),
     error = Color(0xFFFF3860),
     onError = Color(0xFFFFFFFF)
+)
+
+private val ForgeColorScheme = darkColorScheme(
+    primary = Color(0xFFFFB45C), onPrimary = Color(0xFF241305),
+    primaryContainer = Color(0xFF533016), onPrimaryContainer = Color(0xFFFFDFB8),
+    secondary = Color(0xFFFF8956), onSecondary = Color(0xFF2C1004),
+    secondaryContainer = Color(0xFF552712), onSecondaryContainer = Color(0xFFFFDCCC),
+    tertiary = Color(0xFFB7CFDF), onTertiary = Color(0xFF101F28),
+    background = Color(0xFF0D1115), onBackground = Color(0xFFF2F4F5),
+    surface = Color(0xFF0D1115), onSurface = Color(0xFFF2F4F5),
+    surfaceVariant = Color(0xFF27313A), onSurfaceVariant = Color(0xFFB4C0CA),
+    surfaceContainerLow = Color(0xFF171E24), surfaceContainer = Color(0xFF202830),
+    surfaceContainerHigh = Color(0xFF303A43), outline = Color(0xFFA56D46),
+    outlineVariant = Color(0xFF555E65), error = Color(0xFFFF8675)
 )
 
 private val PastelPopColorScheme: ColorScheme = lightColorScheme(
@@ -331,7 +354,7 @@ private val AbyssalMetalTypography = Typography(
 )
 
 private fun shapesForTokens(tokens: RpeThemeTokens): Shapes = when (tokens.mode) {
-    ThemeMode.CYBERPUNK -> Shapes(
+    ThemeMode.FORGE, ThemeMode.CYBERPUNK -> Shapes(
         extraSmall = CutCornerShape(topEnd = 4.dp, bottomStart = 4.dp, topStart = 1.dp, bottomEnd = 1.dp),
         small = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp, topStart = 2.dp, bottomEnd = 2.dp),
         medium = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp, topStart = 3.dp, bottomEnd = 3.dp),
@@ -361,12 +384,13 @@ fun IronLogTheme(
 ) {
     val tokens = tokensForTheme(themeMode)
     val colorScheme = when (themeMode) {
+        ThemeMode.FORGE -> ForgeColorScheme
         ThemeMode.CYBERPUNK -> CyberpunkColorScheme
         ThemeMode.PASTEL_POP -> PastelPopColorScheme
         ThemeMode.ABYSSAL_METAL -> AbyssalMetalColorScheme
     }
     val typography = when (themeMode) {
-        ThemeMode.CYBERPUNK -> CyberpunkTypography
+        ThemeMode.FORGE, ThemeMode.CYBERPUNK -> CyberpunkTypography
         ThemeMode.PASTEL_POP -> PastelPopTypography
         ThemeMode.ABYSSAL_METAL -> AbyssalMetalTypography
     }

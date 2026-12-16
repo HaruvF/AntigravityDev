@@ -71,3 +71,29 @@ fs.writeFileSync(
     [...common, ...back],
   ]),
 );
+
+for (const variant of ["cyberpunk", "metal", "pastel"])
+  fs.copyFileSync(
+    root + "res/drawable-nodpi/rpe11_logo_" + variant + ".webp",
+    "public/" + variant + ".webp",
+  );
+const engine = fs.readFileSync(
+  root + "java/com/antigravity/ironlog/util/AchievementsEngine.kt",
+  "utf8",
+);
+const milestones = [];
+for (const [, id, title, lift, target, tier] of engine.matchAll(
+  /LiftTrophy\("([^"]+)", "([^"]+)", "([^"]+)", \w+, ([\d.]+), TrophyTier\.(\w+)\)/g,
+))
+  milestones.push({ id, title, lift, target: +target, tier });
+for (const [, id, title, target, tier] of engine.matchAll(
+  /Triple\("((?:steps|wlog|cnt|vol)_[^"]+)", "([^"]+)", ([\d._]+) to TrophyTier\.(\w+)\)/g,
+))
+  milestones.push({ id, title, target: +target.replaceAll("_", ""), tier });
+if (milestones.length !== 31) throw Error("Check Android achievements");
+fs.writeFileSync("src/milestones.json", JSON.stringify(milestones));
+
+fs.mkdirSync("public/sound", { recursive: true });
+for (const f of fs.readdirSync(root + "res/raw"))
+  if (/^sfx_(cyber|metal|pastel)_.*\.wav$/.test(f))
+    fs.copyFileSync(root + "res/raw/" + f, "public/sound/" + f);

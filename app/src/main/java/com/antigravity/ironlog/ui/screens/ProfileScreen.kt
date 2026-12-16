@@ -155,6 +155,7 @@ fun ProfileScreen(
                     val avatarShape = tokens.cardShape
                     val avatarBorder = when (tokens.mode) {
                         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
+                        ThemeMode.FORGE -> Color(0xFFFFB45C)
                         ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
                         ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
                     }

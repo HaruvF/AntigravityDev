@@ -16,3 +16,4 @@ async function boot() {
   }
 }
 boot();
+import "./native.css";

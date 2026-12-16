@@ -99,7 +99,7 @@ object ThemeSoundEngine {
 
     suspend fun timerCue(context: Context, theme: ThemeMode) {
         init(context)
-        val sample = loadedIds[theme to SoundCue.TIMER_DONE] ?: return
+        val sample = loadedIds[(if (theme == ThemeMode.FORGE) ThemeMode.ABYSSAL_METAL else theme) to SoundCue.TIMER_DONE] ?: return
         // A notification receiver can start the process before any activity loads the sound pool.
         kotlinx.coroutines.withTimeoutOrNull(1200L) {
             while (!synchronized(readyIds) { sample in readyIds }) kotlinx.coroutines.delay(25L)
@@ -110,7 +110,7 @@ object ThemeSoundEngine {
     fun play(cue: SoundCue, theme: ThemeMode = currentTheme, forcePlay: Boolean = false) {
         if (!forcePlay && !soundEffectsEnabled) return
         val pool = soundPool ?: return
-        val sampleId = loadedIds[theme to cue] ?: return
+        val sampleId = loadedIds[(if (theme == ThemeMode.FORGE) ThemeMode.ABYSSAL_METAL else theme) to cue] ?: return
         val isReady = synchronized(readyIds) { sampleId in readyIds }
         if (!isReady) return
         val vol = cue.defaultVolume.coerceIn(0f, 1f)

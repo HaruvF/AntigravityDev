@@ -36,7 +36,7 @@ export const initial = (plans) => ({
   goal: 4,
   rest: 90,
   unit: "kg",
-  theme: "Redline",
+  theme: "Cyberpunk",
   formula: "Auto",
   bar: 20,
   step: 2.5,
@@ -223,58 +223,121 @@ export function profile(history, formula) {
   }
   return { best, current, totals, weekly };
 }
-export const trophies = [
-  [
-    "First blood",
-    "Finish your first workout",
-    "Bronze",
-    (d) => d.history.length >= 1,
-  ],
-  [
-    "In rhythm",
-    "Complete 10 workouts",
-    "Silver",
-    (d) => d.history.length >= 10,
-  ],
-  [
-    "Centurion",
-    "Complete 100 workouts",
-    "Platinum",
-    (d) => d.history.length >= 100,
-  ],
-  ["On the board", "Earn a set PR", "Bronze", (_, p) => p.totals.prs > 0],
-  [
-    "Heavy metal",
-    "Lift 50,000 kg in total",
-    "Gold",
-    (_, p) => p.totals.volume >= 50000,
-  ],
-  [
-    "Bench club",
-    "Bench 100 kg",
-    "Gold",
-    (_, p) => p.best["bench press"]?.w >= 100,
-  ],
-  ["Iron quads", "Squat 150 kg", "Gold", (_, p) => p.best.squat?.w >= 150],
-  [
-    "Pull royalty",
-    "Deadlift 200 kg",
-    "Platinum",
-    (_, p) => p.best.deadlift?.w >= 200,
-  ],
-  [
-    "On the move",
-    "Log 10,000 steps in one day",
-    "Silver",
-    (d) => d.logs.some((l) => l.steps >= 10000),
-  ],
-  [
-    "Check in",
-    "Log weight on seven days",
-    "Silver",
-    (d) => d.logs.filter((l) => l.w > 0).length >= 7,
-  ],
-];
+import milestones from "./milestones.json" with { type: "json" };
+export function streak(history, goal, now = new Date()) {
+  const totals = new Map();
+  for (const w of history) {
+    const t = new Date(w.start);
+    t.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+    const k = day(t);
+    totals.set(k, (totals.get(k) || 0) + 1);
+  }
+  const monday = new Date(now);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  if ((totals.get(day(monday)) || 0) < goal)
+    monday.setDate(monday.getDate() - 7);
+  let n = 0;
+  while ((totals.get(day(monday)) || 0) >= Math.max(1, goal)) {
+    n++;
+    monday.setDate(monday.getDate() - 7);
+  }
+  return n;
+}
+const tiers = ["Bronze", "Silver", "Gold", "Platinum"];
+export const trophies = milestones.map(({ id, title, lift, target, tier }) => {
+  const kind = id.split("_")[0],
+    unit = lift
+      ? lift + " kg"
+      : {
+          cnt: "sessions",
+          vol: "kg lifted",
+          wlog: "weight entries",
+          steps: "steps in a day",
+        }[kind];
+  return [
+    title,
+    target.toLocaleString("en") + " " + unit,
+    tiers.find((t) => t.toUpperCase() === tier),
+    (d, p) => {
+      if (lift)
+        return Object.values(p.best).some(
+          (s) =>
+            (kind === "ohp"
+              ? /overhead press|military press/i.test(s.name)
+              : key(s.name) === key(lift)) && s.w >= target,
+        );
+      if (kind === "steps") return d.logs.some((l) => l.steps >= target);
+      return (
+        (kind === "wlog"
+          ? d.logs.filter((l) => l.w).length
+          : kind === "cnt"
+            ? d.history.length
+            : p.totals.volume) >= target
+      );
+    },
+  ];
+});
+for (const [i, n] of [1, 2, 4, 12].entries())
+  trophies.push([
+    [
+      "Weekly Protocol I",
+      "Weekly Protocol II (2 Wks)",
+      "Monthly Machine (4 Wks)",
+      "Unbreakable Discipline (12 Wks)",
+    ][i],
+    "Reach your weekly goal for " + n + " weeks",
+    tiers[i],
+    (d) => streak(d.history, d.goal) >= n,
+  ]);
+export function phaseWeeks(d) {
+  const rows = d.logs
+    .filter((l) => l.w)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  const groups = new Map();
+  for (const l of rows) {
+    const t = new Date(l.day + "T12:00:00");
+    t.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+    const k = day(t);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(l.w);
+  }
+  const ok = (delta) =>
+    /Cut/.test(d.phase)
+      ? delta <= -0.1
+      : /Bulk/.test(d.phase)
+        ? delta >= 0.1
+        : Math.abs(delta) <= 1;
+  if (groups.size < 2)
+    return rows.length > 1 &&
+      Date.parse(rows.at(-1).day) - Date.parse(rows[0].day) >= 5 * 86400000 &&
+      ok(rows.at(-1).w - rows[0].w)
+      ? 1
+      : 0;
+  const averages = [...groups.values()].map(
+    (xs) => xs.reduce((a, b) => a + b) / xs.length,
+  );
+  let count = 0;
+  for (
+    let i = averages.length - 1;
+    i > 0 && ok(averages[i] - averages[i - 1]);
+    i--
+  )
+    count++;
+  return count;
+}
+for (const [i, n] of [1, 2, 4, 8].entries())
+  trophies.push([
+    ["Locked In", "Momentum", "Master", "Apex"][i] + " (" + n + " wk)",
+    "Stay on phase for " + n + " weeks",
+    tiers[i],
+    (d) => phaseWeeks(d) >= n,
+  ]);
+trophies.push([
+  "RPE 11 Platinum",
+  "Earn 12 trophies",
+  "Platinum",
+  (d) => trophies.filter(([name]) => d.unlocks[name]).length >= 12,
+]);
 export function unlock(d, stats) {
   const fresh = [];
   for (const [title, , , check] of trophies)

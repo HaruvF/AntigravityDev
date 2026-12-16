@@ -6,3 +6,8 @@ src/catalog.json
 src/presets.json
 *.log
 src/figures.json
+
+public/*.webp
+src/milestones.json
+
+public/sound/

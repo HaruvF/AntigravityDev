@@ -263,6 +263,7 @@ fun AnimatedCompletionStatusBadge(
     val tokens = LocalRpeThemeTokens.current
     val badgeColor = when (tokens.mode) {
         ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
+        ThemeMode.FORGE -> Color(0xFFFFB45C)
         ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
         ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
     }
@@ -3246,6 +3247,7 @@ fun PrCelebrationOverlay(
             val cy = canvasSize.height * 0.5f
             val prPalette = when (tokens.mode) {
                 ThemeMode.PASTEL_POP -> listOf(CyberColors.GoldTrophy, Color(0xFFFF66B2), CyberColors.PastelLavender, Color.White, CyberColors.PastelButter)
+                ThemeMode.FORGE -> listOf(Color(0xFFFFB45C), Color(0xFFFF7338), Color(0xFFC9D8E0))
                 ThemeMode.ABYSSAL_METAL -> listOf(CyberColors.GoldTrophy, CyberColors.BloodGlow, CyberColors.CrimsonRed, Color.White, Color(0xFFFF8800))
                 ThemeMode.CYBERPUNK -> listOf(CyberColors.GoldTrophy, CyberColors.NeonCyan, CyberColors.NeonMagenta, Color.White, CyberColors.CyberVolt)
             }
@@ -3297,6 +3299,7 @@ fun PrCelebrationOverlay(
             val shake = shakeAnim.value
             val spin = haloSpin.value
             val prAccent = when (tokens.mode) {
+                ThemeMode.FORGE -> Color(0xFFFFB45C)
                 ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
                 ThemeMode.PASTEL_POP -> Color(0xFFFF66B2)
                 ThemeMode.CYBERPUNK -> CyberColors.NeonCyan
