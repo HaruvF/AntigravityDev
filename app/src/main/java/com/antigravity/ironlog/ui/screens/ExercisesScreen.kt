@@ -159,7 +159,7 @@ fun ExercisesScreen(
         ) {
             items(filtered.take(120), key = { it.id }) { exercise ->
             val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
-            val accent = Color(group.accentHex)
+            val accent = com.antigravity.ironlog.ui.theme.liftAccent(Color(group.accentHex))
             val pr = remember(exercise.name, personalRecords) {
                 com.antigravity.ironlog.util.StatsCalculator.findPersonalRecordFor(exercise.name, personalRecords)
             }

@@ -437,7 +437,7 @@ fun HistoryChartsScreen(
                                             modifier = Modifier
                                                 .size(9.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(lift.muscleGroup.accentHex))
+                                                .background(com.antigravity.ironlog.ui.theme.liftAccent(Color(lift.muscleGroup.accentHex)))
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Column {
@@ -589,7 +589,7 @@ private fun LiftProgressBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val accent = Color(progress.muscleGroup.accentHex)
+    val accent = com.antigravity.ironlog.ui.theme.liftAccent(Color(progress.muscleGroup.accentHex))
     val dayFmt = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US) }
     val shortDayFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.US) }
 

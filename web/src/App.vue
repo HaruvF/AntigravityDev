@@ -1,4 +1,6 @@
 ﻿<script setup>
+import { useExerciseOrder } from "./order.js";
+import { colors, cyberPalette } from "./palette.js";
 import { computed, ref, watch, nextTick, onMounted } from "vue";
 import {
   Dumbbell,
@@ -924,7 +926,6 @@ async function importFile(e) {
 const modalTitle = computed(
   () =>
     ({
-      position: "Move to position",
       backoffs: "Fill backoffs",
       rest: "Exercise rest",
       quick: "Start workout",
@@ -948,23 +949,28 @@ const drops = [10, 12, 15, 20, 25],
 const balance = computed(() => effort(d.value.history));
 const finished = (x) => x.sets.length > 0 && x.sets.every((s) => s.done);
 const collapsed = (x) => active.value && finished(x) && !x.expanded;
-const colors = {
-  Cyan: "#00f0ff",
-  Pink: "#ff69b4",
-  Yellow: "#fcee0a",
-  Purple: "#c391ff",
-  White: "#ffffff",
-};
-const accentStyle = computed(() => {
-  if (theme.value !== "Cyberpunk") return {};
-  const color = colors[d.value.cyberAccent] || colors.Cyan;
-  return {
-    "--a": color,
-    "--btn": color,
-    "--line": color + "66",
-    "--second": color === colors.Pink ? colors.Cyan : "#ff2a85",
-  };
-});
+const {
+  drag,
+  order,
+  pitch,
+  begin: beginDrag,
+  move: dragMove,
+  stop: stopDrag,
+  ignoreClick,
+} = useExerciseOrder(workout, finished);
+const accentStyle = computed(() =>
+  theme.value === "Cyberpunk" ? cyberPalette(d.value.cyberAccent) : {},
+);
+watch(
+  accentStyle,
+  (style) => {
+    document
+      .querySelector("meta[name=theme-color]")
+      ?.setAttribute("content", style["--bg"] || "#101113");
+    document.body.style.backgroundColor = style["--bg"] || "";
+  },
+  { immediate: true },
+);
 function chooseBackoff(x) {
   focus.value = x;
   drop.value = 15;
@@ -979,20 +985,8 @@ function generateBackoff() {
 const loadAfterDrop = computed(
   () => (source(focus.value)?.w * (100 - drop.value)) / 100,
 );
-function reorderExercise(i) {
-  const list = workout.value.ex;
-  list.splice(i, 0, list.splice(list.indexOf(focus.value), 1)[0]);
-  modal.value = "";
-}
-function holdExercise(x) {
-  clearTimeout(hold);
-  hold = setTimeout(() => {
-    focus.value = x;
-    modal.value = "position";
-  }, 500);
-}
 function inspect(x) {
-  if (modal.value) return;
+  if (ignoreClick() || modal.value) return;
   if (active.value && finished(x)) x.expanded = !x.expanded;
   else details(x.name);
 }
@@ -1108,6 +1102,30 @@ watch(page, () => window.scrollTo(0, 0));
         <Activity />{{ elapsed }}
       </button>
     </header>
+    <div v-if="drag" class="order-board" :style="{ top: drag.top + 'px' }">
+      <div
+        v-for="(row, i) in drag.rows"
+        :key="i"
+        :class="['order-row', { held: i === drag.from }]"
+        :style="{
+          transform:
+            'translateY(' +
+            (i === drag.from
+              ? Math.max(0, Math.min(drag.height - pitch, drag.y - pitch / 2))
+              : drag.offset + order.indexOf(i) * pitch) +
+            'px)',
+        }"
+      >
+        <b>{{ order.indexOf(i) + 1 }}</b><span>{{ row.name }}</span
+        ><Check v-if="row.done" /><span v-else aria-hidden="true">⠿</span>
+      </div>
+      <div
+        class="order-slot"
+        :style="{
+          transform: 'translateY(' + (drag.offset + drag.to * pitch) + 'px)',
+        }"
+      ></div>
+    </div>
     <div v-if="drawer" class="shade" @click.self="drawer = false">
       <aside>
         <div class="row">
@@ -1162,6 +1180,7 @@ watch(page, () => window.scrollTo(0, 0));
             class="sample"
             v-for="t in ['Cyberpunk', 'Pastel Pop', 'Abyssal Metal', 'Forge']"
             :data-theme="t"
+            :style="t === 'Cyberpunk' ? cyberPalette(d.cyberAccent) : {}"
             @click="d.theme = t"
           >
             <img
@@ -1530,17 +1549,17 @@ watch(page, () => window.scrollTo(0, 0));
           <div class="row">
             <button
               class="ename"
-              @pointerdown="holdExercise(x)"
-              @pointerup="cancel"
-              @pointercancel="cancel"
-              @contextmenu.prevent="
-                cancel();
-                focus = x;
-                modal = 'position';
-              "
+              @pointerdown="beginDrag($event, j)"
+              @pointermove="dragMove"
+              @pointerup="stopDrag($event, true)"
+              @pointercancel="stopDrag"
+              @lostpointercapture="stopDrag"
+              @contextmenu.prevent
               @click="inspect(x)"
             >
-              {{ x.name }}
+              <span v-if="workout.ex.length > 1" class="grip" aria-hidden="true"
+                >⠿</span
+              >{{ x.name }}
             </button>
             <button
               v-if="active && finished(x)"
@@ -2462,15 +2481,6 @@ watch(page, () => window.scrollTo(0, 0));
             Remove exercise
           </button>
         </template>
-        <template v-if="modal === 'position'"
-          ><button
-            class="secondary"
-            v-for="(y, i) in workout.ex"
-            @click="reorderExercise(i)"
-          >
-            {{ i + 1 }}. {{ y.name }}
-          </button></template
-        >
         <template v-if="modal === 'backoffs' && source(focus)"
           ><h2>{{ focus.name }}</h2>
           <p>From {{ show(source(focus).w) }} · Rounded to your increment</p>

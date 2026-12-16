@@ -247,6 +247,7 @@ fun SettingsScreen(
                             ThemePreviewCard(
                                 mode = mode,
                                 selected = preferences.themeMode == mode,
+                                cyberAccent = preferences.cyberAccent,
                                 onClick = { onSetThemeMode(mode) }
                             )
                             if (mode == ThemeMode.CYBERPUNK && preferences.themeMode == mode) {
@@ -923,18 +924,20 @@ fun SettingsScreen(
  */
 @Composable
 private fun ThemePreviewCard(
+    cyberAccent: String,
     mode: ThemeMode,
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val cyber = com.antigravity.ironlog.ui.theme.cyberScheme(cyberAccent)
     val (bg, cardBg, textCol, mutedCol, borderCol, swatches, shape, fontFam, hardShadow) = when (mode) {
         ThemeMode.CYBERPUNK -> ThemePreviewSpec(
-            bg = Color(0xFF06080F),
-            cardBg = Color(0xFF12192D),
-            text = Color(0xFF00F0FF),
-            muted = Color(0xFF96A7C4),
-            border = if (selected) Color(0xFF00F0FF) else Color(0xFF2B3A5E),
-            swatches = listOf(Color(0xFF00F0FF), Color(0xFFFF2A85), Color(0xFFFCEE0A), Color(0xFF12192D)),
+            bg = cyber.background,
+            cardBg = cyber.surfaceContainer,
+            text = cyber.primary,
+            muted = cyber.onSurfaceVariant,
+            border = if (selected) cyber.primary else cyber.outline,
+            swatches = listOf(cyber.primary, cyber.secondary, cyber.outline, cyber.surfaceContainerHigh),
             shape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp),
             fontFamily = FontFamily.Monospace,
             hardShadowDp = 0.dp

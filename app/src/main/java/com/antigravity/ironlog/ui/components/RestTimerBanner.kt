@@ -196,7 +196,8 @@ fun RestTimerBanner(
     }
 }
 
-private val InlineRestBlue = Color(0xFF2DA4FF)
+private val inlineRestAccent: Color
+    @Composable get() = com.antigravity.ironlog.ui.theme.liftAccent(Color(0xFF2DA4FF))
 private val InlineRestTrack = Color(0xFF1F2A38)
 private val InlineRestDoneBg = Color(0xFF363C45)
 private val InlineRestDoneText = Color(0xFFADB6C4)
@@ -227,14 +228,14 @@ fun InlineRestTimerBar(
     val progress = state.progress.coerceIn(0f, 1f)
     var showTimeDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
-    val trackBg = if (tokens.isLight) Color(0xFFE7DDFC) else InlineRestTrack
+    val trackBg = if (tokens.isLight) Color(0xFFE7DDFC) else if (tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK) MaterialTheme.colorScheme.surfaceContainerHigh else InlineRestTrack
     val doneBg = if (tokens.isLight) Color(0xFFE8DCE4) else InlineRestDoneBg
     val doneText = if (tokens.isLight) Color(0xFF7A4463) else InlineRestDoneText
     val activeFill = when (tokens.mode) {
         com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP -> Color(0xFF8B6CE8)
         com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL -> Color(0xFFFF4D00)
         com.antigravity.ironlog.data.model.ThemeMode.FORGE -> Color(0xFFFFB45C)
-        com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> InlineRestBlue
+        com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> inlineRestAccent
     }
     val barFg = if (tokens.isLight && !isDone && progress < 0.35f) Color(0xFF4A1936) else Color.White
 
@@ -435,20 +436,20 @@ fun InlineRestDivider(
             modifier = Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(InlineRestBlue.copy(alpha = 0.25f))
+                .background(inlineRestAccent.copy(alpha = 0.25f))
         )
         Text(
             text = formatShortRest(defaultRestSeconds),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = InlineRestBlue.copy(alpha = 0.85f),
+            color = inlineRestAccent.copy(alpha = 0.85f),
             modifier = Modifier.padding(horizontal = 10.dp)
         )
         Box(
             modifier = Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(InlineRestBlue.copy(alpha = 0.25f))
+                .background(inlineRestAccent.copy(alpha = 0.25f))
         )
     }
 }

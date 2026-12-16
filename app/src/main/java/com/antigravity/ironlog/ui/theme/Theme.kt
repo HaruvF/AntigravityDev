@@ -382,24 +382,50 @@ val cyberAccents = mapOf(
     "Yellow" to CyberColors.CyberVolt, "Purple" to Color(0xFFC391FF), "White" to Color.White
 )
 
+internal fun cyberScheme(name: String): ColorScheme {
+    val accent = cyberAccents[name] ?: CyberColors.NeonCyan
+    val base = Color(0xFF08090D)
+    fun tint(amount: Float) = Color(
+        base.red + (accent.red - base.red) * amount,
+        base.green + (accent.green - base.green) * amount,
+        base.blue + (accent.blue - base.blue) * amount
+    )
+    val highlight = androidx.compose.ui.graphics.lerp(accent, Color.White, .38f)
+    val ink = androidx.compose.ui.graphics.lerp(accent, Color.White, .92f)
+    val muted = androidx.compose.ui.graphics.lerp(Color(0xFFA8ABB4), accent, .20f)
+    return CyberpunkColorScheme.copy(
+        primary = accent, onPrimary = base, primaryContainer = tint(.22f), onPrimaryContainer = ink,
+        secondary = highlight, onSecondary = base, secondaryContainer = tint(.17f), onSecondaryContainer = ink,
+        tertiary = accent, onTertiary = base, tertiaryContainer = tint(.27f), onTertiaryContainer = ink,
+        background = tint(.035f), onBackground = ink, surface = tint(.035f), onSurface = ink,
+        surfaceDim = tint(.025f), surfaceBright = tint(.22f), surfaceTint = accent,
+        surfaceContainerLowest = tint(.015f), surfaceContainerLow = tint(.065f),
+        surfaceContainer = tint(.10f), surfaceContainerHigh = tint(.14f), surfaceContainerHighest = tint(.19f),
+        surfaceVariant = tint(.15f), onSurfaceVariant = muted, outline = tint(.51f), outlineVariant = tint(.28f),
+        inversePrimary = tint(.35f), inverseSurface = ink, inverseOnSurface = base
+    )
+}
+
+@Composable
+internal fun liftAccent(original: Color) =
+    if (LocalRpeThemeTokens.current.mode == ThemeMode.CYBERPUNK) MaterialTheme.colorScheme.primary else original
+
 @Composable
 fun IronLogTheme(
     themeMode: ThemeMode,
     cyberAccent: String = "Cyan",
     content: @Composable () -> Unit
 ) {
-    val accent = cyberAccents[cyberAccent] ?: CyberColors.NeonCyan
+    val cyber = androidx.compose.runtime.remember(cyberAccent) { cyberScheme(cyberAccent) }
+    val accent = cyber.primary
     val tokens = if (themeMode == ThemeMode.CYBERPUNK) CyberpunkTokens.copy(
         defaultCardBorderColor = accent.copy(alpha = 0.45f),
-        confettiColors = listOf(accent) + CyberpunkTokens.confettiColors.drop(1)
+        positiveAccent = accent,
+        confettiColors = listOf(accent, cyber.secondary, cyber.onSurface, cyber.outline)
     ) else tokensForTheme(themeMode)
     val colorScheme = when (themeMode) {
         ThemeMode.FORGE -> ForgeColorScheme
-        ThemeMode.CYBERPUNK -> if (cyberAccent == "Cyan") CyberpunkColorScheme else CyberpunkColorScheme.copy(
-            primary = accent, onPrimary = Color(0xFF06080F), onPrimaryContainer = accent,
-            primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF06080F), accent, 0.19f),
-            secondary = if (cyberAccent == "Pink") CyberColors.NeonCyan else CyberColors.NeonMagenta
-        )
+        ThemeMode.CYBERPUNK -> cyber
         ThemeMode.PASTEL_POP -> PastelPopColorScheme
         ThemeMode.ABYSSAL_METAL -> AbyssalMetalColorScheme
     }

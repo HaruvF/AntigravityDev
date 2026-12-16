@@ -127,6 +127,17 @@ try {
           ),
         "#c391ff",
       );
+      const panels = new Set();
+      for (const color of ["White", "Cyan", "Pink", "Yellow", "Purple"]) {
+        await tap(color);
+        panels.add(
+          await p
+            .locator(".box")
+            .first()
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
+        );
+      }
+      assert.equal(panels.size, 5);
       await tap("Forge");
       await p.waitForTimeout(300);
       await p.reload();
@@ -139,9 +150,38 @@ try {
       await tap("Manage exercises");
       const exerciseNames = p.locator(".logger .ename");
       const first = await exerciseNames.first().textContent();
-      await exerciseNames.first().dispatchEvent("pointerdown");
-      await p.getByText("Move to position", { exact: true }).waitFor();
-      await p.locator(".sheet .secondary").nth(1).click();
+      const touch = engine === chromium ? await ctx.newCDPSession(p) : null;
+      async function dragFirst(cancel = false) {
+        const handle = exerciseNames.first();
+        await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const b = await handle.boundingBox();
+        const x = b.x + b.width / 2,
+          y = b.y + b.height / 2;
+        const dispatch = (type, points) =>
+          touch.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+        if (touch) await dispatch("touchStart", [{ x, y }]);
+        else {
+          await p.mouse.move(x, y);
+          await p.mouse.down();
+        }
+        await p.locator(".order-row.held").waitFor();
+        assert.equal(
+          await p.locator(".order-row").count(),
+          await exerciseNames.count(),
+        );
+        if (touch) {
+          await dispatch("touchMove", [{ x, y: y + 62 }]);
+          await dispatch(cancel ? "touchCancel" : "touchEnd", []);
+        } else {
+          await p.mouse.move(x, y + 62, { steps: 5 });
+          if (cancel) await p.keyboard.press("Escape");
+          await p.mouse.up();
+        }
+        await p.locator(".order-board").waitFor({ state: "hidden" });
+      }
+      await dragFirst(true);
+      assert.equal(await exerciseNames.first().textContent(), first);
+      await dragFirst();
       assert.equal(await exerciseNames.nth(1).textContent(), first);
       await tap("Cancel edit");
       await tap("Workout");
@@ -156,6 +196,28 @@ try {
       await p.locator(".exercise").first().click();
       await p.locator(".sheet .primary").click();
       assert.match(await exerciseNames.first().textContent(), /leg curl/i);
+      for (const i of [1, 2, 3]) await tap("Complete set " + i);
+      await tap("Expand exercise");
+      await tap("Add exercise");
+      await p.getByRole("searchbox").fill("barbell squat");
+      await p.locator(".exercise").first().click();
+      await tap("Add to workout");
+      const legCurl = await exerciseNames.first().textContent();
+      await dragFirst();
+      assert.equal(await exerciseNames.nth(1).textContent(), legCurl);
+      await p.getByLabel("Expand exercise").waitFor();
+      assert.equal(
+        await p.locator(".logger").first().locator(".setrow.labels").count(),
+        1,
+      );
+      assert.equal(
+        await p.locator(".logger").nth(1).locator(".setrow.labels").count(),
+        0,
+      );
+      await p.waitForTimeout(300);
+      await p.reload();
+      await p.getByLabel("Expand exercise").waitFor();
+      assert.equal(await exerciseNames.nth(1).textContent(), legCurl);
       await tap("Discard workout");
       await tap("Open menu");
       await tap("Coach Chat");

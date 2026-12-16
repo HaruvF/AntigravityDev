@@ -1418,11 +1418,17 @@ private fun TemplateEditorDialog(
                         }
                     } else {
                         // TEMPLATE EDITOR MODE: metadata + folder + add exercise CTA + reorderable exercises with per-set weight & reps editing!
+                        ExerciseOrderArea(
+                            names = selectedExercises.map { it.name },
+                            completed = emptySet(),
+                            headerCount = 2,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            onMove = { from, to -> selectedExercises.add(to, selectedExercises.removeAt(from)) }
+                        ) { drag, list ->
                         LazyColumn(
+                            state = list,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
+                            modifier = Modifier.fillMaxSize()
                         ) {
                             item(key = "template_meta_fields") {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1492,7 +1498,7 @@ private fun TemplateEditorDialog(
                                     )
                                     if (selectedExercises.size > 1) {
                                         Text(
-                                            text = "Hold a lift to reorder",
+                                            text = "Hold and drag to reorder",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1547,11 +1553,8 @@ private fun TemplateEditorDialog(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                var moveDraft by remember(draft.name) { mutableStateOf(false) }
-                                                if (moveDraft) PositionPicker(draft.name, selectedExercises.map { it.name }, { moveDraft = false }) { dest ->
-                                                    selectedExercises.add(dest, selectedExercises.removeAt(idx))
-                                                }
-                                                Column(modifier = Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { moveDraft = true }, onLongClickLabel = "Reorder exercise")) {
+                                                Column(modifier = Modifier.weight(1f)
+                                                    .then(dragHandle(drag, idx, selectedExercises.size))) {
                                                     Text(
                                                         text = "${idx + 1}. ${draft.name}",
                                                         style = MaterialTheme.typography.bodyMedium,
@@ -1740,6 +1743,7 @@ private fun TemplateEditorDialog(
                                     }
                                 }
                             }
+                        }
                         }
 
                         HorizontalDivider(
@@ -2067,8 +2071,15 @@ private fun ActiveWorkoutContent(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    ExerciseOrderArea(
+        names = groupedExercises.map { it.first },
+        completed = groupedExercises.filter { it.third.all { row -> row.isCompleted } }.map { it.first }.toSet(),
+        headerCount = 1,
+        modifier = Modifier.fillMaxSize(),
+        onMove = { from, to -> onMoveExercise(groupedExercises[from].first, to - from) }
+    ) { drag, list ->
         LazyColumn(
+            state = list,
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
@@ -2197,8 +2208,7 @@ private fun ActiveWorkoutContent(
                             ?: TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseName),
                         barbell = exerciseCatalog.firstOrNull { it.name == exerciseName }?.usesBar()
                             ?: TemplateDefaultsHelper.isHeavyCompoundMovement(exerciseName),
-                        orderedNames = groupedExercises.map { it.first },
-                        onMoveTo = { onMoveExercise(exerciseName, it - index) },
+                        drag = drag, exerciseIndex = index,
                         otherExercises = groupedExercises.map { it.first }.filterNot { it == exerciseName },
                         onSwap = { swapSet = sets.first(); showExerciseSheet = true },
                         exerciseName = exerciseName,
@@ -2454,7 +2464,7 @@ private fun LiveElapsedMetricPill(
 private fun ExerciseCard(
     barbell: Boolean,
     compound: Boolean,
-    orderedNames: List<String>, onMoveTo: (Int) -> Unit,
+    drag: ExerciseDrag, exerciseIndex: Int,
     otherExercises: List<String>,
     onSwap: () -> Unit,
     exerciseName: String,
@@ -2491,15 +2501,15 @@ private fun ExerciseCard(
     onAdjustRest: (Int) -> Unit,
     onSkipRest: () -> Unit
 ) {
-    val badgeColor = Color(muscleGroup.accentHex)
+    val badgeColor = com.antigravity.ironlog.ui.theme.liftAccent(Color(muscleGroup.accentHex))
     val currentNote = remember(sets) {
         sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
     }
     val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
-    var collapsed by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(allCompleted) }
+    var expandedAt by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(-1) }
+    val collapsed = allCompleted && expandedAt != drag.generation
+    fun toggleExpanded() { expandedAt = if (collapsed) drag.generation else -1 }
     var hideCoach by rememberSaveable(sets.first().workoutId, exerciseName) { mutableStateOf(false) }
-    var reorder by remember { mutableStateOf(false) }
-    if (reorder) PositionPicker(exerciseName, orderedNames, { reorder = false }, onMoveTo)
     val sourceId = remember(sets) { com.antigravity.ironlog.util.SessionRules.backoffSource(sets) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showExerciseRestDialog by remember { mutableStateOf(false) }
@@ -2520,7 +2530,8 @@ private fun ExerciseCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .combinedClickable(onClick = { if (allCompleted) collapsed = !collapsed else onInspectExercise() }, onLongClick = { reorder = true }, onLongClickLabel = "Reorder exercise")
+                        .clickable { if (allCompleted) toggleExpanded() else onInspectExercise() }
+                        .then(dragHandle(drag, exerciseIndex, otherExercises.size + 1))
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -2595,7 +2606,7 @@ private fun ExerciseCard(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (allCompleted) IconButton(onClick = { collapsed = !collapsed }) {
+                    if (allCompleted) IconButton(onClick = { toggleExpanded() }) {
                         Icon(if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, if (collapsed) "Expand exercise" else "Collapse exercise")
                     }
                     ExerciseTools(sets, otherExercises, weightUnit, barbell, compound, onSwap,
@@ -3427,7 +3438,7 @@ private fun ExercisePickerSheet(
                                     append(" • ${exercise.metValue} MET")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(group.accentHex)
+                                color = com.antigravity.ironlog.ui.theme.liftAccent(Color(group.accentHex))
                             )
                         }
                         Icon(
@@ -3488,18 +3499,4 @@ private fun ExercisePickerSheet(
             }
         )
     }
-}
-
-@Composable
-private fun PositionPicker(name: String, names: List<String>, close: () -> Unit, move: (Int) -> Unit) {
-    AlertDialog(onDismissRequest = close, title = { Text("Move $name to position") },
-        text = {
-            LazyColumn {
-                itemsIndexed(names) { index, label ->
-                    TextButton(onClick = { close(); move(index) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("${index + 1}. $label", modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = close) { Text("Cancel") } })
 }

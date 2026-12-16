@@ -1215,6 +1215,8 @@ private fun CyberpunkMeltdownOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
+    val pulseMain = MaterialTheme.colorScheme.primary
+    val pulseLight = MaterialTheme.colorScheme.secondary
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
@@ -1277,17 +1279,17 @@ private fun CyberpunkMeltdownOverlay(
             val gridRows = 14
             for (c in 1 until gridCols) {
                 val x = w * (c.toFloat() / gridCols)
-                drawLine(CyberColors.NeonCyan.copy(alpha = 0.16f), Offset(x, 0f), Offset(x, h), 1.dp.toPx())
+                drawLine(pulseMain.copy(alpha = 0.16f), Offset(x, 0f), Offset(x, h), 1.dp.toPx())
             }
             for (r in 1 until gridRows) {
                 val y = h * (r.toFloat() / gridRows)
-                drawLine(CyberColors.NeonMagenta.copy(alpha = 0.14f), Offset(0f, y), Offset(w, y), 1.dp.toPx())
+                drawLine(pulseLight.copy(alpha = 0.14f), Offset(0f, y), Offset(w, y), 1.dp.toPx())
             }
 
             // Strobing full-viewport neon perimeter frame
             val frameCol = when (((tMs / 65f).toInt()) % 3) {
-                0 -> CyberColors.NeonCyan
-                1 -> CyberColors.NeonMagenta
+                0 -> pulseMain
+                1 -> pulseLight
                 else -> CyberColors.CyberVolt
             }
             drawRect(color = frameCol.copy(alpha = 0.9f), style = Stroke(5.dp.toPx()))
@@ -1297,17 +1299,17 @@ private fun CyberpunkMeltdownOverlay(
             val bLen = 46.dp.toPx()
             val bStroke = 4.5.dp.toPx()
             // TL
-            drawLine(CyberColors.NeonCyan, Offset(pad, pad), Offset(pad + bLen, pad), bStroke)
-            drawLine(CyberColors.NeonCyan, Offset(pad, pad), Offset(pad, pad + bLen), bStroke)
+            drawLine(pulseMain, Offset(pad, pad), Offset(pad + bLen, pad), bStroke)
+            drawLine(pulseMain, Offset(pad, pad), Offset(pad, pad + bLen), bStroke)
             // TR
-            drawLine(CyberColors.NeonMagenta, Offset(w - pad, pad), Offset(w - pad - bLen, pad), bStroke)
-            drawLine(CyberColors.NeonMagenta, Offset(w - pad, pad), Offset(w - pad, pad + bLen), bStroke)
+            drawLine(pulseLight, Offset(w - pad, pad), Offset(w - pad - bLen, pad), bStroke)
+            drawLine(pulseLight, Offset(w - pad, pad), Offset(w - pad, pad + bLen), bStroke)
             // BL
-            drawLine(CyberColors.NeonMagenta, Offset(pad, h - pad), Offset(pad + bLen, h - pad), bStroke)
-            drawLine(CyberColors.NeonMagenta, Offset(pad, h - pad), Offset(pad, h - pad - bLen), bStroke)
+            drawLine(pulseLight, Offset(pad, h - pad), Offset(pad + bLen, h - pad), bStroke)
+            drawLine(pulseLight, Offset(pad, h - pad), Offset(pad, h - pad - bLen), bStroke)
             // BR
-            drawLine(CyberColors.NeonCyan, Offset(w - pad, h - pad), Offset(w - pad - bLen, h - pad), bStroke)
-            drawLine(CyberColors.NeonCyan, Offset(w - pad, h - pad), Offset(w - pad, h - pad - bLen), bStroke)
+            drawLine(pulseMain, Offset(w - pad, h - pad), Offset(w - pad - bLen, h - pad), bStroke)
+            drawLine(pulseMain, Offset(w - pad, h - pad), Offset(w - pad, h - pad - bLen), bStroke)
 
             // Violent horizontal glitch slices & digital static bars
             if (glitchStrength > 0.15f) {
@@ -1316,8 +1318,8 @@ private fun CyberpunkMeltdownOverlay(
                     val shift = sin(tMs * 0.09f + idx * 2.1f) * 36.dp.toPx()
                     val y = h * frac
                     val col = when (idx % 3) {
-                        0 -> CyberColors.NeonCyan
-                        1 -> CyberColors.NeonMagenta
+                        0 -> pulseMain
+                        1 -> pulseLight
                         else -> CyberColors.CyberVolt
                     }
                     drawRect(
@@ -1332,7 +1334,7 @@ private fun CyberpunkMeltdownOverlay(
             val scanY = h * sweepU
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, CyberColors.NeonMagenta.copy(alpha = 0.45f), CyberColors.NeonCyan.copy(alpha = 0.9f), Color.White, Color.Transparent),
+                    colors = listOf(Color.Transparent, pulseLight.copy(alpha = 0.45f), pulseMain.copy(alpha = 0.9f), Color.White, Color.Transparent),
                     startY = (scanY - 38.dp.toPx()).coerceAtLeast(0f),
                     endY = (scanY + 18.dp.toPx()).coerceAtMost(h)
                 ),
@@ -1345,7 +1347,7 @@ private fun CyberpunkMeltdownOverlay(
         Surface(
             shape = CyberButtonShape,
             color = Color(0xF2050914),
-            border = BorderStroke(2.5.dp, if (barU >= 0.99f) Color.White else CyberColors.NeonCyan),
+            border = BorderStroke(2.5.dp, if (barU >= 0.99f) Color.White else pulseMain),
             shadowElevation = 20.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1364,7 +1366,7 @@ private fun CyberpunkMeltdownOverlay(
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
                         letterSpacing = 2.0.sp,
-                        color = CyberColors.NeonMagenta.copy(alpha = 0.9f),
+                        color = pulseLight.copy(alpha = 0.9f),
                         modifier = Modifier.offset { IntOffset(-offX, offY) }
                     )
                     Text(
@@ -1373,7 +1375,7 @@ private fun CyberpunkMeltdownOverlay(
                         fontWeight = FontWeight.Black,
                         fontSize = 24.sp,
                         letterSpacing = 2.0.sp,
-                        color = CyberColors.NeonCyan.copy(alpha = 0.9f),
+                        color = pulseMain.copy(alpha = 0.9f),
                         modifier = Modifier.offset { IntOffset(offX, -offY) }
                     )
                     Text(
@@ -1402,8 +1404,8 @@ private fun CyberpunkMeltdownOverlay(
                         val lit = i < litCount
                         val c = when {
                             barU >= 0.99f -> Color.White
-                            lit && i % 3 == 0 -> CyberColors.NeonCyan
-                            lit && i % 3 == 1 -> CyberColors.NeonMagenta
+                            lit && i % 3 == 0 -> pulseMain
+                            lit && i % 3 == 1 -> pulseLight
                             lit -> CyberColors.CyberVolt
                             else -> Color(0xFF1B243A)
                         }
@@ -3194,6 +3196,7 @@ fun PrCelebrationOverlay(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalRpeThemeTokens.current
+    val cyberPrimary = MaterialTheme.colorScheme.primary
     val haptic = LocalHapticFeedback.current
     val blastProgress = remember(event?.id) { Animatable(0f) }
     val slamScale = remember(event?.id) { Animatable(1.9f) }
@@ -3249,7 +3252,7 @@ fun PrCelebrationOverlay(
                 ThemeMode.PASTEL_POP -> listOf(CyberColors.GoldTrophy, Color(0xFFFF66B2), CyberColors.PastelLavender, Color.White, CyberColors.PastelButter)
                 ThemeMode.FORGE -> listOf(Color(0xFFFFB45C), Color(0xFFFF7338), Color(0xFFC9D8E0))
                 ThemeMode.ABYSSAL_METAL -> listOf(CyberColors.GoldTrophy, CyberColors.BloodGlow, CyberColors.CrimsonRed, Color.White, Color(0xFFFF8800))
-                ThemeMode.CYBERPUNK -> listOf(CyberColors.GoldTrophy, CyberColors.NeonCyan, CyberColors.NeonMagenta, Color.White, CyberColors.CyberVolt)
+                ThemeMode.CYBERPUNK -> tokens.confettiColors
             }
             repeat(96) { idx ->
                 val angle = (rng.nextDouble() * 2.0 * PI).toFloat()
@@ -3302,7 +3305,7 @@ fun PrCelebrationOverlay(
                 ThemeMode.FORGE -> Color(0xFFFFB45C)
                 ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
                 ThemeMode.PASTEL_POP -> Color(0xFFFF66B2)
-                ThemeMode.CYBERPUNK -> CyberColors.NeonCyan
+                ThemeMode.CYBERPUNK -> cyberPrimary
             }
             val shakeX = sin(shake * PI * 14).toFloat() * 14f * shake
             val shakeY = cos(shake * PI * 11).toFloat() * 10f * shake
