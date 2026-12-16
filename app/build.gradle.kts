@@ -34,8 +34,8 @@ android {
         manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "2.8.1"
+        versionCode = 28
+        versionName = "2.8.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -66,6 +66,13 @@ android {
                 "proguard-rules.pro"
             )
             if (preview) signingConfig = signingConfigs.getByName("debug")
+        }
+        if (!preview) create("sandbox") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".sandbox"
+            versionNameSuffix = "-test"
+            manifestPlaceholders["appLabel"] = "RPE 11 Test"
+            matchingFallbacks += "release"
         }
     }
 
