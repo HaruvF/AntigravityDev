@@ -97,12 +97,13 @@ object ThemeSoundEngine {
 
     enum class RestTone(val key: String, val label: String, val resource: Int) {
         BELL("bell", "Boxing bell", R.raw.sfx_boxing_bell),
-        CYBER("cyber", "Cyberpunk", R.raw.sfx_cyber_timer),
-        POP("pop", "Pastel Pop", R.raw.sfx_pastel_timer),
-        METAL("metal", "Heavy Metal", R.raw.sfx_metal_timer),
-        VOICE("voice", "Let's go!", R.raw.sfx_rest_lets_go)
+        CYBER("cyber", "Cyberpunk zoom", R.raw.sfx_cyber_timer),
+        POP("pop", "Pastel Pop chime", R.raw.sfx_pastel_timer),
+        METAL("metal", "Heavy Metal reverb", R.raw.sfx_metal_timer),
+        VOICE("voice", "LET’S GO!!!", R.raw.sfx_rest_lets_go)
     }
 
+    private var timerStream = 0
     private val timers = mutableMapOf<String, Int>()
 
     suspend fun timerCue(context: Context, key: String) {
@@ -130,10 +131,12 @@ object ThemeSoundEngine {
             if (cue == SoundCue.TIMER_DONE || cue == SoundCue.PR_BLAST) {
                 if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                     handler.removeCallbacks(release)
-                    handler.postDelayed(release, 1200L)
+                    handler.postDelayed(release, if (cue == SoundCue.TIMER_DONE) 1700L else 1200L)
                 }
             }
-            pool.play(sampleId, vol, vol, 1, 0, 1.0f)
+            if (cue == SoundCue.TIMER_DONE && timerStream != 0) pool.stop(timerStream)
+            val stream = pool.play(sampleId, vol, vol, 1, 0, 1.0f)
+            if (cue == SoundCue.TIMER_DONE) timerStream = stream
         }
     }
 }
