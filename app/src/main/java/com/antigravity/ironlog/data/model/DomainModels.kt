@@ -468,6 +468,7 @@ data class UserPreferences(
     val selectedCompletionAnimation: SetCompletionAnimationStyle = SetCompletionAnimationStyle.GAMIFIED_TOAST,
     val selectedCompletionAnimations: Set<SetCompletionAnimationStyle> = setOf(SetCompletionAnimationStyle.GAMIFIED_TOAST),
     val soundEffectsEnabled: Boolean = true,
+    val restSound: String = "bell",
     val manualStepsToday: Int = 6500,
     val calorieGoalMode: CalorieGoalMode = CalorieGoalMode.MAINTENANCE,
     val customCalorieDelta: Int? = null,

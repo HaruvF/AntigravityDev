@@ -49,6 +49,7 @@ class UserPreferencesRepository(private val context: Context) {
         val COMPLETION_ANIMATION_MODE = stringPreferencesKey("completion_animation_mode")
         val SELECTED_COMPLETION_ANIMATION = stringPreferencesKey("selected_completion_animation")
         val SELECTED_COMPLETION_ANIMATIONS = stringPreferencesKey("selected_completion_animations")
+        val REST_SOUND = stringPreferencesKey("rest_sound")
         val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
         val MANUAL_STEPS_TODAY = intPreferencesKey("manual_steps_today")
         val CALORIE_GOAL_MODE = stringPreferencesKey("calorie_goal_mode")
@@ -143,6 +144,7 @@ class UserPreferencesRepository(private val context: Context) {
             completionAnimationMode = CompletionAnimationMode.fromName(prefs[Keys.COMPLETION_ANIMATION_MODE]),
             selectedCompletionAnimation = storedPool.first(),
             selectedCompletionAnimations = storedPool,
+            restSound = prefs[Keys.REST_SOUND] ?: "bell",
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: true,
             manualStepsToday = prefs[Keys.MANUAL_STEPS_TODAY] ?: 6500,
             calorieGoalMode = CalorieGoalMode.fromName(prefs[Keys.CALORIE_GOAL_MODE]),
@@ -206,6 +208,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setCompletionAnimationMode(mode: CompletionAnimationMode) {
         context.dataStore.edit { it[Keys.COMPLETION_ANIMATION_MODE] = mode.name }
+    }
+
+    suspend fun setRestSound(sound: String) {
+        context.dataStore.edit { it[Keys.REST_SOUND] = sound }
     }
 
     suspend fun setSoundEffectsEnabled(enabled: Boolean) {

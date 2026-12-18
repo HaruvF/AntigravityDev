@@ -17,17 +17,21 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         current?.let { LiftingMath.ghosts(it, previous) }.orEmpty()
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    val celebrations = MutableSharedFlow<ExerciseSetEntity>(extraBufferCapacity = 8)
+    data class Completion(val set: ExerciseSetEntity, val exerciseDone: Boolean, val workoutDone: Boolean)
+
+    val completions = MutableSharedFlow<Completion>(extraBufferCapacity = 8)
 
     suspend fun complete(id: Long, done: Boolean): ExerciseSetEntity? {
         val result = db.withTransaction {
             val current = dao.findSet(id) ?: return@withTransaction null
             if (current.isCompleted == done) return@withTransaction null
             val row = current.copy(isCompleted = done, completedAtEpochMs = if (done) System.currentTimeMillis() else null)
-            saveRated(row)
+            val saved = saveRated(row)
+            val remaining = if (done) dao.getWorkout(row.workoutId).sets.filterNot { it.isCompleted } else emptyList()
+            Completion(saved, done && remaining.none { it.exerciseName == row.exerciseName }, done && remaining.isEmpty())
         }
-        if (result?.isPr == true) celebrations.tryEmit(result)
-        return result
+        if (result != null && done) completions.emit(result)
+        return result?.set
     }
 
     suspend fun editCompleted(id: Long, weight: Double, reps: Int) = db.withTransaction {

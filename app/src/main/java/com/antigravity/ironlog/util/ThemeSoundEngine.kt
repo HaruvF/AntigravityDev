@@ -72,45 +72,57 @@ object ThemeSoundEngine {
                     (ThemeMode.CYBERPUNK to SoundCue.EXERCISE_COMPLETE) to R.raw.sfx_cyber_complete,
                     (ThemeMode.CYBERPUNK to SoundCue.PR_BLAST) to R.raw.sfx_cyber_pr,
                     (ThemeMode.CYBERPUNK to SoundCue.WORKOUT_START) to R.raw.sfx_cyber_workout,
-                    (ThemeMode.CYBERPUNK to SoundCue.TIMER_DONE) to R.raw.sfx_boxing_bell,
 
                     (ThemeMode.PASTEL_POP to SoundCue.UI_TAP) to R.raw.sfx_pastel_tap,
                     (ThemeMode.PASTEL_POP to SoundCue.SET_CHECK) to R.raw.sfx_pastel_set,
                     (ThemeMode.PASTEL_POP to SoundCue.EXERCISE_COMPLETE) to R.raw.sfx_pastel_complete,
                     (ThemeMode.PASTEL_POP to SoundCue.PR_BLAST) to R.raw.sfx_pastel_pr,
                     (ThemeMode.PASTEL_POP to SoundCue.WORKOUT_START) to R.raw.sfx_pastel_workout,
-                    (ThemeMode.PASTEL_POP to SoundCue.TIMER_DONE) to R.raw.sfx_boxing_bell,
 
                     (ThemeMode.ABYSSAL_METAL to SoundCue.UI_TAP) to R.raw.sfx_metal_tap,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.SET_CHECK) to R.raw.sfx_metal_set,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.EXERCISE_COMPLETE) to R.raw.sfx_metal_complete,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.PR_BLAST) to R.raw.sfx_metal_pr,
                     (ThemeMode.ABYSSAL_METAL to SoundCue.WORKOUT_START) to R.raw.sfx_metal_workout,
-                    (ThemeMode.ABYSSAL_METAL to SoundCue.TIMER_DONE) to R.raw.sfx_boxing_bell
                 )
                 mapping.forEach { (key, resId) ->
                     loadedIds[key] = pool.load(appCtx, resId, 1)
                 }
+                RestTone.entries.forEach { timers[it.key] = pool.load(appCtx, it.resource, 1) }
                 soundPool = pool
                 initialized = true
             }
         }
     }
 
-    suspend fun timerCue(context: Context, theme: ThemeMode) {
+    enum class RestTone(val key: String, val label: String, val resource: Int) {
+        BELL("bell", "Boxing bell", R.raw.sfx_boxing_bell),
+        CYBER("cyber", "Cyberpunk", R.raw.sfx_cyber_timer),
+        POP("pop", "Pastel Pop", R.raw.sfx_pastel_timer),
+        METAL("metal", "Heavy Metal", R.raw.sfx_metal_timer),
+        VOICE("voice", "Let's go!", R.raw.sfx_rest_lets_go)
+    }
+
+    private val timers = mutableMapOf<String, Int>()
+
+    suspend fun timerCue(context: Context, key: String) {
         init(context)
-        val sample = loadedIds[(if (theme == ThemeMode.FORGE) ThemeMode.ABYSSAL_METAL else theme) to SoundCue.TIMER_DONE] ?: return
+        val sample = timers[key] ?: timers["bell"] ?: return
         // A notification receiver can start the process before any activity loads the sound pool.
         kotlinx.coroutines.withTimeoutOrNull(1200L) {
             while (!synchronized(readyIds) { sample in readyIds }) kotlinx.coroutines.delay(25L)
-            play(SoundCue.TIMER_DONE, theme, forcePlay = true)
+            playSample(SoundCue.TIMER_DONE, sample)
         }
     }
 
     fun play(cue: SoundCue, theme: ThemeMode = currentTheme, forcePlay: Boolean = false) {
         if (!forcePlay && !soundEffectsEnabled) return
-        val pool = soundPool ?: return
         val sampleId = loadedIds[(if (theme == ThemeMode.FORGE) ThemeMode.ABYSSAL_METAL else theme) to cue] ?: return
+        playSample(cue, sampleId)
+    }
+
+    private fun playSample(cue: SoundCue, sampleId: Int) {
+        val pool = soundPool ?: return
         val isReady = synchronized(readyIds) { sampleId in readyIds }
         if (!isReady) return
         val vol = cue.defaultVolume.coerceIn(0f, 1f)

@@ -46,11 +46,23 @@ class StrengthAnalyticsTest {
         assertTrue(engine.newlyEarned(seen + new, setOf("steps_5k")).isEmpty())
     }
 
+    @Test fun repRecordsRespectHigherRepsAndCap() {
+        fun mask(reps: Int, kg: Double) = Strength.records(next.copy(reps = reps, weightKg = kg),
+            listOf(old.copy(reps = 12, weightKg = 100.0)), "Epley").mask
+        assertEquals(0, mask(8, 100.0))
+        assertEquals(0, Strength.records(next.copy(reps = 11, rpe = 6.0),
+            listOf(old.copy(reps = 12)), "Epley").mask)
+        assertEquals(2, mask(8, 101.0))
+        assertEquals(7, mask(12, 101.0))
+        assertEquals(5, mask(13, 101.0))
+        assertEquals(listOf("e1RM PR", "Volume PR"), Strength.badges(7, 22))
+    }
+
     @Test fun recordsAreIndependent() {
         fun mask(set: ExerciseSetEntity) = Strength.records(set,listOf(old),"Epley").mask
         assertEquals(0, mask(next))
         assertEquals(7, mask(next.copy(weightKg=105.0)))
-        assertEquals(2, mask(next.copy(weightKg=90.0,reps=3)))
+        assertEquals(0, mask(next.copy(weightKg=90.0,reps=3)))
         assertEquals(6, mask(next.copy(weightKg=65.0,reps=10)))
         assertEquals(0, mask(next.copy(weightKg=200.0,tags=1)))
         assertEquals(0,Strength.records(next,listOf(old.copy(tags=1)),"Epley").mask)

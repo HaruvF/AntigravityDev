@@ -128,7 +128,6 @@ import com.antigravity.ironlog.ui.components.PrCelebrationEvent
 import com.antigravity.ironlog.ui.components.SetCompleteAnimationEvent
 import com.antigravity.ironlog.ui.components.SetCompletionAnimationRouter
 import com.antigravity.ironlog.ui.theme.accentInk
-import com.antigravity.ironlog.ui.theme.recordInk
 import com.antigravity.ironlog.ui.theme.CyberColors
 import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.ExercisePersonalRecord
@@ -2253,13 +2252,7 @@ private fun ActiveWorkoutContent(
                         onSetExerciseRestSeconds = { sec -> onSetExerciseRestSeconds(exerciseName, sec) },
                         onAddSet = { onAddSet(exerciseName, muscleGroup) },
                         onUpdateSet = onUpdateSet,
-                        onToggleCompleted = { set ->
-                            val willComplete = !set.isCompleted
-                            if (willComplete && sets.all { it.id == set.id || it.isCompleted }) {
-                                triggerSetCompleteAnimation(exerciseName)
-                            }
-                            onToggleSetCompleted(set)
-                        },
+                        onToggleCompleted = onToggleSetCompleted,
                         onDeleteSet = onDeleteSet,
                         onRemoveExercise = { onRemoveExercise(exerciseName) },
                         onStartRestAtSet = onStartRestAtSet,
@@ -2300,11 +2293,22 @@ private fun ActiveWorkoutContent(
     }
 
     val gymActions = LocalGym.current
-    LaunchedEffect(gymActions, weightUnit) {
-        gymActions.celebrations.collect { set ->
+    val sessionId = activeWorkout.workout.id
+    var pendingFinish by remember(sessionId) { mutableStateOf(false) }
+    val latestPreferences by androidx.compose.runtime.rememberUpdatedState(preferences)
+    LaunchedEffect(gymActions, sessionId, weightUnit) {
+        gymActions.completions.collect { completion ->
+            val set = completion.set
+            if (set.workoutId != sessionId) return@collect
+            pendingFinish = completion.workoutDone
+            if (!set.isPr) {
+                if (completion.exerciseDone) triggerSetCompleteAnimation(set.exerciseName)
+                return@collect
+            }
+            if (!latestPreferences.completionAnimationsEnabled) return@collect
             val labels = com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps)
             val estimate = com.antigravity.ironlog.util.LiftingMath.estimate(set, gymActions.equipment.value.formula)
-            fullScreenFx.triggerPrBlast(PrCelebrationEvent(exerciseName = set.exerciseName,
+            fullScreenFx.triggerPrBlast(PrCelebrationEvent(exerciseName = set.exerciseName, exerciseDone = completion.exerciseDone,
                 setLabel = labels.joinToString(" · "), est1RmLabel = weightUnit.format(estimate)))
         }
     }
@@ -2384,10 +2388,18 @@ private fun ActiveWorkoutContent(
         )
     }
 
+    val allDone = activeWorkout.sets.isNotEmpty() && activeWorkout.sets.all { it.isCompleted }
+    val celebrating = fullScreenFx.activePrEvent != null || fullScreenFx.activeSetEvent != null
+    LaunchedEffect(pendingFinish, allDone, celebrating) {
+        if (pendingFinish && allDone && !celebrating) {
+            pendingFinish = false
+            showFinishDialog = true
+        }
+    }
     if (showFinishDialog) {
         AlertDialog(
             onDismissRequest = { showFinishDialog = false },
-            title = { Text("COMPLETE SESSION?") },
+            title = { Text(if (allDone) "All sets complete. Finish workout?" else "COMPLETE SESSION?") },
             text = {
                 Text(
                     "Save \"${activeWorkout.workout.name}\" with ${activeWorkout.completedSets.size} completed sets (${weightUnit.format(activeWorkout.totalVolumeKg)})?"
@@ -2511,7 +2523,18 @@ private fun ExerciseCard(
     var expandedAt by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(-1) }
     val collapsed = allCompleted && expandedAt != drag.generation
     fun toggleExpanded() { expandedAt = if (collapsed) drag.generation else -1 }
-    var hideCoach by rememberSaveable(sets.first().workoutId, exerciseName) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val workoutId = sets.first().workoutId
+    val coach = remember(context) { context.getSharedPreferences("workout_coach", 0) }
+    var hideCoach by remember(workoutId, exerciseName) {
+        mutableStateOf(coach.getLong("workout", -1L) == workoutId && coach.getBoolean("hidden:$exerciseName", false))
+    }
+    fun dismissCoach() {
+        hideCoach = true
+        val editor = coach.edit()
+        if (coach.getLong("workout", -1L) != workoutId) editor.clear()
+        editor.putLong("workout", workoutId).putBoolean("hidden:$exerciseName", true).apply()
+    }
     val sourceId = remember(sets) { com.antigravity.ironlog.util.SessionRules.backoffSource(sets) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showExerciseRestDialog by remember { mutableStateOf(false) }
@@ -2712,11 +2735,11 @@ private fun ExerciseCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = { hideCoach = true }, modifier = Modifier.size(34.dp)) {
+                            IconButton(onClick = { dismissCoach() }, modifier = Modifier.size(34.dp)) {
                                 Icon(Icons.Rounded.Close, "Hide suggestion", Modifier.size(17.dp))
                             }
                             Surface(
-                                onClick = { onApplySuggestion(); hideCoach = true },
+                                onClick = { dismissCoach(); onApplySuggestion() },
                                 shape = CyberChipShape,
                                 color = sugColor.copy(alpha = 0.24f),
                                 border = BorderStroke(1.dp, sugColor.copy(alpha = 0.6f))
@@ -2756,7 +2779,7 @@ private fun ExerciseCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)
                         )
-                        IconButton(onClick = { hideCoach = true }, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = { dismissCoach() }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Close, "Hide suggestion", Modifier.size(17.dp))
                         }
                     }
@@ -3046,13 +3069,13 @@ private fun SetEditorRow(
     val baseSurface = MaterialTheme.colorScheme.surfaceContainer
     // Always composite over an opaque base surface so the swipe background NEVER shows underneath
     val opaqueRowBg = when {
-        isPr -> CyberColors.GoldTrophy.copy(alpha = 0.18f).compositeOver(baseSurface)
+        isPr -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f).compositeOver(baseSurface)
         set.isCompleted && tokens.useStarHeartAccents -> CyberColors.PastelButter.copy(alpha = 0.65f).compositeOver(baseSurface)
         set.isCompleted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(baseSurface)
         else -> baseSurface
     }
     val rowBorder = when {
-        isPr -> BorderStroke(tokens.buttonBorderWidth, CyberColors.GoldTrophy.copy(alpha = 0.8f))
+        isPr -> BorderStroke(tokens.buttonBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
         set.isCompleted && tokens.useStarHeartAccents -> BorderStroke(1.5.dp, CyberColors.PastelPlum)
         set.isCompleted -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
         tokens.useStarHeartAccents -> BorderStroke(1.dp, CyberColors.PastelPlum.copy(alpha = 0.4f))
@@ -3088,7 +3111,7 @@ private fun SetEditorRow(
                             .combinedClickable(onClick = onTags, onLongClick = onTags, onLongClickLabel = "Edit set tags")
                             .clip(if (isPr) CyberChipShape else CircleShape)
                             .background(
-                                if (isPr) CyberColors.GoldTrophy.copy(alpha = 0.25f)
+                                if (isPr) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
                                 else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                             )
                     ) {
@@ -3101,7 +3124,7 @@ private fun SetEditorRow(
                         fontFamily = tokens.numberFontFamily,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (isPr) recordInk else MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -3109,13 +3132,13 @@ private fun SetEditorRow(
                         Spacer(Modifier.width(6.dp))
                         Surface(
                             shape = CyberChipShape,
-                            color = CyberColors.GoldTrophy.copy(alpha = 0.24f)
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
                         ) {
                             Text(
                                 text = "PR",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Black,
-                                color = recordInk,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                         }
@@ -3134,7 +3157,7 @@ private fun SetEditorRow(
                         onClick = onToggleCompleted,
                         shape = CyberChipShape,
                         color = when {
-                            isPr -> CyberColors.GoldTrophy
+                            isPr -> MaterialTheme.colorScheme.primary
                             tokens.useStarHeartAccents -> CyberColors.PastelLavender
                             else -> MaterialTheme.colorScheme.primary
                         },
@@ -3153,7 +3176,7 @@ private fun SetEditorRow(
                                 Icon(
                                     imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
                                     contentDescription = "Uncheck set",
-                                    tint = if (isPr) Color.Black else MaterialTheme.colorScheme.onPrimary,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -3176,7 +3199,7 @@ private fun SetEditorRow(
                         .combinedClickable(onClick = onTags, onLongClick = onTags, onLongClickLabel = "Edit set tags")
                         .clip(if (isPr) CyberChipShape else CircleShape)
                         .background(
-                            if (isPr) CyberColors.GoldTrophy.copy(alpha = 0.24f)
+                            if (isPr) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
                             else MaterialTheme.colorScheme.surfaceContainerHigh
                         )
                 ) {
@@ -3229,7 +3252,7 @@ private fun SetEditorRow(
                     },
                     shape = CyberChipShape,
                     color = when {
-                        isPr -> CyberColors.GoldTrophy
+                        isPr -> MaterialTheme.colorScheme.primary
                         set.isCompleted -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.surfaceContainerHigh
                     },
@@ -3240,7 +3263,7 @@ private fun SetEditorRow(
                             imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
                             contentDescription = "Complete set",
                             tint = when {
-                                isPr -> Color.Black
+                                isPr -> MaterialTheme.colorScheme.onPrimary
                                 set.isCompleted -> MaterialTheme.colorScheme.onPrimary
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }

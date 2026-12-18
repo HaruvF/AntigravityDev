@@ -65,7 +65,7 @@ class RestActions : BroadcastReceiver() {
                 WorkoutNotificationManager.cancelActiveWorkoutNotification(app)
                 if (type == EXPIRE && dao.activeById(id) != null && dao.getWorkout(id) == session) {
                     WorkoutNotificationManager.postRestTimerFinishedNotification(app, session, prefs.weightUnit)
-                    if (prefs.soundEffectsEnabled) ThemeSoundEngine.timerCue(app, prefs.themeMode)
+                    if (prefs.soundEffectsEnabled) ThemeSoundEngine.timerCue(app, prefs.restSound)
                 }
             }
         }

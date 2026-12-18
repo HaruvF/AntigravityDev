@@ -1061,11 +1061,9 @@ class IronLogViewModel(
 
     fun toggleSetCompleted(set: ExerciseSetEntity) {
         val newCompleted = !set.isCompleted
-        if (newCompleted) {
-            com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.SET_CHECK)
-        }
         viewModelScope.launch {
             val saved = gym.complete(set.id, newCompleted) ?: return@launch
+            if (newCompleted && !saved.isPr) com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.SET_CHECK)
             if (saved.isPr) vibrateRestFinished(longArrayOf(0, 45, 50, 80, 60, 170))
             if (newCompleted && preferences.value.autoStartRestTimer &&
                 com.antigravity.ironlog.util.LiftingMath.restAfter(set, activeWorkout.value?.sets.orEmpty())) {
@@ -1154,6 +1152,10 @@ class IronLogViewModel(
             preferencesRepository.setThemeMode(mode)
             com.antigravity.ironlog.util.AppIconSwitcher.applyForTheme(getApplication(), mode)
         }
+    }
+
+    fun setRestSound(sound: String) {
+        viewModelScope.launch { preferencesRepository.setRestSound(sound) }
     }
 
     fun setSoundEffectsEnabled(enabled: Boolean) {

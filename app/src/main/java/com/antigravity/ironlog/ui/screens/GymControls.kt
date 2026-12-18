@@ -82,7 +82,9 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
     if (set.isCompleted && set.prMask != 0) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps).forEach { badge ->
-                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Surface(shape = com.antigravity.ironlog.ui.components.CyberChipShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
                     Text(badge, Modifier.padding(6.dp), style = MaterialTheme.typography.labelLarge)
                 }
             }

@@ -875,7 +875,7 @@ private fun HistorySessionCard(
                     if (prCount > 0) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = CyberColors.GoldTrophy.copy(alpha = 0.22f),
+                            color = recordInk.copy(alpha = 0.14f),
                             border = BorderStroke(1.dp, recordInk)
                         ) {
                             Row(
@@ -975,7 +975,7 @@ private fun HistorySessionCard(
                             val rpeDisplay = if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
                             " • RPE $rpeDisplay"
                         } ?: ""
-                        val prTag = if (s.prMask != 0) " · " + com.antigravity.ironlog.util.StrengthAnalytics.badges(s.prMask, s.reps).joinToString(" · ")
+                        val prTag = if (s.prMask != 0) com.antigravity.ironlog.util.StrengthAnalytics.badges(s.prMask, s.reps).joinToString("") { " · $it" }
                             else if (s.isPr) "  🏆 PR" else ""
                         val tags = com.antigravity.ironlog.util.LiftingMath.tagNames.filterIndexed { i, _ -> s.tags and (1 shl i) != 0 }
                         val outlierTag = if (isOutlier) " [OUTLIER EXCLUDED]" else ""

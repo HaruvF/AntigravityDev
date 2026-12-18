@@ -165,20 +165,20 @@ fun PostWorkoutSummaryDialog(
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         shape = tokens.chipShape,
-                        color = CyberColors.GoldTrophy.copy(alpha = 0.20f),
-                        border = BorderStroke(1.5.dp, CyberColors.GoldTrophy)
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
-                            Icon(Icons.Rounded.EmojiEvents, null, tint = CyberColors.GoldTrophy, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.EmojiEvents, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "${summary.prsHitCount} NEW PR${if (summary.prsHitCount == 1) "" else "S"} HIT THIS SESSION!",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Black,
-                                color = CyberColors.GoldTrophy
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -383,7 +383,7 @@ fun WeeklySummaryDialog(
                     SummaryStatChip(
                         label = "PRS HIT",
                         value = "${report.prsHitCount}",
-                        color = CyberColors.GoldTrophy,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                 }

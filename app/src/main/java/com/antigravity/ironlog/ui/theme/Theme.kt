@@ -255,6 +255,7 @@ private val ForgeColorScheme = darkColorScheme(
     secondary = Color(0xFFFF8956), onSecondary = Color(0xFF2C1004),
     secondaryContainer = Color(0xFF552712), onSecondaryContainer = Color(0xFFFFDCCC),
     tertiary = Color(0xFFB7CFDF), onTertiary = Color(0xFF101F28),
+    tertiaryContainer = Color(0xFF2E424F), onTertiaryContainer = Color(0xFFD8EDFA),
     background = Color(0xFF0D1115), onBackground = Color(0xFFF2F4F5),
     surface = Color(0xFF0D1115), onSurface = Color(0xFFF2F4F5),
     surfaceVariant = Color(0xFF27313A), onSurfaceVariant = Color(0xFFB4C0CA),
@@ -439,7 +440,7 @@ internal fun accentInk(color: Color): Color {
 }
 
 internal val recordInk: Color
-    @Composable get() = accentInk(CyberColors.GoldTrophy)
+    @Composable get() = MaterialTheme.colorScheme.primary
 
 @Composable
 internal fun liftAccent(original: Color) =

@@ -17,18 +17,19 @@ object StrengthAnalytics {
             if (!old.isCompleted || old.isWarmup || old.id == set.id ||
                 !old.exerciseName.equals(set.exerciseName,true) || old.reps <= 0) continue
             best = maxOf(best, LiftingMath.estimate(old, formula))
-            if (old.reps == set.reps) heaviest = maxOf(heaviest, old.weightKg)
+            if (old.reps >= set.reps) heaviest = maxOf(heaviest, old.weightKg)
             volume = maxOf(volume, old.weightKg * old.reps)
         }
-        if (best <= 0) return Records(0, 0.0, max)
+        // A lower-rep repeat cannot be a new record even if a different RPE inflates its estimate.
+        if (best <= 0 || set.weightKg <= heaviest + 0.0001) return Records(0, 0.0, max)
         val mask = (if (max > best + 0.0001) 1 else 0) or
-            (if (set.weightKg > heaviest + 0.0001) 2 else 0) or
+            (if (set.reps <= 12) 2 else 0) or
             (if (set.weightKg * set.reps > volume + 0.0001) 4 else 0)
         return Records(mask, (max - best).coerceAtLeast(0.0), max)
     }
 
     fun badges(mask: Int, reps: Int) = listOf("e1RM PR", "${reps}RM PR", "Volume PR")
-        .filterIndexed { i, _ -> mask and (1 shl i) != 0 }
+        .filterIndexed { i, _ -> (i != 1 || reps in 1..12) && mask and (1 shl i) != 0 }
 
     fun dots(total: Double, bw: Double, female: Boolean): Double {
         if (bw <= 0 || total <= 0) return 0.0

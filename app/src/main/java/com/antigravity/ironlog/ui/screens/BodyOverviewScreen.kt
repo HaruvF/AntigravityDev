@@ -96,6 +96,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun BodyOverviewScreen(
+    effort: com.antigravity.ironlog.util.SessionRules.Effort,
     measurements: List<BodyMeasurementEntity>,
     weightLogs: List<WeightLogEntity>,
     weeklyMuscleRecords: List<WeeklyMuscleRecord>,
@@ -236,6 +237,14 @@ fun BodyOverviewScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item {
+            CyberCard {
+                Text("PRODUCTIVE EFFORT  •  RPE 7.5–9", style = MaterialTheme.typography.labelLarge)
+                Text(if (effort.rated == 0) "Rate a working set to start tracking." else
+                    "${effort.productive} / ${effort.rated} rated sessions • ${(100.0 * effort.productive / effort.rated + 0.5).toInt()}%")
+                Text("Goal 80% • ${effort.high} consecutive sessions at 9.5–10", style = MaterialTheme.typography.bodySmall)
+            }
+        }
         // 1. Muscle Heatmap
         item {
             WeeklyBodyHeatmapCard(

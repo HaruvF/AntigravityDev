@@ -253,7 +253,6 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                     ) {
                         when (currentTab) {
                             SidebarTab.PROFILE -> ProfileScreen(
-                                effort = effort,
                                 athleteName = preferences.athleteName,
                                 measurements = bodyMeasurements,
                                 weightLogs = weightLogs,
@@ -396,6 +395,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.BODY_OVERVIEW -> BodyOverviewScreen(
+                                effort = effort,
                                 measurements = bodyMeasurements,
                                 weightLogs = weightLogs,
                                 weeklyMuscleRecords = stats.weeklyMuscleRecords,
@@ -464,6 +464,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onSetCompletionAnimationsEnabled = { viewModel.setCompletionAnimationsEnabled(it) },
                                 onSetCompletionAnimationMode = { viewModel.setCompletionAnimationMode(it) },
                                 onToggleCompletionAnimation = { viewModel.toggleCompletionAnimation(it) },
+                                onSetRestSound = viewModel::setRestSound,
                                 onSetSoundEffectsEnabled = { viewModel.setSoundEffectsEnabled(it) },
                                 onSetWeeklySummaryDayOfWeek = { viewModel.setWeeklySummaryDayOfWeek(it) },
                                 onOpenWeeklySummaryNow = { viewModel.openWeeklySummaryNow() },

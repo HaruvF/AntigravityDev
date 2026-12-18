@@ -149,7 +149,8 @@ data class PrCelebrationEvent(
     val id: Long = System.currentTimeMillis(),
     val exerciseName: String,
     val setLabel: String,
-    val est1RmLabel: String
+    val est1RmLabel: String,
+    val exerciseDone: Boolean = false
 )
 
 /**
@@ -3196,7 +3197,15 @@ fun PrCelebrationOverlay(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalRpeThemeTokens.current
-    val cyberPrimary = MaterialTheme.colorScheme.primary
+    val scheme = MaterialTheme.colorScheme
+    val highlight = scheme.primary
+    val prAccent = scheme.secondary
+    val subtitle = when (tokens.mode) {
+        ThemeMode.CYBERPUNK -> "LIMIT BREAK"
+        ThemeMode.PASTEL_POP -> "STAR POWER"
+        ThemeMode.ABYSSAL_METAL -> "RECORD SHATTERED"
+        ThemeMode.FORGE -> "FORGED IN FIRE"
+    }
     val haptic = LocalHapticFeedback.current
     val blastProgress = remember(event?.id) { Animatable(0f) }
     val slamScale = remember(event?.id) { Animatable(1.9f) }
@@ -3249,9 +3258,9 @@ fun PrCelebrationOverlay(
             val cx = canvasSize.width * 0.5f
             val cy = canvasSize.height * 0.5f
             val prPalette = when (tokens.mode) {
-                ThemeMode.PASTEL_POP -> listOf(CyberColors.GoldTrophy, Color(0xFFFF66B2), CyberColors.PastelLavender, Color.White, CyberColors.PastelButter)
+                ThemeMode.PASTEL_POP -> listOf(highlight, Color(0xFFFF66B2), CyberColors.PastelLavender, Color.White, CyberColors.PastelButter)
                 ThemeMode.FORGE -> listOf(Color(0xFFFFB45C), Color(0xFFFF7338), Color(0xFFC9D8E0))
-                ThemeMode.ABYSSAL_METAL -> listOf(CyberColors.GoldTrophy, CyberColors.BloodGlow, CyberColors.CrimsonRed, Color.White, Color(0xFFFF8800))
+                ThemeMode.ABYSSAL_METAL -> listOf(highlight, CyberColors.BloodGlow, CyberColors.CrimsonRed, Color.White, Color(0xFFFF8800))
                 ThemeMode.CYBERPUNK -> tokens.confettiColors
             }
             repeat(96) { idx ->
@@ -3262,13 +3271,18 @@ fun PrCelebrationOverlay(
                         x = cx + (rng.nextFloat() - 0.5f) * 28f,
                         y = cy + (rng.nextFloat() - 0.5f) * 28f,
                         vx = cos(angle) * speed,
-                        vy = sin(angle) * speed,
+                        vy = if (tokens.mode == ThemeMode.FORGE) -speed else sin(angle) * speed,
                         sizePx = 9f + rng.nextFloat() * 16f,
                         color = prPalette[idx % prPalette.size],
-                        kind = if (idx % 2 == 0) FxParticleKind.SHARD else FxParticleKind.SPARK,
+                        kind = when (tokens.mode) {
+                            ThemeMode.CYBERPUNK -> FxParticleKind.TRIANGLE
+                            ThemeMode.PASTEL_POP -> if (idx % 2 == 0) FxParticleKind.HEART else FxParticleKind.STAR
+                            ThemeMode.FORGE -> if (idx % 3 == 0) FxParticleKind.SPARK else FxParticleKind.EMBER
+                            ThemeMode.ABYSSAL_METAL -> if (idx % 2 == 0) FxParticleKind.SHARD else FxParticleKind.ROCK
+                        },
                         rotationDeg = rng.nextFloat() * 360f,
                         rotationSpeedDeg = (rng.nextFloat() - 0.5f) * 900f,
-                        gravity = 560f,
+                        gravity = if (tokens.mode == ThemeMode.FORGE) 1450f else 560f,
                         drag = 0.975f,
                         maxLifeSec = 1.1f + rng.nextFloat() * 1.0f
                     )
@@ -3301,12 +3315,6 @@ fun PrCelebrationOverlay(
             val flash = screenFlash.value
             val shake = shakeAnim.value
             val spin = haloSpin.value
-            val prAccent = when (tokens.mode) {
-                ThemeMode.FORGE -> Color(0xFFFFB45C)
-                ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
-                ThemeMode.PASTEL_POP -> Color(0xFFFF66B2)
-                ThemeMode.CYBERPUNK -> cyberPrimary
-            }
             val shakeX = sin(shake * PI * 14).toFloat() * 14f * shake
             val shakeY = cos(shake * PI * 11).toFloat() * 10f * shake
 
@@ -3335,10 +3343,10 @@ fun PrCelebrationOverlay(
                     val diag = hypot(size.width, size.height)
 
                     // 1. Massive rotating 24-ray starburst halo
-                    val rayCount = 24
+                    val rayCount = if (tokens.mode == ThemeMode.PASTEL_POP) 12 else 24
                     val haloAlpha = (0.38f * (1f - p * 0.35f)).coerceIn(0.14f, 0.42f)
                     for (i in 0 until rayCount) {
-                        val deg = i * (360f / rayCount) + spin
+                        val deg = i * (360f / rayCount) + if (tokens.mode == ThemeMode.FORGE) 0f else spin
                         val a1 = ((deg - 4.5f) * PI / 180.0).toFloat()
                         val a2 = ((deg + 4.5f) * PI / 180.0).toFloat()
                         val r = diag * 0.72f
@@ -3348,7 +3356,7 @@ fun PrCelebrationOverlay(
                             lineTo(cx + cos(a2) * r, cy + sin(a2) * r)
                             close()
                         }
-                        val col = if (i % 2 == 0) CyberColors.GoldTrophy else prAccent
+                        val col = if (i % 2 == 0) highlight else prAccent
                         drawPath(
                             path = rayPath,
                             brush = Brush.radialGradient(
@@ -3361,7 +3369,7 @@ fun PrCelebrationOverlay(
 
                     // 2. Triple viewport shockwaves
                     if (p > 0f && p < 0.99f) {
-                        drawCircle(CyberColors.GoldTrophy.copy(alpha = (1f - p) * 0.95f), diag * 0.72f * p, Offset(cx, cy), style = Stroke((16.dp.toPx() * (1f - p * 0.65f)).coerceAtLeast(2f)))
+                        drawCircle(highlight.copy(alpha = (1f - p) * 0.95f), diag * 0.72f * p, Offset(cx, cy), style = Stroke((16.dp.toPx() * (1f - p * 0.65f)).coerceAtLeast(2f)))
                         val pMid = ((p - 0.08f) * 1.15f).coerceIn(0f, 1f)
                         if (pMid > 0f) drawCircle(prAccent.copy(alpha = (1f - pMid) * 0.92f), diag * 0.62f * pMid, Offset(cx, cy), style = Stroke((10.dp.toPx() * (1f - pMid * 0.6f)).coerceAtLeast(2f)))
                         val pInner = ((p - 0.16f) * 1.25f).coerceIn(0f, 1f)
@@ -3369,7 +3377,7 @@ fun PrCelebrationOverlay(
                     }
 
                     // 3. Six jagged lightning bolts
-                    if (p < 0.68f) {
+                    if (tokens.mode == ThemeMode.ABYSSAL_METAL && p < 0.68f) {
                         val boltAlpha = ((1f - p / 0.68f) * 0.95f).coerceIn(0f, 0.95f)
                         for (b in 0 until 6) {
                             val baseAngle = (b * 60.0 * PI / 180.0 + 0.35).toFloat()
@@ -3383,7 +3391,7 @@ fun PrCelebrationOverlay(
                                 path.lineTo(cx + cos(baseAngle) * (maxR * frac) + cos(perp) * jitter, cy + sin(baseAngle) * (maxR * frac) + sin(perp) * jitter)
                             }
                             drawPath(path, prAccent.copy(alpha = boltAlpha * 0.55f), style = Stroke(10.dp.toPx(), cap = StrokeCap.Square))
-                            drawPath(path, CyberColors.GoldTrophy.copy(alpha = boltAlpha), style = Stroke(4.dp.toPx(), cap = StrokeCap.Square))
+                            drawPath(path, highlight.copy(alpha = boltAlpha), style = Stroke(4.dp.toPx(), cap = StrokeCap.Square))
                             drawPath(path, Color.White.copy(alpha = boltAlpha), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
                         }
                     }
@@ -3397,7 +3405,7 @@ fun PrCelebrationOverlay(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     Color.White.copy(alpha = (flash * 0.92f).coerceIn(0f, 0.92f)),
-                                    CyberColors.GoldTrophy.copy(alpha = (flash * 0.72f).coerceIn(0f, 0.72f)),
+                                    highlight.copy(alpha = (flash * 0.72f).coerceIn(0f, 0.72f)),
                                     prAccent.copy(alpha = (flash * 0.45f).coerceIn(0f, 0.45f))
                                 ),
                                 center = Offset(cx, cy),
@@ -3410,13 +3418,19 @@ fun PrCelebrationOverlay(
                 // Slamming Hero PR Trophy Card
                 Surface(
                     shape = tokens.cardShape,
-                    color = Color(0xF50B0B12),
-                    border = BorderStroke(3.5.dp, CyberColors.GoldTrophy),
+                    color = scheme.surface,
+                    border = BorderStroke(3.5.dp, highlight),
                     shadowElevation = 24.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp)
                         .graphicsLayer {
+                            when (tokens.mode) {
+                                ThemeMode.CYBERPUNK -> translationX = sin(p * 65f) * 55f * (1f - p)
+                                ThemeMode.PASTEL_POP -> rotationZ = sin(p * 12f) * 12f * (1f - p)
+                                ThemeMode.FORGE -> translationY = -300f * (1f - p) * (1f - p)
+                                ThemeMode.ABYSSAL_METAL -> rotationZ = shakeX * 0.4f
+                            }
                             scaleX = slamScale.value
                             scaleY = slamScale.value
                         }
@@ -3427,31 +3441,31 @@ fun PrCelebrationOverlay(
                             .fillMaxWidth()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(CyberColors.GoldTrophy.copy(alpha = 0.28f), prAccent.copy(alpha = 0.16f), Color.Transparent)
+                                    listOf(highlight.copy(alpha = 0.28f), prAccent.copy(alpha = 0.16f), Color.Transparent)
                                 )
                             )
                             .padding(horizontal = 22.dp, vertical = 26.dp)
                     ) {
-                        Icon(Icons.Rounded.EmojiEvents, "New PR", tint = CyberColors.GoldTrophy, modifier = Modifier.size(72.dp))
+                        Icon(Icons.Rounded.EmojiEvents, "New PR", tint = highlight, modifier = Modifier.size(72.dp))
                         Spacer(Modifier.height(10.dp))
-                        Text("NEW PERSONAL RECORD", fontFamily = tokens.headerFontFamily, fontWeight = FontWeight.Black, fontSize = 23.sp, letterSpacing = 2.0.sp, textAlign = TextAlign.Center, color = CyberColors.GoldTrophy)
-                        Text("RECORD SHATTERED", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp, letterSpacing = 3.0.sp, color = prAccent)
+                        Text("NEW PERSONAL RECORD", fontFamily = tokens.headerFontFamily, fontWeight = FontWeight.Black, fontSize = 23.sp, letterSpacing = 2.0.sp, textAlign = TextAlign.Center, color = highlight)
+                        Text(if (pr.exerciseDone) "EXERCISE CRUSHED" else subtitle, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 11.sp, letterSpacing = 3.0.sp, color = scheme.onSurfaceVariant)
                         Spacer(Modifier.height(14.dp))
-                        Text(pr.exerciseName.uppercase(), fontFamily = tokens.headerFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, textAlign = TextAlign.Center, color = Color.White)
+                        Text(pr.exerciseName.uppercase(), fontFamily = tokens.headerFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, textAlign = TextAlign.Center, color = scheme.onSurface)
                         Spacer(Modifier.height(4.dp))
-                        Text(pr.setLabel, fontFamily = tokens.numberFontFamily, fontWeight = FontWeight.Black, fontSize = 26.sp, color = CyberColors.GoldTrophy)
+                        Text(pr.setLabel, textAlign = TextAlign.Center, fontFamily = tokens.numberFontFamily, fontWeight = FontWeight.Black, fontSize = 19.sp, color = scheme.onSurface)
                         if (pr.est1RmLabel.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
                             Surface(
                                 shape = tokens.chipShape,
-                                color = CyberColors.GoldTrophy.copy(alpha = 0.18f),
-                                border = BorderStroke(1.5.dp, CyberColors.GoldTrophy)
+                                color = highlight.copy(alpha = 0.18f),
+                                border = BorderStroke(1.5.dp, highlight)
                             ) {
-                                Text("EST. 1RM // ${pr.est1RmLabel}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 12.sp, color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
+                                Text("EST. 1RM // ${pr.est1RmLabel}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black, fontSize = 12.sp, color = scheme.onSurface, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
                             }
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("TAP ANYWHERE TO CONTINUE", fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.4.sp, color = Color.White.copy(alpha = 0.65f))
+                        Text("TAP ANYWHERE TO CONTINUE", fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.4.sp, color = scheme.onSurface.copy(alpha = 0.65f))
                     }
                 }
             }

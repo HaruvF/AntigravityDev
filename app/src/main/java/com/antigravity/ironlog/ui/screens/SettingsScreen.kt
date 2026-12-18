@@ -111,6 +111,7 @@ fun SettingsScreen(
     onSetCompletionAnimationsEnabled: (Boolean) -> Unit,
     onSetCompletionAnimationMode: (CompletionAnimationMode) -> Unit,
     onToggleCompletionAnimation: (SetCompletionAnimationStyle) -> Unit,
+    onSetRestSound: (String) -> Unit,
     onSetSoundEffectsEnabled: (Boolean) -> Unit,
     onSetWeeklySummaryDayOfWeek: (Int) -> Unit,
     onOpenWeeklySummaryNow: () -> Unit,
@@ -291,7 +292,7 @@ fun SettingsScreen(
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = "MUTE ALL SOUNDS",
+                                    text = "SOUND EFFECTS",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -304,12 +305,45 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.width(8.dp))
                         Switch(
-                            checked = !preferences.soundEffectsEnabled,
-                            onCheckedChange = { onSetSoundEffectsEnabled(!it) }
+                            checked = preferences.soundEffectsEnabled,
+                            onCheckedChange = { onSetSoundEffectsEnabled(it) }
                         )
                     }
 
                     if (preferences.soundEffectsEnabled) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("REST TIMER SOUND", style = MaterialTheme.typography.labelLarge)
+                        var choosingTone by remember { mutableStateOf(false) }
+                        val tone = ThemeSoundEngine.RestTone.entries.firstOrNull { it.key == preferences.restSound }
+                            ?: ThemeSoundEngine.RestTone.BELL
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CyberOutlinedButton(onClick = { choosingTone = true }, modifier = Modifier.weight(1f)) {
+                                Text(tone.label)
+                            }
+                            androidx.compose.material3.TextButton(onClick = {
+                                scope.launch { ThemeSoundEngine.timerCue(context, tone.key) }
+                            }) { Text("Preview") }
+                        }
+                        if (choosingTone) {
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { choosingTone = false },
+                                title = { Text("Rest timer sound") },
+                                text = {
+                                    Column {
+                                        ThemeSoundEngine.RestTone.entries.forEach { option ->
+                                            androidx.compose.material3.TextButton(onClick = {
+                                                onSetRestSound(option.key)
+                                                scope.launch { ThemeSoundEngine.timerCue(context, option.key) }
+                                                choosingTone = false
+                                            }) { Text(if (option == tone) "✓  " + option.label else option.label) }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(onClick = { choosingTone = false }) { Text("Cancel") }
+                                }
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

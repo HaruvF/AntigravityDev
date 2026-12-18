@@ -19,7 +19,7 @@ import com.antigravity.ironlog.viewmodel.RestTimerState
 
 /**
  * Manages:
- * 1. Ongoing rest notification showing workout name, elapsed time,
+ * 1. Ongoing rest notification showing workout name,
  *    next set (exercise, weight, reps), and a depleting progress bar for active rest timers.
  * 2. Rest completion alert cleared when the log changes or another rest starts.
  */
@@ -39,7 +39,7 @@ object WorkoutNotificationManager {
             "Active Workout Status",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Live workout progress, elapsed time, next set, and depleting rest timer bar"
+            description = "Live workout progress, next set, and depleting rest timer bar"
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
@@ -109,9 +109,6 @@ object WorkoutNotificationManager {
         ensureChannels(context)
         if (!canPostNotifications(context)) return
 
-        val elapsedSec = ((System.currentTimeMillis() - activeWorkout.workout.startedAtEpochMs) / 1000L)
-            .coerceAtLeast(0L)
-        val elapsedStr = StatsCalculator.formatDuration(elapsedSec)
         val nextSetLine = formatNextSetLine(activeWorkout, weightUnit)
 
         val isResting = restTimerState.isVisible && restTimerState.remainingSeconds > 0 && restTimerState.totalSeconds > 0
@@ -119,7 +116,7 @@ object WorkoutNotificationManager {
             cancelActiveWorkoutNotification(context)
             return
         }
-        val title = "${activeWorkout.workout.name} • $elapsedStr"
+        val title = activeWorkout.workout.name
         val restClock = String.format(java.util.Locale.US, "%d:%02d",
             restTimerState.remainingSeconds / 60, restTimerState.remainingSeconds % 60)
         val body = "Rest $restClock • $nextSetLine"
