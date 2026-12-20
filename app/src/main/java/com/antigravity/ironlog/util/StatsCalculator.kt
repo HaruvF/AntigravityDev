@@ -347,7 +347,7 @@ object StatsCalculator {
 
         return WorkoutStatsSummary(
             totalWorkouts = totalWorkouts,
-            totalCompletedSets = totalCompletedSets,
+            totalCompletedSets = completedWorkouts.sumOf { it.performedSetCount },
             discardedOutlierCount = outliers.size,
             totalVolumeKg = totalVolumeKg,
             averageDurationMinutes = avgDurationMin,

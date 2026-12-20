@@ -161,7 +161,7 @@ class BodyAndOverloadTest {
     }
 
     @Test
-    fun overloadEngine_generatesAggressiveRpe11Suggestions() {
+    fun overloadEngine_waitsForStagnationAndResetsOnProgress() {
         val session = WorkoutWithSets(
             workout = WorkoutEntity(1, "Push", startedAtEpochMs = 1_700_000_000_000L, finishedAtEpochMs = 1_700_003_600_000L, durationSeconds = 3600),
             sets = listOf(
@@ -171,7 +171,17 @@ class BodyAndOverloadTest {
             )
         )
 
-        val suggestions = ProgressiveOverloadEngine.generateSuggestions(listOf(session))
+        fun repeatSession(day: Long, sets: List<ExerciseSetEntity> = session.sets) =
+            session.copy(workout = session.workout.copy(id = day, startedAtEpochMs = session.workout.startedAtEpochMs + day),
+                sets = sets.map { it.copy(workoutId = day, id = it.id + 10 * day) })
+        fun targets(vararg history: WorkoutWithSets) = ProgressiveOverloadEngine.generateSuggestions(history.toList())
+        assertTrue(targets(session).isEmpty())
+        val repeat = repeatSession(2)
+        assertTrue(targets(session, repeat, repeatSession(3, session.sets.map { it.copy(weightKg = 82.5) })).isEmpty())
+        assertTrue(targets(session, repeat, repeatSession(3, session.sets.map { if (it.setNumber == 3) it.copy(reps = 11) else it })).isEmpty())
+        assertTrue(targets(session, repeatSession(2, session.sets.take(2))).isEmpty())
+        assertTrue(targets(session, repeat, repeatSession(3)).isNotEmpty())
+        val suggestions = targets(session, repeat)
         val bench = suggestions.first { it.exerciseName == "Barbell Bench Press" }
         assertEquals(SuggestionActionType.INCREASE_WEIGHT, bench.actionType)
         assertEquals(82.5, bench.suggestedWeightKg, 0.001)
@@ -252,12 +262,8 @@ class BodyAndOverloadTest {
         )
 
         val suggestions = ProgressiveOverloadEngine.generateSuggestions(listOf(olderPrSession, latestSession))
-        val bench = suggestions.first { it.exerciseName == "Barbell Bench Press" }
-        // Must base next target on the 85kg x 6 recent working sets, NOT the older 110kg PR!
-        assertEquals(85.0, bench.lastWeightKg, 0.001)
-        assertEquals(6, bench.lastAvgReps)
-        assertEquals(85.0, bench.suggestedWeightKg, 0.001)
-        assertEquals(7, bench.suggestedReps)
+        // A change of load is not a plateau.
+        assertTrue(suggestions.isEmpty())
 
         // StatsCalculator & ExerciseGuidanceEngine must also track and use last session (85kg x 6), not 110kg PR
         val stats = StatsCalculator.calculate(listOf(olderPrSession, latestSession))
@@ -334,7 +340,9 @@ class BodyAndOverloadTest {
             )
         )
 
-        val suggestions = ProgressiveOverloadEngine.generateSuggestions(listOf(workout))
+        val previous = workout.copy(workout = workout.workout.copy(id = 9, startedAtEpochMs = ts - 86_400_000),
+            sets = workout.sets.map { it.copy(workoutId = 9, id = it.id + 100) })
+        val suggestions = ProgressiveOverloadEngine.generateSuggestions(listOf(workout, previous), nowEpochMs = ts + 3600_000)
         val types = suggestions.map { it.actionType }.toSet()
         assertTrue("Coach should produce multiple strategy variations, got $types", types.size >= 4)
         assertTrue(SuggestionActionType.AMRAP_FINISHER in types)

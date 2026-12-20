@@ -83,14 +83,7 @@ object ProgressiveOverloadEngine {
         suggestions.firstOrNull { normalizeExerciseTokens(it.exerciseName) == targetTokens }
             ?.let { return it }
 
-        val equipmentWords = setOf("barbell", "dumbbell", "cable", "machine", "smith", "kettlebell", "band", "bodyweight")
-        val targetCore = targetTokens - equipmentWords
-        if (targetCore.size >= 2) {
-            suggestions.firstOrNull { sug ->
-                val sugCore = normalizeExerciseTokens(sug.exerciseName) - equipmentWords
-                sugCore == targetCore
-            }?.let { return it }
-        }
+        // Never borrow a plateau from a different equipment variation.
         return null
     }
 
@@ -115,6 +108,7 @@ object ProgressiveOverloadEngine {
             val startedAt: Long,
             val muscleGroup: MuscleGroup,
             val workingWeightKg: Double,
+            val workingTotalReps: Int,
             val workingAvgReps: Int,
             val workingMaxReps: Int,
             val workingMinReps: Int,
@@ -152,6 +146,7 @@ object ProgressiveOverloadEngine {
                                 startedAt = workout.workout.startedAtEpochMs,
                                 muscleGroup = group,
                                 workingWeightKg = topWeight,
+                                workingTotalReps = workingSets.sumOf { it.reps },
                                 workingAvgReps = avgReps,
                                 workingMaxReps = maxReps,
                                 workingMinReps = minReps,
@@ -164,9 +159,18 @@ object ProgressiveOverloadEngine {
 
         val suggestions = mutableListOf<OverloadSuggestion>()
 
+        // Compare whole working sets so a one-rep gain cannot disappear in a rounded average.
+        fun stalled(newer: ExerciseSessionSnapshot, older: ExerciseSessionSnapshot) =
+            abs(newer.workingWeightKg - older.workingWeightKg) < 0.001 &&
+                newer.workingSetCount == older.workingSetCount &&
+                newer.workingTotalReps <= older.workingTotalReps &&
+                newer.workingMaxReps <= older.workingMaxReps
+
         for ((exerciseName, sessions) in historyByExercise) {
             val latest = sessions.first()
-            val prev = sessions.getOrNull(1)
+            val prev = sessions.getOrNull(1) ?: continue
+            if (!stalled(latest, prev)) continue
+            val thirdFlatSession = sessions.getOrNull(2)?.let { stalled(prev, it) } == true
             val catalogEntry = catalogLookup[exerciseName.lowercase(Locale.US)]
             val lowerName = exerciseName.lowercase(Locale.US)
             val isCompound = catalogEntry?.isCompound ?: (
@@ -191,10 +195,6 @@ object ProgressiveOverloadEngine {
             }
 
             // Smart trend signals from last 2 sessions + intra-session rep spread
-            val isStalled = prev != null &&
-                abs(latest.workingWeightKg - prev.workingWeightKg) <= 0.5 &&
-                latest.workingAvgReps <= prev.workingAvgReps &&
-                latest.workingWeightKg > 0.0
             val hadHighFatigueDrop = latest.workingSetCount >= 3 &&
                 latest.workingMaxReps >= 6 &&
                 (latest.workingMaxReps - latest.workingMinReps) >= 4
@@ -203,7 +203,7 @@ object ProgressiveOverloadEngine {
             val easyRpe = latest.avgRpe != null && latest.avgRpe <= 7.0
 
             val basePriority = (if (isCompound) 70 else 45) +
-                (if (isStalled) 20 else 0) +
+                (if (thirdFlatSession) 30 else 20) +
                 (if (latest.workingAvgReps >= weightUpRepThreshold) 15 else 0)
 
             // === RPE 11 MODE: ALL-OUT FAILURE PROTOCOL ===
@@ -277,7 +277,7 @@ object ProgressiveOverloadEngine {
                 }
 
                 // 3. Smart Plateau Breaker (stalled 2+ consecutive sessions at same weight/reps)
-                isStalled && isCompound && latest.workingWeightKg >= 40.0 && latest.workingSetCount >= 3 -> {
+                latest.workingAvgReps < weightUpRepThreshold && isCompound && latest.workingWeightKg >= 40.0 && latest.workingSetCount >= 3 -> {
                     val topWeight = roundToPlateStep(latest.workingWeightKg + baseIncrementKg)
                     val backOffWeight = roundToPlateStep(latest.workingWeightKg * 0.90)
                     val topReps = (latest.workingAvgReps - 1).coerceAtLeast(3)
@@ -302,7 +302,7 @@ object ProgressiveOverloadEngine {
                     )
                 }
 
-                isStalled && !isCompound -> {
+                !isCompound && latest.workingSetCount >= 3 && latest.workingAvgReps < weightUpRepThreshold -> {
                     val targetReps = latest.workingAvgReps + 2
                     OverloadSuggestion(
                         exerciseName = exerciseName,

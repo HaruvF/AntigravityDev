@@ -13,14 +13,14 @@ class LiftingMathTest {
         assertEquals(20.0,LiftingMath.load(10.0,prefs).total,0.001)
         assertEquals(70.0,LiftingMath.load(300.0,prefs).total,0.001)
         assertTrue(LiftingMath.warmups(20.0,prefs).isEmpty())
-        assertEquals(listOf(20.0 to 8, 40.0 to 8, 60.0 to 5, 80.0 to 5),
+        assertEquals(listOf(20.0 to 12, 40.0 to 8, 60.0 to 5, 80.0 to 5),
             LiftingMath.warmups(100.0, Equipment()))
     }
 
     @Test fun rampAdaptsToEquipmentAndSkipsDuplicateOrWorkingLoads() {
         assertEquals(listOf(15.0, 60.0, 90.0, 120.0),
             LiftingMath.warmups(150.0, Equipment(barKg = 15.0)).map { it.first })
-        assertEquals(listOf(20.0 to 8), LiftingMath.warmups(22.5, Equipment()))
+        assertEquals(listOf(20.0 to 12), LiftingMath.warmups(22.5, Equipment()))
         assertEquals(listOf(5.0, 10.0, 15.0, 20.0),
             LiftingMath.warmups(25.0, Equipment(), false).map { it.first })
         assertTrue(LiftingMath.warmups(0.0, Equipment(), false).isEmpty())
@@ -28,10 +28,23 @@ class LiftingMathTest {
     @Test fun rampWithBackoffsSurvivesTemplateRoundTrip() {
         val plan = LiftingMath.rampPlan(100.0, 6, Equipment(), true, true)
         assertEquals(listOf(20.0,40.0,60.0,80.0,100.0,85.0,85.0), plan.map { it.weightKg })
-        assertEquals(listOf(8,8,5,5,6,6,6), plan.map { it.reps })
+        assertEquals(listOf(12,8,5,5,6,6,6), plan.map { it.reps })
         assertEquals(listOf(1,1,1,1,2,4,4), plan.map { it.tags })
         val helper = com.antigravity.ironlog.util.TemplateDefaultsHelper
         assertEquals(plan, helper.decodeSetPlans(helper.encodeSetPlans(plan), 3, 5, 0.0))
+    }
+
+    @Test fun warmupRestAndPerformedTotals() {
+        val plan = LiftingMath.rampPlan(100.0, 5, Equipment(), true, false)
+        assertEquals(listOf(12, 8, 5, 5, 5, 5, 5), plan.map { it.reps })
+        val rows = plan.mapIndexed { i, p -> set.copy(id = i + 1L, setNumber = i + 1,
+            tags = p.tags, weightKg = p.weightKg, reps = p.reps, isCompleted = i < 6) }
+        assertEquals(listOf(90, 90, 90, 120, 120, 120, 120), rows.map { LiftingMath.restSeconds(it, rows, 120) })
+        val workout = WorkoutWithSets(WorkoutEntity(1, "Legs", startedAtEpochMs = 1), rows)
+        assertEquals(6, workout.performedSetCount)
+        assertEquals(2, workout.completedSets.size)
+        assertEquals(1000.0, workout.totalVolumeKg, 0.001)
+        assertEquals(6, com.antigravity.ironlog.util.StatsCalculator.calculate(listOf(workout)).totalCompletedSets)
     }
 
     @Test fun straightSetsAndUnusableLoads() {

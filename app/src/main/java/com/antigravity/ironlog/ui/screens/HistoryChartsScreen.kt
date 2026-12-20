@@ -932,7 +932,7 @@ private fun HistorySessionCard(
                 )
             }
             Text(
-                text = "${cleanSets.count { it.isCompleted }} sets",
+                text = "${session.performedSetCount} sets",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

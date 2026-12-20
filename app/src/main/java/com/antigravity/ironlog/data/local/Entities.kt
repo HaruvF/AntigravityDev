@@ -169,6 +169,10 @@ data class WorkoutWithSets(
     )
     val sets: List<ExerciseSetEntity>
 ) {
+    val performedSetCount: Int
+        get() = sets.count { it.isCompleted }
+
+    // Working sets only, for volume, PRs and training analytics.
     val completedSets: List<ExerciseSetEntity>
         get() = sets.filter { it.isCompleted && !it.isWarmup }
 

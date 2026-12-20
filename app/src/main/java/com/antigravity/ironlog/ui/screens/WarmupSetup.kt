@@ -28,7 +28,7 @@ internal fun TemplateSetup(
     if (exercise.isCompound) {
         WarmupPreview(previous ?: 0.0, unit, exercise.usesBar(), true, close) { plan ->
             add(TemplateExerciseDraft(exercise.name, MuscleGroup.fromNameOrDefault(exercise.muscleGroup),
-                plan.size, 5, plan.first { !it.isWarmup }.weightKg, plan))
+                plan.size, plan.first { !it.isWarmup }.reps, plan.first { !it.isWarmup }.weightKg, plan))
         }
         return
     }
@@ -52,7 +52,8 @@ internal fun WarmupPreview(
     weight: Double, unit: WeightUnit, barbell: Boolean, template: Boolean,
     close: () -> Unit, apply: (List<TemplateSetPlan>) -> Unit
 ) {
-    val reps = 5
+    var repInput by remember { mutableStateOf("5") }
+    val reps = repInput.toIntOrNull()?.takeIf { it in 1..999 }
     val prefs by LocalGym.current.equipment.collectAsState()
     val initial = unit.formatInput(weight).ifBlank { if (template) "0" else "" }
     var input by remember { mutableStateOf(initial) }
@@ -67,6 +68,9 @@ internal fun WarmupPreview(
                 OutlinedTextField(input, { input = it }, singleLine = true,
                     label = { Text("Top set weight (${unit.symbol})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(repInput, { if (it.length <= 3 && it.all(Char::isDigit)) repInput = it },
+                    singleLine = true, label = { Text("Top set reps") }, isError = reps == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 if (template) Text("Enter 0 for bodyweight.", style = MaterialTheme.typography.bodySmall)
                 if (template) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Checkbox(build, { build = it })
@@ -82,7 +86,7 @@ internal fun WarmupPreview(
                     }
                 }
                 if (!template) Text("Replaces the planned sets for this exercise.", style = MaterialTheme.typography.bodySmall)
-                if (top != null) key(top, prefs, build, backoffs, drop) {
+                if (top != null && reps != null) key(top, reps, prefs, build, backoffs, drop) {
                     val plan by produceState<List<TemplateSetPlan>?>(null) {
                         value = withContext(Dispatchers.Default) {
                             if (build) LiftingMath.rampPlan(top, reps, prefs, barbell, backoffs, drop)

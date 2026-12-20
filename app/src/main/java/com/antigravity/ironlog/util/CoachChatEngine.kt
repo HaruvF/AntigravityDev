@@ -535,7 +535,7 @@ object CoachChatEngine {
                 return CoachChatMessage(
                     id = now,
                     isUser = false,
-                    text = "Log or import your first workout and I'll calculate exact next-session targets and RPE % loads for every lift.",
+                    text = "I’ll suggest a target when the same lift stalls for two sessions.",
                     quickReplies = sanitizeQuickReplies(listOf("Build a 1RM peaking workout", "How do I improve my squat?", "Check my RPE % targets"))
                 )
             }

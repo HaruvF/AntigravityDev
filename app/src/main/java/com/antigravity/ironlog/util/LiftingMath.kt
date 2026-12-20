@@ -62,7 +62,7 @@ object LiftingMath {
 
     fun warmups(target: Double, prefs: Equipment, barbell: Boolean = true): List<Pair<Double, Int>> {
         if (!target.isFinite() || target <= 0) return emptyList()
-        return listOf(0.2 to 8, 0.4 to 8, 0.6 to 5, 0.8 to 5).mapIndexed { i, (fraction, reps) ->
+        return listOf(0.2 to 12, 0.4 to 8, 0.6 to 5, 0.8 to 5).mapIndexed { i, (fraction, reps) ->
             val weight = when {
                 barbell && i == 0 -> prefs.barKg
                 barbell -> load(target * fraction, prefs).total
@@ -77,7 +77,9 @@ object LiftingMath {
         if (ramp.isEmpty()) return emptyList()
         val lighter = round(top * (100 - drop) * 10.0) / 1000.0
         if (backoffs && (lighter <= 0 || lighter >= top || (barbell && lighter < prefs.barKg))) return emptyList()
-        return ramp.map { (kg, n) -> TemplateSetPlan(n, kg, true) } + List(3) { i ->
+        return ramp.mapIndexed { index, (kg, n) ->
+            TemplateSetPlan(if (index >= 3) minOf(n, reps) else n, kg, true)
+        } + List(3) { i ->
             when {
                 !backoffs -> TemplateSetPlan(reps, top)
                 i == 0 -> TemplateSetPlan(reps, top, workTag = TOP)
@@ -99,6 +101,15 @@ object LiftingMath {
                 rows.sortedBy { it.setNumber }.zip(prior).forEach { (now, old) -> put(now.id, old) }
             }
         }
+    }
+
+    fun restSeconds(set: ExerciseSetEntity, sets: List<ExerciseSetEntity>, regular: Int): Int {
+        if (!set.isWarmup) return regular
+        val earlier = sets.count {
+            it.exerciseName == set.exerciseName && it.exerciseOrder == set.exerciseOrder &&
+                it.isWarmup && it.setNumber < set.setNumber
+        }
+        return if (earlier < 3) (regular * 0.75).roundToInt().coerceAtLeast(5) else regular
     }
 
     fun restAfter(set: ExerciseSetEntity, all: List<ExerciseSetEntity>): Boolean {

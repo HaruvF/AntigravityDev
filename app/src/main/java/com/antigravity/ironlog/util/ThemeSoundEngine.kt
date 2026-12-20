@@ -97,6 +97,7 @@ object ThemeSoundEngine {
 
     enum class RestTone(val key: String, val label: String, val resource: Int) {
         BELL("bell", "Boxing bell", R.raw.sfx_boxing_bell),
+        HORN("horn", "Race start horn", R.raw.sfx_race_horn),
         CYBER("cyber", "Cyberpunk zoom", R.raw.sfx_cyber_timer),
         POP("pop", "Pastel Pop chime", R.raw.sfx_pastel_timer),
         METAL("metal", "Heavy Metal reverb", R.raw.sfx_metal_timer),

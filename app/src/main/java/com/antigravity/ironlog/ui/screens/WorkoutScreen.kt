@@ -462,7 +462,7 @@ private fun WorkoutTemplatesDashboard(
                     } else if (overloadSuggestions.isEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Log a workout for automatic targets, or open Coach Chat to build today's session.",
+                            text = "Coach suggests targets after two sessions without progress on the same lift.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2134,7 +2134,7 @@ private fun ActiveWorkoutContent(
                         )
                         SessionMetricPill(
                             label = "SETS",
-                            value = "${activeWorkout.completedSets.size}/${activeWorkout.sets.size}",
+                            value = "${activeWorkout.performedSetCount}/${activeWorkout.sets.size}",
                             modifier = Modifier.weight(1f)
                         )
                         SessionMetricPill(
@@ -2402,7 +2402,7 @@ private fun ActiveWorkoutContent(
             title = { Text(if (allDone) "All sets complete. Finish workout?" else "COMPLETE SESSION?") },
             text = {
                 Text(
-                    "Save \"${activeWorkout.workout.name}\" with ${activeWorkout.completedSets.size} completed sets (${weightUnit.format(activeWorkout.totalVolumeKg)})?"
+                    "Save \"${activeWorkout.workout.name}\" with ${activeWorkout.performedSetCount} completed sets (${weightUnit.format(activeWorkout.totalVolumeKg)})?"
                 )
             },
             confirmButton = {
@@ -2774,7 +2774,7 @@ private fun ExerciseCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "NEW LIFT // Log today's sets to unlock coach targets • Tap for cues",
+                            text = "Keep logging sets to track progress • Tap for cues",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)
@@ -2847,7 +2847,7 @@ private fun ExerciseCard(
                         )
                     } else {
                         InlineRestDivider(
-                            defaultRestSeconds = defaultRestSeconds,
+                            defaultRestSeconds = com.antigravity.ironlog.util.LiftingMath.restSeconds(set, sets, defaultRestSeconds),
                             onClick = { onStartRestAtSet(set.id) }
                         )
                     }

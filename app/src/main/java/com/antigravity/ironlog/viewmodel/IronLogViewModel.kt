@@ -875,7 +875,7 @@ class IronLogViewModel(
             _postWorkoutSummary.value = PostWorkoutSummaryData(
                 finishedWorkout = finishedSnapshot,
                 durationSeconds = finishedSnapshot.workout.durationSeconds,
-                completedSetsCount = completedSets.size,
+                completedSetsCount = finishedSnapshot.performedSetCount,
                 totalVolumeKg = finishedSnapshot.totalVolumeKg,
                 prsHitCount = completedSets.count { it.isPr },
                 workoutsThisWeek = totalThisWeek,
@@ -1009,14 +1009,13 @@ class IronLogViewModel(
         }
     }
 
+    private fun restFor(set: ExerciseSetEntity) = com.antigravity.ironlog.util.LiftingMath.restSeconds(
+        set, activeWorkout.value?.sets.orEmpty(), preferences.value.restSecondsForExercise(set.exerciseName)
+    )
+
     fun startRestTimerAtSet(setId: Long) {
-        val exerciseName = activeWorkout.value?.sets?.firstOrNull { it.id == setId }?.exerciseName
-        val restSec = if (exerciseName != null) {
-            preferences.value.restSecondsForExercise(exerciseName)
-        } else {
-            preferences.value.defaultRestSeconds
-        }
-        restTimerController.start(restSec, anchorSetId = setId)
+        val set = activeWorkout.value?.sets?.firstOrNull { it.id == setId } ?: return
+        restTimerController.start(restFor(set), anchorSetId = setId)
     }
 
     fun addSetForExercise(exerciseName: String, muscleGroup: MuscleGroup) {
@@ -1067,7 +1066,7 @@ class IronLogViewModel(
             if (saved.isPr) vibrateRestFinished(longArrayOf(0, 45, 50, 80, 60, 170))
             if (newCompleted && preferences.value.autoStartRestTimer &&
                 com.antigravity.ironlog.util.LiftingMath.restAfter(set, activeWorkout.value?.sets.orEmpty())) {
-                val restSec = preferences.value.restSecondsForExercise(set.exerciseName)
+                val restSec = restFor(saved)
                 restTimerController.start(restSec, anchorSetId = set.id)
             } else restTimerController.skip()
         }
