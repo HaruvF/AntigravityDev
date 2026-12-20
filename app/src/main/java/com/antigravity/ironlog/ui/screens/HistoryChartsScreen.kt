@@ -844,7 +844,7 @@ private fun HistorySessionCard(
         cleanSets.filter { it.isCompleted }.sumOf { it.weightKg * it.reps }
     }
     val groupedSets = remember(session.sets) {
-        session.sets.groupBy { it.exerciseName }
+        com.antigravity.ironlog.util.SessionRules.historyExercises(session.sets)
     }
     val prCount = remember(session.sets) {
         session.sets.count { it.isCompleted && it.isPr }

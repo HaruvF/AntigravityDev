@@ -5,6 +5,21 @@ import com.antigravity.ironlog.data.local.WorkoutWithSets
 import kotlin.math.abs
 
 object SessionRules {
+    fun historyExercises(sets: List<ExerciseSetEntity>): List<Pair<String, List<ExerciseSetEntity>>> =
+        sets.groupBy { it.exerciseName }.toList().sortedWith(
+            compareBy<Pair<String, List<ExerciseSetEntity>>> { (_, rows) ->
+                rows.filter { it.isCompleted }.mapNotNull { it.completedAtEpochMs }.minOrNull() ?: Long.MAX_VALUE
+            }.thenBy { (_, rows) -> rows.minOf { it.exerciseOrder } }
+                .thenBy { (_, rows) -> rows.minOf { it.id } }
+        )
+
+    // Rest countdowns and automatic expiry are not user activity.
+    fun activityKey(session: WorkoutWithSets): String {
+        val w = session.workout
+        val content = listOf(w.name, w.notes, session.sets.sortedBy { it.id })
+        return "${w.id}:${w.startedAtEpochMs}:${content.hashCode()}"
+    }
+
     private fun ExerciseSetEntity.backoff() = tags and LiftingMath.BACKOFF != 0
 
     fun backoffCount(remaining: Int, requested: Int?): Int =

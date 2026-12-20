@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleReminder(intent)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
@@ -29,6 +30,17 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
         setContent {
             IronLogApp(viewModel = viewModel)
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleReminder(intent)
+    }
+
+    private fun handleReminder(intent: android.content.Intent) {
+        if (intent.action == com.antigravity.ironlog.util.WorkoutReminder.ACTION) {
+            viewModel.gym.finishRequest.value = intent.getLongExtra("id", -1)
         }
     }
 

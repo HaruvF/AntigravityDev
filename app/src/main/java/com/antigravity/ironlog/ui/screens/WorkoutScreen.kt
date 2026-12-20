@@ -2294,6 +2294,12 @@ private fun ActiveWorkoutContent(
 
     val gymActions = LocalGym.current
     val sessionId = activeWorkout.workout.id
+    LaunchedEffect(gymActions, sessionId) {
+        gymActions.finishRequest.collect { requested ->
+            if (requested == sessionId) showFinishDialog = true
+            if (requested != null) gymActions.finishRequest.compareAndSet(requested, null)
+        }
+    }
     var pendingFinish by remember(sessionId) { mutableStateOf(false) }
     val latestPreferences by androidx.compose.runtime.rememberUpdatedState(preferences)
     LaunchedEffect(gymActions, sessionId, weightUnit) {

@@ -30,6 +30,32 @@ object WorkoutNotificationManager {
     private const val NOTIF_ID_ACTIVE_WORKOUT = 1101
     private const val NOTIF_ID_REST_DONE = 1102
 
+    private const val REMINDER_ID = 1103
+    private const val REMINDER_CHANNEL = "workout_inactivity"
+
+    fun dismissReminder(context: Context) {
+        NotificationManagerCompat.from(context).cancel(REMINDER_ID)
+    }
+
+    fun postReminder(context: Context, session: WorkoutWithSets) {
+        if (!canPostNotifications(context)) return
+        ensureChannels(context)
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction(WorkoutReminder.ACTION).putExtra("id", session.workout.id)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val open = PendingIntent.getActivity(context, REMINDER_ID, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL)
+            .setSmallIcon(R.drawable.rpe11_launcher_fg)
+            .setContentTitle("Finish workout?")
+            .setContentText(session.workout.name + " • Tap to review and finish")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
+        NotificationManagerCompat.from(context).notify(REMINDER_ID, notification)
+    }
+
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -57,6 +83,7 @@ object WorkoutNotificationManager {
             vibrationPattern = longArrayOf(0, 220, 100, 260)
         }
         nm.createNotificationChannel(restChannel)
+        nm.createNotificationChannel(NotificationChannel(REMINDER_CHANNEL, "Workout reminders", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     private fun canPostNotifications(context: Context): Boolean {

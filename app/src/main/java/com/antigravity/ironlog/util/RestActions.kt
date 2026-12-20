@@ -18,7 +18,8 @@ class RestActions : BroadcastReceiver() {
         val app = context.applicationContext as IronLogApplication
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                handle(app, intent.action.orEmpty(), intent.getLongExtra("id", -1))
+                if (intent.action == WorkoutReminder.ACTION) WorkoutReminder.checkDue(app)
+                else handle(app, intent.action.orEmpty(), intent.getLongExtra("id", -1))
             } finally { token.finish() }
         }
     }
@@ -54,6 +55,7 @@ class RestActions : BroadcastReceiver() {
                 } else dao.saveRest(id, null, 0, 0, null)
                 dao.getWorkout(id)
             } ?: return
+            if (type == ADD || type == SKIP) WorkoutReminder.observe(app, session, edited = true)
             val w = session.workout
             schedule(app, id, w.restEndsAt)
             val prefs = app.preferencesRepository.preferencesFlow.first()

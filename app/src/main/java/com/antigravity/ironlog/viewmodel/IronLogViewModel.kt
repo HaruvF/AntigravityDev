@@ -41,6 +41,8 @@ import com.antigravity.ironlog.util.CoachWorkoutBlueprint
 import com.antigravity.ironlog.util.DailyMaintenanceSummary
 import com.antigravity.ironlog.util.WorkoutPlans
 import com.antigravity.ironlog.util.RestActions
+import com.antigravity.ironlog.util.WorkoutReminder
+import com.antigravity.ironlog.util.SessionRules
 import com.antigravity.ironlog.util.OutlierFilter
 import com.antigravity.ironlog.util.OverloadSuggestion
 import com.antigravity.ironlog.util.ProgressiveOverloadEngine
@@ -63,6 +65,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -309,6 +312,7 @@ class IronLogViewModel(
                     database.workoutDao().saveRest(id, state.endsAt, state.totalSeconds,
                         if (state.isRunning) 0 else state.remainingSeconds, state.anchorSetId)
                     RestActions.schedule(getApplication(), id, state.endsAt)
+                    activeWorkout.value?.takeIf { it.workout.id == id }?.let { WorkoutReminder.observe(getApplication(), it, edited = true) }
                 }
             }
         },
@@ -326,6 +330,11 @@ class IronLogViewModel(
 
     init {
         WorkoutNotificationManager.ensureChannels(getApplication())
+        viewModelScope.launch(Dispatchers.IO) {
+            // Observe Room directly so the StateFlow's initial null cannot clear a restored alarm.
+            repository.activeWorkout.distinctUntilChangedBy { it?.let(SessionRules::activityKey) }
+                .collect { WorkoutReminder.observe(getApplication(), it) }
+        }
         viewModelScope.launch(Dispatchers.Default) {
             repository.ensureSeeded()
             refreshHealthSteps(showFeedback = false)
@@ -530,6 +539,7 @@ class IronLogViewModel(
     fun setExerciseRestSeconds(exerciseName: String, seconds: Int?) {
         viewModelScope.launch {
             preferencesRepository.setExerciseRestSeconds(exerciseName, seconds)
+            activeWorkout.value?.let { WorkoutReminder.observe(getApplication(), it, edited = true) }
             val msg = if (seconds == null) {
                 "Rest timer for $exerciseName reset to default"
             } else {

@@ -10,6 +10,30 @@ class SessionRulesTest {
     private fun row(n: Int, kg: Double, done: Boolean = false, tags: Int = 0) =
         ExerciseSetEntity(n.toLong(), 1, "Squat", "LEGS", n, 5, kg, isCompleted = done, tags = tags)
 
+    @Test fun historyUsesFirstCompletionThenSavedOrder() {
+        val squat = row(1, 100.0, true).copy(completedAtEpochMs = 300)
+        val bench = row(2, 80.0, true).copy(exerciseName = "Bench", exerciseOrder = 1, completedAtEpochMs = 100)
+        val curl = row(3, 10.0, true).copy(exerciseName = "Curl", exerciseOrder = 3)
+        val row = row(4, 60.0, true).copy(exerciseName = "Row", exerciseOrder = 2)
+        val groups = SessionRules.historyExercises(listOf(squat, curl, row, bench.copy(id = 5, completedAtEpochMs = 500), bench))
+        assertEquals(listOf("Bench", "Squat", "Row", "Curl"), groups.map { it.first })
+        assertEquals(2, groups.first().second.size)
+    }
+
+    @Test fun reminderTracksEditsAndCompletionButNotBackgroundTimerChanges() {
+        val w = WorkoutEntity(1, "Squat", startedAtEpochMs = 1)
+        val first = row(1, 60.0)
+        val session = WorkoutWithSets(w, listOf(first, row(2, 80.0)))
+        val key = SessionRules.activityKey(session)
+        assertEquals(key, SessionRules.activityKey(session.copy(workout = w.copy(restEndsAt = 900),
+            sets = session.sets.reversed())))
+        assertNotEquals(key, SessionRules.activityKey(session.copy(workout = w.copy(name = "Legs"))))
+        for (edit in listOf(first.copy(isCompleted = true), first.copy(weightKg = 62.5),
+            first.copy(reps = 6), first.copy(exerciseOrder = 3), first.copy(notes = "Pause"))) {
+            assertNotEquals(key, SessionRules.activityKey(session.copy(sets = listOf(edit, session.sets.last()))))
+        }
+    }
+
     @Test fun addSetDoesNotOverwriteRestOfSession() {
         val rows = listOf(row(1, 20.0, true, 1), row(2, 60.0, true), row(3, 70.0), row(4, 80.0), row(5, 50.0, tags = 4))
         val writes = SessionRules.addSetTargets(rows, 60.0, 5, 2)

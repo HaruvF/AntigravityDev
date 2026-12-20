@@ -114,6 +114,13 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     var pendingInspectExercise by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val finishRequest by viewModel.gym.finishRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(finishRequest) {
+        if (finishRequest != null) {
+            currentTab = SidebarTab.TEMPLATES
+            drawerState.close()
+        }
+    }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val fullScreenFx = remember { FullScreenEffectController() }

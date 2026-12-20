@@ -19,6 +19,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
 
     data class Completion(val set: ExerciseSetEntity, val exerciseDone: Boolean, val workoutDone: Boolean)
 
+    val finishRequest = MutableStateFlow<Long?>(null)
     val completions = MutableSharedFlow<Completion>(extraBufferCapacity = 8)
 
     suspend fun complete(id: Long, done: Boolean): ExerciseSetEntity? {

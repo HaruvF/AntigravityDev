@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -101,7 +102,7 @@ fun ProfileScreen(
     val tokens = LocalRpeThemeTokens.current
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showEditBfDialog by remember { mutableStateOf(false) }
-    var showEditLiftsDialog by remember { mutableStateOf(false) }
+    var editLiftIndex by remember { mutableStateOf<Int?>(null) }
     var showEditTrophiesDialog by remember { mutableStateOf(false) }
 
     val latestBio = measurements.firstOrNull()
@@ -304,24 +305,9 @@ fun ProfileScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        onClick = { showEditLiftsDialog = true },
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit top 3 lifts",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
                 }
-
+                Text("Tap a lift to replace it", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
 
                 showcasedLifts.forEachIndexed { idx, (label, pr) ->
@@ -334,7 +320,7 @@ fun ProfileScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().clickable { editLiftIndex = idx }.padding(vertical = 6.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -368,6 +354,9 @@ fun ProfileScreen(
                             )
                         }
                     }
+                }
+                if (showcasedLifts.size < 3) {
+                    TextButton(onClick = { editLiftIndex = showcasedLifts.size }) { Text("+ Add lift") }
                 }
             }
         }
@@ -517,15 +506,18 @@ fun ProfileScreen(
         )
     }
 
-    if (showEditLiftsDialog) {
-        SelectThreeExercisesDialog(
-            initialSelected = pinnedLiftNames,
+    editLiftIndex?.let { index ->
+        ReplaceLiftDialog(
+            current = pinnedLiftNames.getOrNull(index),
+            pinned = pinnedLiftNames,
             heaviestSets = heaviestSets,
             catalog = exerciseCatalog,
-            onDismiss = { showEditLiftsDialog = false },
-            onConfirm = { chosen ->
-                onUpdatePinnedLifts(chosen)
-                showEditLiftsDialog = false
+            onDismiss = { editLiftIndex = null },
+            onChoose = { name ->
+                val updated = pinnedLiftNames.take(3).toMutableList()
+                if (index in updated.indices) updated[index] = name else updated.add(name)
+                onUpdatePinnedLifts(updated)
+                editLiftIndex = null
             }
         )
     }
@@ -685,94 +677,53 @@ private fun BioStatTile(
 }
 
 @Composable
-private fun SelectThreeExercisesDialog(
-    initialSelected: List<String>,
+private fun ReplaceLiftDialog(
+    current: String?,
+    pinned: List<String>,
     heaviestSets: Map<String, ExerciseSetEntity>,
     catalog: List<ExerciseCatalogEntity>,
     onDismiss: () -> Unit,
-    onConfirm: (List<String>) -> Unit
+    onChoose: (String) -> Unit
 ) {
-    val selected = remember { mutableStateListOf<String>().apply { addAll(initialSelected.take(3)) } }
     var query by remember { mutableStateOf("") }
-
-    val allOptions = remember(heaviestSets, catalog) {
-        val prNames = heaviestSets.values.map { it.exerciseName }
-        val catNames = catalog.map { it.name }
-        (prNames + listOf("Bench Press", "Squat", "Deadlift") + catNames).distinct()
-    }
-
-    val searchText = query.trim()
-    val filtered by produceState(allOptions.take(50), allOptions, searchText) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val options by produceState<List<String>>(emptyList(), heaviestSets, catalog, pinned) {
         value = withContext(Dispatchers.Default) {
-            allOptions.asSequence().filter {
-                searchText.isEmpty() || com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(searchText, it)
-            }.take(50).toList()
+            val taken = pinned.map(StatsCalculator::profileKey).toSet()
+            (heaviestSets.values.map { it.exerciseName } + listOf("Bench Press", "Squat", "Deadlift") + catalog.map { it.name })
+                .distinctBy(StatsCalculator::profileKey).filterNot { StatsCalculator.profileKey(it) in taken }
         }
     }
-
+    val filtered by produceState(options, options, query) {
+        value = withContext(Dispatchers.Default) {
+            val text = query.trim()
+            if (text.isEmpty()) options else options.filter {
+                com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(text, it)
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose 3 Profile Lifts (${selected.size}/3)") },
+        title = { Text(if (current == null) "Add lift" else "Replace $current") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    value = query, onValueChange = { query = it },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    placeholder = { Text("Search lift...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = { Text("Search lifts") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 )
+                androidx.compose.runtime.LaunchedEffect(focus) { focus.requestFocus() }
                 LazyColumn(modifier = Modifier.height(260.dp)) {
-                    items(filtered) { name ->
-                        val isPicked = selected.any { it.equals(name, ignoreCase = true) }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (isPicked) {
-                                        selected.removeAll { it.equals(name, ignoreCase = true) }
-                                    } else if (selected.size < 3) {
-                                        selected.add(name)
-                                    }
-                                }
-                                .padding(vertical = 4.dp)
-                        ) {
-                            Checkbox(
-                                checked = isPicked,
-                                onCheckedChange = { checked ->
-                                    if (checked && selected.size < 3 && !isPicked) {
-                                        selected.add(name)
-                                    } else if (!checked) {
-                                        selected.removeAll { it.equals(name, ignoreCase = true) }
-                                    }
-                                }
-                            )
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    if (filtered.isEmpty() && query.isNotBlank()) item { Text("No matching lifts") }
+                    items(filtered, key = { it }) { name ->
+                        Text(name, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth().clickable { onChoose(name) }.padding(vertical = 15.dp))
                     }
                 }
             }
         },
-        confirmButton = {
-            Button(
-                enabled = selected.isNotEmpty(),
-                onClick = { onConfirm(selected.toList()) }
-            ) {
-                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
