@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -148,6 +149,7 @@ import java.time.LocalDate
 
 @Composable
 fun WorkoutScreen(
+    heaviestSets: Map<String, ExerciseSetEntity>,
     previousPlans: Map<String, List<TemplateSetPlan>>,
     activeWorkout: WorkoutWithSets?,
     templates: List<WorkoutTemplateWithExercises>,
@@ -198,6 +200,8 @@ fun WorkoutScreen(
 ) {
     if (activeWorkout == null) {
         WorkoutTemplatesDashboard(
+            heaviestSets = heaviestSets,
+            pinnedLifts = preferences.profilePinnedLifts,
             previousPlans = previousPlans,
             templates = templates,
             scheduledWorkouts = scheduledWorkouts,
@@ -259,6 +263,8 @@ fun WorkoutScreen(
 
 @Composable
 private fun WorkoutTemplatesDashboard(
+    heaviestSets: Map<String, ExerciseSetEntity>,
+    pinnedLifts: List<String>,
     previousPlans: Map<String, List<TemplateSetPlan>>,
     templates: List<WorkoutTemplateWithExercises>,
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
@@ -372,6 +378,10 @@ private fun WorkoutTemplatesDashboard(
                     }
                 }
             }
+        }
+
+        item(key = "lift_goals") {
+            LiftGoals(pinnedLifts, heaviestSets, exerciseCatalog, weightUnit)
         }
 
         // Interactive Workout Calendar (assign templates, repeat in +X days / whole month, copy week/month)
@@ -2072,6 +2082,23 @@ private fun ActiveWorkoutContent(
         }
     }
 
+    val sessionId = activeWorkout.workout.id
+    val context = androidx.compose.ui.platform.LocalContext.current
+    activeWorkout.workout.sourceTemplateId?.let { templateId ->
+        val prefs = remember { context.getSharedPreferences("next_workout_notes", 0) }
+        var note by remember(sessionId) { mutableStateOf(prefs.getString(templateId.toString(), null)) }
+        fun dismissNote() {
+            prefs.edit().remove(templateId.toString()).apply()
+            note = null
+        }
+        note?.let { message ->
+            AlertDialog(onDismissRequest = { dismissNote() },
+                title = { Text("Notes for " + activeWorkout.workout.name) },
+                text = { Text(message, Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = { TextButton(onClick = { dismissNote() }) { Text("Got it") } })
+        }
+    }
+    var completedLift by remember(sessionId) { mutableStateOf<String?>(null) }
     ExerciseOrderArea(
         names = groupedExercises.map { it.first },
         completed = groupedExercises.filter { it.third.all { row -> row.isCompleted } }.map { it.first }.toSet(),
@@ -2079,9 +2106,33 @@ private fun ActiveWorkoutContent(
         modifier = Modifier.fillMaxSize(),
         onMove = { from, to -> onMoveExercise(groupedExercises[from].first, to - from) }
     ) { drag, list ->
+        var extraSpace by remember(sessionId) { mutableStateOf(0.dp) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        LaunchedEffect(completedLift, groupedExercises) {
+            val name = completedLift ?: return@LaunchedEffect
+            val index = groupedExercises.indexOfFirst { it.first == name }
+            if (index < 0 || groupedExercises[index].third.any { !it.isCompleted }) return@LaunchedEffect
+            val next = (index + 1 until groupedExercises.size).firstOrNull { i ->
+                groupedExercises[i].third.any { !it.isCompleted }
+            }
+            if (next != null) {
+                val target = next + 1 // The workout header occupies item zero.
+                extraSpace = 0.dp
+                androidx.compose.runtime.withFrameNanos { }
+                list.scrollToItem(target)
+                val offset = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }?.offset ?: 0
+                if (offset > 0) {
+                    // A short final exercise needs enough trailing space to reach the top.
+                    extraSpace = with(density) { offset.toDp() }
+                    androidx.compose.runtime.withFrameNanos { }
+                    list.scrollToItem(target)
+                }
+            }
+            completedLift = null
+        }
         LazyColumn(
             state = list,
-            contentPadding = PaddingValues(14.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp + extraSpace),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -2293,7 +2344,6 @@ private fun ActiveWorkoutContent(
     }
 
     val gymActions = LocalGym.current
-    val sessionId = activeWorkout.workout.id
     LaunchedEffect(gymActions, sessionId) {
         gymActions.finishRequest.collect { requested ->
             if (requested == sessionId) showFinishDialog = true
@@ -2307,6 +2357,7 @@ private fun ActiveWorkoutContent(
             val set = completion.set
             if (set.workoutId != sessionId) return@collect
             pendingFinish = completion.workoutDone
+            if (completion.exerciseDone && !completion.workoutDone) completedLift = set.exerciseName
             if (!set.isPr) {
                 if (completion.exerciseDone) triggerSetCompleteAnimation(set.exerciseName)
                 return@collect

@@ -278,6 +278,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.TEMPLATES -> WorkoutScreen(
+                                heaviestSets = stats.heaviestSets,
                                 previousPlans = viewModel.previousPlans.collectAsStateWithLifecycle().value,
                                 activeWorkout = activeWorkout,
                                 templates = templates,
@@ -518,7 +519,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                         summary = summary,
                         weightUnit = preferences.weightUnit,
                         onSaveRpe = { setId, rpe -> viewModel.ratePostWorkoutHardestSetRpe(setId, rpe) },
-                        onDone = { viewModel.dismissPostWorkoutSummary() }
+                        onDone = { viewModel.dismissPostWorkoutSummary(it) }
                     )
                 }
 

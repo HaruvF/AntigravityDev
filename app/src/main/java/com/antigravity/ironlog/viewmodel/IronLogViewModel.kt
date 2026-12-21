@@ -906,10 +906,17 @@ class IronLogViewModel(
         }
     }
 
-    fun dismissPostWorkoutSummary() {
+    private val nextNotes = application.getSharedPreferences("next_workout_notes", 0)
+    private var pendingNote = ""
+
+    fun dismissPostWorkoutSummary(note: String) {
         val current = _postWorkoutSummary.value
         _postWorkoutSummary.value = null
         val finished = current?.finishedWorkout ?: return
+        pendingNote = note.trim()
+        finished.workout.sourceTemplateId?.let { id ->
+            nextNotes.edit().putString(id.toString(), pendingNote.ifEmpty { null }).apply()
+        }
         val source = workoutTemplates.value.firstOrNull { it.template.id == finished.workout.sourceTemplateId }
         if ((!current.wasFromTemplate && finished.sets.isNotEmpty()) ||
             (source != null && WorkoutPlans.changed(finished, source))) {
@@ -932,11 +939,12 @@ class IronLogViewModel(
             if (folderName.isNotBlank()) {
                 preferencesRepository.addTemplateFolder(folderName)
             }
-            repository.saveWorkoutAsTemplate(
+            val newId = repository.saveWorkoutAsTemplate(
                 source = source,
                 customTitle = customTitle,
                 folderName = folderName
             )
+            if (pendingNote.isNotEmpty()) nextNotes.edit().putString(newId.toString(), pendingNote).apply()
             val title = customTitle.trim().ifEmpty { source.workout.name }
             _snackbarMessages.emit("Saved \"$title\" as a template!")
         }

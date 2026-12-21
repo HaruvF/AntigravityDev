@@ -101,7 +101,9 @@ object ThemeSoundEngine {
         CYBER("cyber", "Cyberpunk zoom", R.raw.sfx_cyber_timer),
         POP("pop", "Pastel Pop chime", R.raw.sfx_pastel_timer),
         METAL("metal", "Heavy Metal reverb", R.raw.sfx_metal_timer),
-        VOICE("voice", "LET’S GO!!!", R.raw.sfx_rest_lets_go)
+        KART("kart", "Kart", R.raw.sfx_rest_kart),
+        VOICE("voice", "Let’s go", R.raw.sfx_rest_lets_go),
+        HYPE("hype", "Let’s fucking go", R.raw.sfx_rest_lets_fucking_go)
     }
 
     private var timerStream = 0
@@ -113,7 +115,12 @@ object ThemeSoundEngine {
         // A notification receiver can start the process before any activity loads the sound pool.
         kotlinx.coroutines.withTimeoutOrNull(1200L) {
             while (!synchronized(readyIds) { sample in readyIds }) kotlinx.coroutines.delay(25L)
-            playSample(SoundCue.TIMER_DONE, sample)
+            playSample(SoundCue.TIMER_DONE, sample, when (key) {
+                "kart" -> 4400L
+                "voice" -> 5900L
+                "hype" -> 4100L
+                else -> 1700L
+            })
         }
     }
 
@@ -123,7 +130,7 @@ object ThemeSoundEngine {
         playSample(cue, sampleId)
     }
 
-    private fun playSample(cue: SoundCue, sampleId: Int) {
+    private fun playSample(cue: SoundCue, sampleId: Int, duration: Long = 1200L) {
         val pool = soundPool ?: return
         val isReady = synchronized(readyIds) { sampleId in readyIds }
         if (!isReady) return
@@ -132,7 +139,7 @@ object ThemeSoundEngine {
             if (cue == SoundCue.TIMER_DONE || cue == SoundCue.PR_BLAST) {
                 if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                     handler.removeCallbacks(release)
-                    handler.postDelayed(release, if (cue == SoundCue.TIMER_DONE) 1700L else 1200L)
+                    handler.postDelayed(release, duration)
                 }
             }
             if (cue == SoundCue.TIMER_DONE && timerStream != 0) pool.stop(timerStream)

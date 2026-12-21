@@ -61,14 +61,17 @@ class LiftingMathTest {
         assertEquals(112.5,LiftingMath.estimate(set,"Brzycki"),0.001)
         assertTrue(LiftingMath.estimate(set.copy(rpe=8.0),"Epley") > LiftingMath.estimate(set,"Epley"))
     }
-    @Test fun roundsAndGhostsStayInSlot() {
+    @Test fun useLastOnlyForAddedOrFreeWorkoutLifts() {
         val a = set.copy(supersetGroupId="x")
         val b = a.copy(id=2, exerciseName="Bench")
         assertFalse(LiftingMath.restAfter(a,listOf(a,b)))
         assertTrue(LiftingMath.restAfter(b,listOf(a.copy(isCompleted=true),b)))
         val active = WorkoutWithSets(WorkoutEntity(2,"A", startedAtEpochMs=2,sourceTemplateId=7),listOf(set))
         val old = WorkoutWithSets(active.workout.copy(id=1,finishedAtEpochMs=1), listOf(set.copy(isCompleted=true)))
-        assertEquals(1,LiftingMath.ghosts(active,listOf(old)).size)
+        assertTrue(LiftingMath.ghosts(active, listOf(old), setOf("squat")).isEmpty())
+        assertEquals(1, LiftingMath.ghosts(active, listOf(old), setOf("bench")).size)
+        val free = active.copy(workout = active.workout.copy(sourceTemplateId = null))
+        assertEquals(1, LiftingMath.ghosts(free, listOf(old)).size)
         assertTrue(LiftingMath.ghosts(active,listOf(old.copy(workout=old.workout.copy(sourceTemplateId=10)))).isEmpty())
     }
 }

@@ -677,7 +677,7 @@ private fun BioStatTile(
 }
 
 @Composable
-private fun ReplaceLiftDialog(
+internal fun ReplaceLiftDialog(
     current: String?,
     pinned: List<String>,
     heaviestSets: Map<String, ExerciseSetEntity>,

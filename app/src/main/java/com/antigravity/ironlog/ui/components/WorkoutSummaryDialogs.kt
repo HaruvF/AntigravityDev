@@ -74,15 +74,16 @@ fun PostWorkoutSummaryDialog(
     summary: PostWorkoutSummaryData,
     weightUnit: WeightUnit,
     onSaveRpe: (setId: Long, rpe: Double) -> Unit,
-    onDone: () -> Unit
+    onDone: (String) -> Unit
 ) {
     val tokens = LocalRpeThemeTokens.current
+    var nextNote by androidx.compose.runtime.saveable.rememberSaveable(summary.finishedWorkout.workout.id) { mutableStateOf("") }
     var selectedRpe by remember(summary.finishedWorkout.workout.id) {
         mutableStateOf(summary.hardestSet?.rpe?.takeIf { it in 5.0..10.0 } ?: 0.0)
     }
 
     Dialog(
-        onDismissRequest = onDone,
+        onDismissRequest = { onDone(nextNote) },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -186,6 +187,15 @@ fun PostWorkoutSummaryDialog(
 
                 com.antigravity.ironlog.ui.screens.ShareCardButton(summary.finishedWorkout, weightUnit)
 
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = nextNote, onValueChange = { nextNote = it },
+                    label = { Text("Notes for next workout") },
+                    supportingText = { Text(if (summary.wasFromTemplate) "Shown next time you start this template."
+                        else "Shown next time if you save this workout as a template.") },
+                    modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4
+                )
+
                 // Hardest working set
                 summary.hardestSet?.let { hardest ->
                     Spacer(Modifier.height(14.dp))
@@ -234,7 +244,7 @@ fun PostWorkoutSummaryDialog(
                         if (target != null && selectedRpe in 5.0..10.0 && selectedRpe != target.rpe) {
                             onSaveRpe(target.id, selectedRpe)
                         }
-                        onDone()
+                        onDone(nextNote)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {

@@ -13,8 +13,10 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     private val notify: (String) -> Unit) {
     private val dao = db.workoutDao()
     val equipment = dao.equipment().map { it ?: Equipment() }.stateIn(scope, SharingStarted.Eagerly, Equipment())
-    val ghosts = combine(active, history) { current, previous ->
-        current?.let { LiftingMath.ghosts(it, previous) }.orEmpty()
+    val ghosts = combine(active, history, dao.observeTemplates()) { current, previous, templates ->
+        val names = templates.firstOrNull { it.template.id == current?.workout?.sourceTemplateId }
+            ?.exercises?.map { it.exerciseName.lowercase() }?.toSet()
+        current?.let { LiftingMath.ghosts(it, previous, names) }.orEmpty()
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     data class Completion(val set: ExerciseSetEntity, val exerciseDone: Boolean, val workoutDone: Boolean)

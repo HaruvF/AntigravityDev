@@ -88,17 +88,25 @@ object LiftingMath {
         }
     }
 
-    fun ghosts(active: WorkoutWithSets, history: List<WorkoutWithSets>): Map<Long, ExerciseSetEntity> {
-        val template = active.workout.sourceTemplateId ?: return emptyMap()
-        val past = history.filter { it.workout.sourceTemplateId == template && it.workout.finishedAtEpochMs != null }
+    fun ghosts(active: WorkoutWithSets, history: List<WorkoutWithSets>, templateNames: Set<String>? = null): Map<Long, ExerciseSetEntity> {
+        val fromTemplate = active.workout.sourceTemplateId != null
+        if (fromTemplate && templateNames == null) return emptyMap()
+        val eligible = active.sets.filterNot { set ->
+            set.isWarmup || set.isCompleted || (fromTemplate &&
+                (set.originalExercise ?: set.exerciseName).lowercase() in templateNames.orEmpty())
+        }
+        if (eligible.isEmpty()) return emptyMap()
+        val past = history.filter { it.workout.finishedAtEpochMs != null }
             .sortedByDescending { it.workout.finishedAtEpochMs }
         return buildMap {
-            active.sets.filterNot { it.isWarmup }.groupBy { it.exerciseOrder to it.exerciseName }.forEach { (slot, rows) ->
+            eligible.groupBy { it.exerciseName }.forEach { (name, pending) ->
                 val prior = past.firstNotNullOfOrNull { w ->
-                    w.completedSets.filter { it.exerciseOrder == slot.first && it.exerciseName == slot.second }
-                        .sortedBy { it.setNumber }.ifEmpty { null }
-                }.orEmpty()
-                rows.sortedBy { it.setNumber }.zip(prior).forEach { (now, old) -> put(now.id, old) }
+                    w.completedSets.filter { it.exerciseName.equals(name, true) }.sortedBy { it.setNumber }.ifEmpty { null }
+                } ?: return@forEach
+                val slots = active.sets.filter { !it.isWarmup && it.exerciseName == name }.sortedBy { it.setNumber }
+                pending.forEach { row ->
+                    prior.getOrNull(slots.indexOf(row))?.let { put(row.id, it) }
+                }
             }
         }
     }

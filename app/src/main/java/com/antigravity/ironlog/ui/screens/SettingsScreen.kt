@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -329,7 +330,7 @@ fun SettingsScreen(
                                 onDismissRequest = { choosingTone = false },
                                 title = { Text("Rest timer sound") },
                                 text = {
-                                    Column {
+                                    Column(Modifier.verticalScroll(rememberScrollState())) {
                                         ThemeSoundEngine.RestTone.entries.forEach { option ->
                                             androidx.compose.material3.TextButton(onClick = {
                                                 onSetRestSound(option.key)
