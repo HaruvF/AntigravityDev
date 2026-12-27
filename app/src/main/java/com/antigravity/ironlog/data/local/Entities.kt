@@ -56,8 +56,11 @@ data class ExerciseSetEntity(
     val originalExercise: String? = null,
     val originalMuscle: String? = null,
     val prMask: Int = 0,
-    val prDelta: Double = 0.0
+    val prDelta: Double = 0.0,
+    // Original prescription, never inferred retroactively from a mutable template.
+    val targetReps: Int? = null
 ) {
+    val missedTarget: Boolean get() = reps <= 0 || (targetReps != null && reps < targetReps)
     val isWarmup: Boolean get() = tags and 1 != 0
 }
 

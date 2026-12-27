@@ -109,10 +109,12 @@ object ProgressiveOverloadEngine {
             val muscleGroup: MuscleGroup,
             val workingWeightKg: Double,
             val workingTotalReps: Int,
+            val workingVolume: Double,
             val workingAvgReps: Int,
             val workingMaxReps: Int,
             val workingMinReps: Int,
             val workingSetCount: Int,
+            val constrained: Boolean,
             val avgRpe: Double?
         )
 
@@ -122,18 +124,17 @@ object ProgressiveOverloadEngine {
             .sortedByDescending { it.workout.startedAtEpochMs }
             .forEach { workout ->
                 workout.completedSets
-                    .filter { it.reps > 0 }
+                    .filter { it.tags and LiftingMath.VARIATIONS == 0 && !LiftingMath.assisted(it.exerciseName) }
                     .groupBy { it.exerciseName }
                     .forEach { (exerciseName, sets) ->
                         val bucket = historyByExercise.getOrPut(exerciseName) { mutableListOf() }
                         if (bucket.size >= 3) return@forEach // Keep up to last 3 sessions for smart trend detection
 
-                        val topWeight = sets.maxOf { it.weightKg }
+                        val valid = sets.filter { it.reps > 0 && it.weightKg.isFinite() }
+                        val topWeight = valid.maxOfOrNull { it.weightKg } ?: 0.0
                         val workingSets = if (topWeight > 0.0) {
-                            sets.filter { it.weightKg >= topWeight * 0.90 }.ifEmpty { sets }
-                        } else {
-                            sets
-                        }
+                            valid.filter { it.weightKg >= topWeight * 0.90 }
+                        } else valid.ifEmpty { sets }
                         val avgReps = workingSets.map { it.reps }.average().roundToInt().coerceAtLeast(1)
                         val maxReps = workingSets.maxOf { it.reps }
                         val minReps = workingSets.minOf { it.reps }
@@ -147,10 +148,12 @@ object ProgressiveOverloadEngine {
                                 muscleGroup = group,
                                 workingWeightKg = topWeight,
                                 workingTotalReps = workingSets.sumOf { it.reps },
+                                workingVolume = workingSets.sumOf { it.weightKg * it.reps },
                                 workingAvgReps = avgReps,
                                 workingMaxReps = maxReps,
                                 workingMinReps = minReps,
                                 workingSetCount = workingSets.size,
+                                constrained = sets.any { it.missedTarget || it.tags and LiftingMath.FAILURE != 0 },
                                 avgRpe = avgRpe
                             )
                         )
@@ -169,7 +172,11 @@ object ProgressiveOverloadEngine {
         for ((exerciseName, sessions) in historyByExercise) {
             val latest = sessions.first()
             val prev = sessions.getOrNull(1) ?: continue
-            if (!stalled(latest, prev)) continue
+            if (!stalled(latest, prev) || latest.constrained ||
+                latest.workingVolume + 0.0001 < prev.workingVolume ||
+                latest.workingTotalReps < prev.workingTotalReps ||
+                latest.workingMaxReps < prev.workingMaxReps ||
+                latest.workingMinReps < prev.workingMinReps) continue
             val thirdFlatSession = sessions.getOrNull(2)?.let { stalled(prev, it) } == true
             val catalogEntry = catalogLookup[exerciseName.lowercase(Locale.US)]
             val lowerName = exerciseName.lowercase(Locale.US)

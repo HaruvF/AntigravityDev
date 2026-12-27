@@ -44,7 +44,7 @@ object ExerciseGuidanceEngine {
     ): ExerciseGuidance {
         val n = exercise.name.lowercase(Locale.US)
         val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
-        val formula = StatsCalculator.selectOneRepMaxFormula(exercise.name, exercise)
+        val formula = StatsCalculator.selectOneRepMaxFormula(exercise.name)
 
         val tier = when {
             heavyCompoundKeywords.any { n.contains(it) } -> ExerciseLoadTier.HEAVY_COMPOUND
@@ -86,7 +86,7 @@ object ExerciseGuidanceEngine {
                     Triple(light, heavy, "Controlled hypertrophy load from your last session ($lastRef)")
                 }
             }
-            val safeHeavy = maxOf(rawHeavy, roundPlate(lastWeight))
+            val safeHeavy = if (userPr.allowIncrease) maxOf(rawHeavy, roundPlate(lastWeight)) else lastWeight
             val safeLight = if (rawLight >= safeHeavy) {
                 (safeHeavy - step).coerceAtLeast(1.25)
             } else {

@@ -55,9 +55,16 @@ object CsvWorkoutImporter {
         val setIdx = col("set", "set order")
         val weightKgIdx = col("weight (kg)")
         val weightLbIdx = col("weight (lb)", "weight (lbs)")
-        val weightGenericIdx = col("weight")
+        val weightGenericIdx = col("weight", "kg")
+        val unitIdx = col("unit")
+        val tagsIdx = col("tags", "tag mask")
+        val completedIdx = col("completed")
+        val targetIdx = col("target_reps")
+        val supersetIdx = col("superset")
+        val notesIdx = col("notes")
         val repsIdx = col("reps")
         val rpeIdx = col("rpe")
+        val rirIdx = col("rir")
         val setDurationIdx = col("duration (s)", "seconds")
         val workoutNotesIdx = col("workout notes")
 
@@ -90,6 +97,7 @@ object CsvWorkoutImporter {
             fun cell(index: Int): String =
                 if (index in row.indices) row[index].trim() else ""
 
+            if (cell(completedIdx).lowercase() in listOf("false", "0")) continue
             val dateRaw = cell(dateIdx)
             val exerciseName = cell(exerciseIdx)
             if (dateRaw.isEmpty() || exerciseName.isEmpty()) continue
@@ -104,7 +112,9 @@ object CsvWorkoutImporter {
             val tzRaw = cell(tzIdx)
             val workoutName = cell(workoutIdx).ifEmpty { "Workout" }
             val startedAtMs = parseTimestampMs(dateRaw, tzRaw, fallbackZoneId)
-            val workoutDurSec = parseWorkoutDurationSeconds(cell(workoutDurationIdx))
+            val workoutDurSec = if (headers.getOrNull(workoutDurationIdx) == "duration_min")
+                ((cell(workoutDurationIdx).toDoubleOrNull() ?: 0.0) * 60).toLong()
+            else parseWorkoutDurationSeconds(cell(workoutDurationIdx))
             val workoutNote = cell(workoutNotesIdx)
 
             val bucketKey = "$dateRaw|$workoutName"
@@ -124,10 +134,11 @@ object CsvWorkoutImporter {
             }
 
             val rawWeight = cell(effectiveWeightIdx).replace(',', '.').toDoubleOrNull() ?: 0.0
-            val weightKg = if (isPounds) WeightUnit.LB.toKg(rawWeight) else rawWeight
+            val weightKg = if (isPounds || cell(unitIdx).equals("lb", true)) WeightUnit.LB.toKg(rawWeight) else rawWeight
             val reps = cell(repsIdx).toDoubleOrNull()?.toInt() ?: 0
             val setDurSec = cell(setDurationIdx).toDoubleOrNull()?.toInt() ?: 0
-            val rpe = cell(rpeIdx).replace(',', '.').toDoubleOrNull()
+            val rpe = if (cell(rpeIdx).isNotBlank()) cell(rpeIdx).replace(',', '.').toDoubleOrNull()
+                else cell(rirIdx).replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..5.0 }?.let { 10.0 - it }
 
             // For timed bodyweight sets (e.g. Plank 60s), keep setDurSec and fallback reps=0
             val existingCountForEx = bucket.sets.count { it.exerciseName == exerciseName }
@@ -148,7 +159,11 @@ object CsvWorkoutImporter {
                     reps = reps.coerceAtLeast(0),
                     weightKg = weightKg.coerceAtLeast(0.0),
                     durationSeconds = setDurSec.coerceAtLeast(0),
-                    rpe = rpe,
+                    rpe = rpe?.takeIf { it.isFinite() },
+                    targetReps = cell(targetIdx).toIntOrNull()?.takeIf { it > 0 },
+                    tags = cell(tagsIdx).toIntOrNull() ?: 0,
+                    notes = cell(notesIdx),
+                    supersetGroupId = cell(supersetIdx).ifBlank { null },
                     isCompleted = true,
                     completedAtEpochMs = startedAtMs + workoutDurSec * 1000L
                 )
@@ -188,7 +203,7 @@ object CsvWorkoutImporter {
     ): Long {
         val ldt = dateFormats.firstNotNullOfOrNull { fmt ->
             runCatching { LocalDateTime.parse(dateRaw.trim(), fmt) }.getOrNull()
-        } ?: return System.currentTimeMillis()
+        } ?: java.time.LocalDate.parse(dateRaw.trim()).atTime(12, 0)
 
         val zone = resolveZone(tzRaw, fallbackZoneId)
         return ldt.atZone(zone).toInstant().toEpochMilli()

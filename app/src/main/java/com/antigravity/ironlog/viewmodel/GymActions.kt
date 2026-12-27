@@ -2,8 +2,8 @@ package com.antigravity.ironlog.viewmodel
 
 import androidx.room.withTransaction
 import com.antigravity.ironlog.data.local.*
+import com.antigravity.ironlog.util.WorkoutPlans
 import com.antigravity.ironlog.util.LiftingMath
-import com.antigravity.ironlog.util.StrengthAnalytics
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
@@ -27,7 +27,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     suspend fun complete(id: Long, done: Boolean): ExerciseSetEntity? {
         val result = db.withTransaction {
             val current = dao.findSet(id) ?: return@withTransaction null
-            if (current.isCompleted == done) return@withTransaction null
+            if (current.isCompleted == done || dao.activeById(current.workoutId) == null) return@withTransaction null
             val row = current.copy(isCompleted = done, completedAtEpochMs = if (done) System.currentTimeMillis() else null)
             val saved = saveRated(row)
             val remaining = if (done) dao.getWorkout(row.workoutId).sets.filterNot { it.isCompleted } else emptyList()
@@ -37,8 +37,8 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         return result?.set
     }
 
-    suspend fun editCompleted(id: Long, weight: Double, reps: Int) = db.withTransaction {
-        dao.findSet(id)?.let { saveRated(it.copy(weightKg = weight, reps = reps)) }
+    suspend fun editValues(id: Long, weight: Double, reps: Int) = db.withTransaction {
+        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps)) }
     }
 
     suspend fun rateFinished(id: Long, rpe: Double) = db.withTransaction {
@@ -46,11 +46,12 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     }
 
     private suspend fun saveRated(row: ExerciseSetEntity): ExerciseSetEntity {
-        val prior = if (row.isCompleted && !row.isWarmup) dao.priorSets(row.exerciseName, row.id, row.completedAtEpochMs ?: Long.MAX_VALUE) else emptyList()
-        val record = StrengthAnalytics.records(row, prior, equipment.value.formula)
-        val saved = row.copy(isPr = record.mask != 0, prMask = record.mask, prDelta = record.delta)
+        val saved = row.copy(isPr = false, prMask = 0, prDelta = 0.0)
+        val wasDone = dao.findSet(row.id)?.isCompleted == true
         dao.updateSet(saved)
-        return saved
+        if (!row.isCompleted && !wasDone) return saved
+        dao.refreshRecords(row.workoutId, row.exerciseName)
+        return dao.findSet(row.id) ?: saved
     }
 
     private fun edit(set: ExerciseSetEntity, action: suspend (List<ExerciseSetEntity>, ExerciseSetEntity) -> Unit) {
@@ -65,7 +66,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     }
 
     fun accept(set: ExerciseSetEntity, ghost: ExerciseSetEntity) = edit(set) { _, s ->
-        dao.updateSet(s.copy(weightKg = ghost.weightKg, reps = ghost.reps, rpe = ghost.rpe))
+        if (!s.isCompleted) dao.updateSet(WorkoutPlans.accept(s, ghost))
     }
 
     fun rate(set: ExerciseSetEntity, rpe: Double?) = edit(set) { _, s -> saveRated(s.copy(rpe = rpe)) }
@@ -86,7 +87,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
             }
             rows.forEach { dao.deleteSetById(it.id) }
             dao.insertSets(plan.mapIndexed { i, p ->
-                s.copy(id = 0, setNumber = i + 1, weightKg = p.weightKg, reps = p.reps, tags = p.tags,
+                s.copy(id = 0, setNumber = i + 1, weightKg = p.weightKg, reps = p.reps, targetReps = p.reps, tags = p.tags,
                     rpe = null, isPr = false, prMask = 0, prDelta = 0.0)
             })
         }
@@ -100,7 +101,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
             val old = remaining.getOrNull(i)
             val row = old ?: s.copy(id = 0, setNumber = rows.last().setNumber + i - remaining.size + 1,
                 isCompleted = false, completedAtEpochMs = null, isPr = false, prMask = 0, prDelta = 0.0)
-            val new = row.copy(weightKg = kg, reps = reps ?: row.reps, rpe = null, tags = ((old?.tags ?: 0) and 7.inv()) or LiftingMath.BACKOFF)
+            val new = row.copy(weightKg = kg, reps = reps ?: row.reps, targetReps = reps ?: row.reps, rpe = null, tags = ((old?.tags ?: 0) and 7.inv()) or LiftingMath.BACKOFF)
             if (old == null) dao.insertSet(new) else dao.updateSet(new)
         }
     }
@@ -109,10 +110,8 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         if (all.any { it.exerciseName.equals(name, true) }) { notify("Already in this workout"); return@edit }
         val rows = all.filter { it.exerciseName == s.exerciseName }
         if (rows.any { it.isCompleted }) { notify("Swap before completing a set."); return@edit }
-        rows.forEach { row ->
-            dao.updateSet(row.copy(exerciseName = name, muscleGroup = muscle,
-                originalExercise = row.originalExercise ?: row.exerciseName, originalMuscle = row.originalMuscle ?: row.muscleGroup))
-        }
+        val past = dao.replacementHistory(name)
+        WorkoutPlans.replace(rows, name, muscle, past).forEach { dao.updateSet(it) }
     }
 
     fun link(set: ExerciseSetEntity, other: String?) = edit(set) { all, s ->

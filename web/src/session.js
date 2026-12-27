@@ -14,8 +14,9 @@ export function fill(x, s, drop, step) {
   const count = pending.length === 1 ? 2 : Math.max(pending.length, 1);
   for (let i = 0; i < count; i++) {
     const t = pending[i];
-    if (t) Object.assign(t, { w, t: (t.t & ~7) | 4, rpe: null });
-    else x.sets.push(set(w, s.r, 4));
+    if (t)
+      Object.assign(t, { w, t: (t.t & ~7) | 4, targetReps: t.r, rpe: null });
+    else x.sets.push({ ...set(w, s.r, 4), targetReps: s.r });
   }
 }
 export function applyCount(x, { w, r }, count) {
@@ -25,8 +26,9 @@ export function applyCount(x, { w, r }, count) {
     .slice(work.indexOf(matches[0]) + 1)
     .filter((s) => !s.done && !matches.includes(s));
   for (let i = 0; i < count - matches.length; i++) {
-    if (pending[i]) Object.assign(pending[i], { w, r, rpe: null });
-    else x.sets.push(set(w, r));
+    if (pending[i])
+      Object.assign(pending[i], { w, r, targetReps: r, rpe: null });
+    else x.sets.push({ ...set(w, r), targetReps: r });
   }
 }
 export function effort(history) {
@@ -66,9 +68,8 @@ export function effort(history) {
   };
 }
 export function replacements(list, workout, focus, lookup, last) {
-  const others = workout.ex.slice(0, workout.ex.indexOf(focus));
-  const group = lookup.get(others.at(-1)?.name || focus.name)?.group;
-  const rank = (x) => (last.has(x.name) ? 2 : 0) + (x.group === group ? 1 : 0);
+  const group = lookup.get(focus.name)?.group;
+  const rank = (x) => (last.has(x.name) ? 1 : 0) + (x.group === group ? 2 : 0);
   return list
     .filter((x) => !workout.ex.some((y) => y.name === x.name))
     .sort((a, b) => rank(b) - rank(a));

@@ -482,7 +482,7 @@ class BodyAndOverloadTest {
         assertEquals(120.0, allTimePr!!.maxWeightKg, 0.001)
         assertEquals(100.0, lastYearPr!!.maxWeightKg, 0.001)
 
-        // Guidance must honor history (last session 100 kg x 6) so heavy suggested load is >= 100 kg
+        // The chart cutoff must not hide a decline from the previous 120 kg exposure.
         val benchCatalog = ExerciseCatalogEntity(
             name = "Barbell Bench Press",
             muscleGroup = MuscleGroup.CHEST.name,
@@ -491,7 +491,9 @@ class BodyAndOverloadTest {
         )
         val guide = ExerciseGuidanceEngine.buildGuidance(benchCatalog, 80.0, lastYearPr, WeightUnit.KG)
         assertEquals("85 kg", guide.lightLoadLabel)
-        assertEquals("102.5 kg", guide.heavyLoadLabel)
+        assertEquals("100 kg", guide.heavyLoadLabel)
+        assertEquals("102.5 kg", ExerciseGuidanceEngine.buildGuidance(benchCatalog, 80.0,
+            lastYearPr.copy(allowIncrease = true), WeightUnit.KG).heavyLoadLabel)
         assertTrue(guide.loadAdvice.contains("Last: 100 kg × 6"))
     }
 
@@ -772,10 +774,9 @@ class BodyAndOverloadTest {
                 )
             )
         )
-        val prIds = com.antigravity.ironlog.util.PrEvaluator.computeChronologicalPrSetIds(
-            completedWorkouts = listOf(historyWorkout, workout2, workout3),
-            catalogLookup = emptyMap()
-        )
+        val prIds = com.antigravity.ironlog.util.PrEvaluator.history(
+            listOf(historyWorkout, workout2, workout3), "Auto"
+        ).flatMap { it.sets }.filter { it.isPr }.map { it.id }
         assertTrue("Set 1 (105x5) keeps historical PR tag", 21L in prIds)
         assertFalse("Set 2 repeat (105x5) does NOT get PR tag", 22L in prIds)
         assertTrue("Set 3 (110x5) keeps historical PR tag", 23L in prIds)

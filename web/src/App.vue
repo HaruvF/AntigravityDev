@@ -54,7 +54,9 @@ import {
   working,
   volume,
   profile,
-  records,
+  refreshRecords,
+  prescribe,
+  useGhost,
   key,
   trophies,
   unlock,
@@ -62,16 +64,27 @@ import {
   templateEx,
 } from "./core";
 import { save } from "./storage";
-import { restore, csv } from "./backup";
+import { backup, restore, csv } from "./backup";
 import catalog from "./catalog.json";
 import presets from "./presets.json";
 import cues from "./cues.json";
-import { energy, coachPlan, phases } from "./native";
+import {
+  energy,
+  coachPlan,
+  phases,
+  progression,
+  replacementSets,
+} from "./native";
 import { importCsv, liftTrend } from "./history";
 import { phaseWeeks, streak } from "./core";
 import Anatomy from "./Anatomy.vue";
 const props = defineProps(["saved"]);
 const d = ref(props.saved || initial(copy(presets)));
+refreshRecords(d.value);
+watch(
+  () => d.value.formula,
+  () => refreshRecords(d.value),
+);
 const tab = ref("Train"),
   editing = ref(null),
   page = ref(""),
@@ -510,9 +523,10 @@ function create() {
   if (adding.value) setup(entry);
   else details(name);
 }
-const suggested = computed(
-  () =>
-    last.value.get(chosen.value?.name)?.sets.filter((s) => !(s.t & 1)) || [],
+const suggested = computed(() =>
+  swap.value && chosen.value
+    ? replacementSets(d.value.history, chosen.value.name)
+    : last.value.get(chosen.value?.name)?.sets.filter((s) => !(s.t & 1)) || [],
 );
 const proposed = computed(() => {
   if (!chosen.value) return [];
@@ -552,6 +566,7 @@ function setup(x, existing = false) {
 }
 function apply() {
   const item = { name: chosen.value.name, sets: copy(proposed.value) };
+  if (active.value) item.sets = item.sets.map(prescribe);
   if (rebuild.value) focus.value.sets = item.sets;
   else if (swap.value) {
     const i = workout.value.ex.indexOf(focus.value);
@@ -601,7 +616,7 @@ function toggleTag(bit) {
   if (s.t & bit) s.t ^= bit;
   else s.t = (bit < 8 ? s.t & ~7 : s.t) | bit;
   if (!s.done && bit === 2 && s.t & 2 && !s.r) s.r = 5;
-  if (s.done) delete s.pr;
+  if (s.done) refreshRecords(d.value);
 }
 function update(s, k, v) {
   if (!Number.isFinite(+v) || +v < 0) {
@@ -717,19 +732,18 @@ function complete(x, s, i) {
   x.expanded = false;
   if (s.done) {
     s.done = false;
-    delete s.pr;
+    delete s.completedAt;
+    refreshRecords(d.value);
     rest(0);
     return;
   }
   if (!s.r || s.r < 1 || s.w < 0)
     return message("Enter the reps you completed.");
   unlockSound();
-  s.pr = records(
-    { ...s, name: x.name },
-    [...allSets.value, ...working(workout.value)],
-    d.value.formula,
-  );
   s.done = true;
+  s.completedAt = Date.now();
+  s.pr = [];
+  refreshRecords(d.value);
   cue(s.pr.length ? "pr" : x.sets.every((v) => v.done) ? "complete" : "set");
   if (s.pr.length) {
     message("Personal record · " + s.pr.join(" + "));
@@ -760,6 +774,7 @@ function commit(mode) {
     target.value.ex = exercises;
     target.value.name = w.name;
   }
+  refreshRecords(d.value);
   const result = {
     id: w.id,
     name: w.name,
@@ -836,7 +851,7 @@ function download(type) {
   const json = type === "json";
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([json ? JSON.stringify(d.value) : csv(d.value.history)], {
+    new Blob([json ? backup(d.value) : csv(d.value.history)], {
       type: json ? "application/json" : "text/csv",
     }),
   );
@@ -861,6 +876,7 @@ async function importFile(e) {
       d.value.history = [...d.value.history, ...rows].sort(
         (a, b) => b.start - a.start,
       );
+      refreshRecords(d.value);
       unlock(d.value, stats.value);
       go("History");
       view.value = "Workout Log";
@@ -1002,16 +1018,20 @@ function dismissRest() {
 }
 const targets = computed(() => {
   const result = new Map();
+  const recent = new Map();
+  for (const w of d.value.history)
+    for (const x of w.ex) {
+      if (!recent.has(x.name)) recent.set(x.name, []);
+      if (recent.get(x.name).length < 2) recent.get(x.name).push(x);
+    }
   for (const [name, x] of last.value) {
     const work = x.sets.filter((s) => s.done && !(s.t & 1));
     if (!work.length) continue;
-    const up =
-      work.length >= 3 && work.every((s) => s.rpe && s.rpe <= 8 && !(s.t & 32));
+    const { up, add } = progression(recent.get(name), name);
     const sets = work.map((s) => ({
       w: s.w + (up && s.w ? d.value.step : 0),
       r: s.r,
     }));
-    const add = work.length <= 2 && !work.some((s) => s.t & 4);
     if (add) {
       const best = work.reduce((a, b) => (a.w >= b.w ? a : b));
       sets[0] = { w: best.w, r: best.r };
@@ -1045,21 +1065,18 @@ function applyTarget(x) {
   x.sets
     .filter((s) => !(s.t & 1))
     .forEach((s, i) => {
-      if (!s.done && targetsForLift[i]) Object.assign(s, targetsForLift[i]);
+      if (!s.done && targetsForLift[i])
+        Object.assign(s, prescribe(targetsForLift[i]));
     });
   message("Updated remaining working sets");
 }
 function deleteSession() {
   if (confirm("Delete this workout?")) {
     d.value.history = d.value.history.filter((w) => w.id !== summary.value.id);
+    refreshRecords(d.value);
     go("History");
     view.value = "Workout Log";
   }
-}
-function useGhost(s, g) {
-  s.w = g.w;
-  s.r = g.r;
-  s.rpe = g.rpe;
 }
 function linkNext() {
   const x = focus.value,
@@ -2509,7 +2526,10 @@ watch(page, () => window.scrollTo(0, 0));
             </button>
           </div>
           <label class="spread"
-            >RPE<select v-model="currentSet.rpe">
+            >RPE<select
+              v-model="currentSet.rpe"
+              @change="nextTick(() => refreshRecords(d))"
+            >
               <option :value="null">None</option>
               <option v-for="i in 11" :value="4.5 + i / 2">
                 {{ 4.5 + i / 2 }}

@@ -37,7 +37,7 @@ class SessionRulesTest {
     @Test fun addSetDoesNotOverwriteRestOfSession() {
         val rows = listOf(row(1, 20.0, true, 1), row(2, 60.0, true), row(3, 70.0), row(4, 80.0), row(5, 50.0, tags = 4))
         val writes = SessionRules.addSetTargets(rows, 60.0, 5, 2)
-        assertEquals(listOf(row(3, 60.0)), writes)
+        assertEquals(listOf(row(3, 60.0).copy(targetReps = 5)), writes)
         assertTrue(SessionRules.addSetTargets(rows + row(6, 60.0), 60.0, 5, 2).isEmpty())
         val inserted = SessionRules.addSetTargets(rows.take(2), 60.0, 5, 2).single()
         assertEquals(3, inserted.setNumber)

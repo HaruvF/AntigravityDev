@@ -22,9 +22,11 @@ import com.antigravity.ironlog.data.model.TemplateSetPlan
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.util.BodyMetricsCalculator
 import com.antigravity.ironlog.util.ExerciseDeduplicator
+import com.antigravity.ironlog.util.LiftingMath
 import com.antigravity.ironlog.util.PrEvaluator
 import com.antigravity.ironlog.util.WorkoutPlans
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
 import java.time.ZonedDateTime
 import java.util.Locale
 
@@ -35,6 +37,9 @@ class WorkoutRepository(
 
     val activeWorkout: Flow<WorkoutWithSets?> = dao.observeActiveWorkout()
     val completedWorkouts: Flow<List<WorkoutWithSets>> = dao.observeCompletedWorkouts()
+        .distinctUntilChanged().combine(dao.equipment()) { workouts, equipment ->
+            PrEvaluator.history(workouts, equipment?.formula ?: "Auto")
+        }.flowOn(Dispatchers.Default)
     val exerciseCatalog: Flow<List<ExerciseCatalogEntity>> = dao.observeExerciseCatalog()
     val workoutTemplates: Flow<List<WorkoutTemplateWithExercises>> = dao.observeTemplates()
     val bodyMeasurements: Flow<List<BodyMeasurementEntity>> = dao.observeBodyMeasurements()
@@ -68,7 +73,6 @@ class WorkoutRepository(
         dao.clearImportedEquipmentTags()
         seedDefaultTemplatesIfMissing()
         deduplicateExerciseDatabase()
-        backfillHistoricalPrFlagsIfNeeded()
     }
 
     private fun inferEquipmentFromName(name: String): String {
@@ -84,18 +88,6 @@ class WorkoutRepository(
             n.contains("pull-up") || n.contains("chin-up") || n.contains("push-up") || n.contains("plank") || n.contains("dip") -> "body only"
             else -> "strength"
         }
-    }
-
-    private suspend fun backfillHistoricalPrFlagsIfNeeded() {
-        val prefs = context.getSharedPreferences("rpe11_seed_flags", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("pr_history_backfilled_v1", false)) return
-        val allCompleted = dao.getAllWorkoutsOnce().filter { it.workout.finishedAtEpochMs != null }
-        if (allCompleted.isNotEmpty() && dao.getPrSetCount() == 0) {
-            val catalogLookup = dao.getExerciseCatalogOnce().associateBy { it.name.lowercase(Locale.US) }
-            val prIds = PrEvaluator.computeChronologicalPrSetIds(allCompleted, catalogLookup)
-            prIds.forEach { setId -> dao.updateSetPr(setId, true) }
-        }
-        prefs.edit().putBoolean("pr_history_backfilled_v1", true).apply()
     }
 
     suspend fun scheduleTemplateForDate(dateIso: String, templateId: Long) {
@@ -305,6 +297,7 @@ class WorkoutRepository(
                             muscleGroup = ex.muscleGroup.name,
                             setNumber = setNum,
                             reps = initReps,
+                            targetReps = initReps.takeIf { performedBefore },
                             weightKg = initWeight,
                             exerciseOrder = exIdx,
                             isCompleted = false
@@ -362,6 +355,7 @@ class WorkoutRepository(
                             muscleGroup = ex.muscleGroup,
                             setNumber = idx + 1,
                             reps = plan.reps,
+                            targetReps = plan.reps,
                             weightKg = plan.weightKg,
                             tags = plan.tags,
                             notes = ex.notes,
@@ -399,9 +393,10 @@ class WorkoutRepository(
                 muscleGroup = s.muscleGroup,
                 setNumber = s.setNumber,
                 reps = s.reps,
+                targetReps = s.reps,
                 weightKg = s.weightKg,
                 durationSeconds = s.durationSeconds,
-                tags = s.tags,
+                tags = s.tags and LiftingMath.FAILURE.inv(),
                 supersetGroupId = s.supersetGroupId,
                 originalExercise = s.originalExercise,
                 originalMuscle = s.originalMuscle,
@@ -470,6 +465,7 @@ class WorkoutRepository(
                 muscleGroup = muscleGroup.name,
                 setNumber = nextSetNumber + index,
                 reps = plan.reps,
+                targetReps = plan.reps.takeIf { previous.isNotEmpty() && lastSet == null },
                 weightKg = plan.weightKg,
                 notes = lastSet?.notes.orEmpty(),
                 supersetGroupId = lastSet?.supersetGroupId,
@@ -531,7 +527,7 @@ class WorkoutRepository(
                     pending.forEachIndexed { idx, set ->
                         val weight = if (idx == 0) suggestion.suggestedWeightKg else backOffWeight
                         val reps = if (idx == 0) suggestion.suggestedReps else backOffReps
-                        dao.updateSet(set.copy(weightKg = weight, reps = reps, tags = (set.tags and 7.inv()) or (if (idx == 0) 2 else 4)))
+                        dao.updateSet(set.copy(weightKg = weight, reps = reps, targetReps = reps, tags = (set.tags and 7.inv()) or (if (idx == 0) 2 else 4)))
                     }
                     // Ensure there is at least 1 back-off set if only 1 pending set existed
                     val targetCount = suggestion.suggestedSets.coerceAtLeast(2)
@@ -546,6 +542,7 @@ class WorkoutRepository(
                                 setNumber = nextNum++,
                                 tags = 4,
                                 reps = backOffReps,
+                                targetReps = backOffReps,
                                 weightKg = backOffWeight,
                                 notes = inheritedNote,
                                 exerciseOrder = inheritedOrder,
@@ -565,6 +562,7 @@ class WorkoutRepository(
                                 setNumber = nextNum++,
                                 tags = if (idx == 0) 2 else 4,
                                 reps = if (idx == 0) suggestion.suggestedReps else backOffReps,
+                                targetReps = if (idx == 0) suggestion.suggestedReps else backOffReps,
                                 weightKg = if (idx == 0) suggestion.suggestedWeightKg else backOffWeight,
                                 notes = inheritedNote,
                                 exerciseOrder = inheritedOrder,
@@ -583,6 +581,7 @@ class WorkoutRepository(
                         dao.updateSet(
                             set.copy(
                                 weightKg = suggestion.suggestedWeightKg,
+                                targetReps = if (isLast) suggestion.suggestedReps else baseReps,
                                 reps = if (isLast) suggestion.suggestedReps else baseReps
                             )
                         )
@@ -596,6 +595,7 @@ class WorkoutRepository(
                             muscleGroup = suggestion.muscleGroup.name,
                             setNumber = nextNum,
                             reps = suggestion.suggestedReps,
+                            targetReps = suggestion.suggestedReps,
                             weightKg = suggestion.suggestedWeightKg,
                             notes = inheritedNote,
                             isCompleted = false
@@ -611,7 +611,7 @@ class WorkoutRepository(
 
             else -> {
                 pending.forEach { set ->
-                    dao.updateSet(set.copy(weightKg = suggestion.suggestedWeightKg, reps = suggestion.suggestedReps))
+                    dao.updateSet(set.copy(weightKg = suggestion.suggestedWeightKg, reps = suggestion.suggestedReps, targetReps = suggestion.suggestedReps))
                 }
                 if (existing.isEmpty()) {
                     dao.insertSet(
@@ -621,6 +621,7 @@ class WorkoutRepository(
                             muscleGroup = suggestion.muscleGroup.name,
                             setNumber = 1,
                             reps = suggestion.suggestedReps,
+                            targetReps = suggestion.suggestedReps,
                             weightKg = suggestion.suggestedWeightKg,
                             notes = inheritedNote,
                             isCompleted = false
@@ -631,12 +632,9 @@ class WorkoutRepository(
         }
     }
 
-    suspend fun updateSetTargets(id: Long, weight: Double, reps: Int) {
-        dao.updateSetTargets(id, weight, reps)
-    }
-
     suspend fun deleteSet(set: ExerciseSetEntity) {
         dao.deleteSetById(set.id)
+        if (set.isCompleted) dao.refreshRecords(set.workoutId, set.exerciseName)
         val remaining = dao.getSetsForExercise(set.workoutId, set.exerciseName)
         remaining.forEachIndexed { index, item ->
             val desiredNumber = index + 1
@@ -727,12 +725,6 @@ class WorkoutRepository(
                 0
             }
             deduplicateExerciseDatabase()
-            if (insertedWorkouts > 0) {
-                val allCompleted = dao.getAllWorkoutsOnce().filter { it.workout.finishedAtEpochMs != null }
-                val latestCatalog = dao.getExerciseCatalogOnce().associateBy { it.name.lowercase(Locale.US) }
-                val prIds = PrEvaluator.computeChronologicalPrSetIds(allCompleted, latestCatalog)
-                prIds.forEach { setId -> dao.updateSetPr(setId, true) }
-            }
             val insertedSets = newWorkouts.sumOf { it.sets.size }
             insertedWorkouts to insertedSets
         }
@@ -750,6 +742,7 @@ class WorkoutRepository(
 
     suspend fun importJson(rawJson: String): Result<Int> {
         return BackupManager.importFromJson(rawJson).map { workouts ->
+            require(workouts.isNotEmpty() && workouts.count { it.workout.finishedAtEpochMs == null } <= 1)
             dao.replaceAllWorkouts(workouts)
             deduplicateExerciseDatabase()
             workouts.size

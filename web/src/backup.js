@@ -1,4 +1,12 @@
-import { initial, set, day, id, working, unlock, profile } from "./core.js";
+import {
+  initial,
+  set,
+  day,
+  id,
+  refreshRecords,
+  unlock,
+  profile,
+} from "./core.js";
 const valid = (v) => {
   if (!v) throw Error("Invalid or incompatible backup. No changes were made.");
 };
@@ -55,6 +63,7 @@ function validate(d) {
   for (const w of d.history) valid(number(w.start) && number(w.end));
   if (d.active) valid(number(d.active.start));
   d.history.sort((a, b) => b.end - a.end);
+  refreshRecords(d);
   return d;
 }
 function parsePlans(row) {
@@ -71,16 +80,69 @@ function parsePlans(row) {
         set(row.defaultWeightKg, row.defaultReps),
       );
 }
+export function backup(data) {
+  // Browser permissions are local. Keep all portable state, including unsaved active work.
+  const { notify, ...state } = data;
+  return JSON.stringify({ ...state, archiveVersion: 2 });
+}
 export function restore(raw) {
+  valid(raw.archiveVersion === undefined || raw.archiveVersion === 2);
   if (raw.version === 1) return validate({ ...raw, notify: false });
   valid(
     raw.schema >= 10 &&
+      raw.schema <= 13 &&
       Array.isArray(raw.workouts) &&
       Array.isArray(raw.exercise_sets) &&
       Array.isArray(raw.workout_templates),
   );
   const d = initial([]),
     equipment = raw.equipment?.[0];
+  if (raw.archiveVersion === 2) {
+    valid(
+      raw.personal?.preferences &&
+        Array.isArray(raw.scheduled_workouts) &&
+        Array.isArray(raw.body_measurements) &&
+        Array.isArray(raw.weight_logs) &&
+        Array.isArray(raw.exercise_catalog) &&
+        Array.isArray(raw.equipment) &&
+        Array.isArray(raw.template_exercises),
+    );
+  }
+  const workouts = new Set(raw.workouts.map((w) => w.id));
+  const templates = new Set(raw.workout_templates.map((p) => p.id));
+  valid(
+    workouts.size === raw.workouts.length &&
+      templates.size === raw.workout_templates.length &&
+      raw.exercise_sets.every((s) => workouts.has(s.workoutId)) &&
+      (raw.template_exercises || []).every((x) => templates.has(x.templateId)),
+  );
+  // Keep Android-only records intact when exporting a converted web backup.
+  d.android = {
+    personal: raw.personal,
+    equipment,
+    bodyMeasurements: raw.body_measurements,
+    weightLogs: raw.weight_logs,
+  };
+  const prefs = raw.personal?.preferences || {};
+  d.folders = prefs.template_folders?.split("|").filter(Boolean) || [];
+  d.name = prefs.athlete_name ?? d.name;
+  d.pinned = prefs.profile_pinned_lifts?.split("|") ?? d.pinned;
+  d.goal = prefs.weekly_workout_goal ?? d.goal;
+  d.rest =
+    prefs.auto_start_rest_timer === false
+      ? 0
+      : (prefs.default_rest_seconds ?? d.rest);
+  d.sound = prefs.sound_effects_enabled ?? d.sound;
+  d.suggestions = prefs.coach_suggestions_enabled ?? true;
+  d.unit = prefs.weight_unit === "LB" ? "lb" : "kg";
+  d.phase =
+    {
+      AGGRESSIVE_CUT: "Hard Cut",
+      CUT: "Cut",
+      MAINTENANCE: "Maintain",
+      LEAN_BULK: "Lean Bulk",
+      BULK: "Bulk",
+    }[prefs.calorie_goal_mode] || "Maintain";
   if (equipment) {
     d.bar = equipment.barKg;
     d.step = equipment.incrementKg;
@@ -130,7 +192,10 @@ export function restore(raw) {
     for (const s of (rows.get(w.id) || []).sort(
       (a, b) => a.exerciseOrder - b.exerciseOrder || a.setNumber - b.setNumber,
     )) {
-      if (work.end && !s.isCompleted) continue;
+      if (work.end && !s.isCompleted) {
+        (work.skipped ??= []).push(s);
+        continue;
+      }
       const k = s.exerciseOrder + "-" + s.exerciseName;
       if (k !== last) {
         work.ex.push({
@@ -141,19 +206,21 @@ export function restore(raw) {
         });
         last = k;
       }
-      work.ex
-        .at(-1)
-        .sets.push({
-          ...set(s.weightKg, s.reps, s.tags || 0),
-          rpe: s.rpe,
-          done: !!s.isCompleted,
-          pr: ["1RM", s.reps + "RM", "Volume"].filter(
-            (_, i) => s.prMask & (1 << i),
-          ),
-        });
+      work.ex.at(-1).sets.push({
+        ...set(s.weightKg, s.reps, s.tags || 0),
+        rpe: s.rpe,
+        targetReps: s.targetReps,
+        completedAt: s.completedAtEpochMs,
+        done: !!s.isCompleted,
+        pr: ["e1RM", s.reps + "RM", "Volume"].filter(
+          (_, i) => s.prMask & (1 << i),
+        ),
+      });
     }
     if (work.end) d.history.push(work);
     else {
+      valid(!d.active);
+      if (w.restPaused > 0) work.pause = w.restPaused;
       if (w.restEndsAt > Date.now()) work.until = w.restEndsAt;
       d.active = work;
     }
@@ -201,6 +268,7 @@ export function csv(history) {
           s.rpe,
           s.t,
           x.notes,
+          s.targetReps,
         ]),
     ),
   );
@@ -215,6 +283,7 @@ export function csv(history) {
       "RPE",
       "Tag mask",
       "Notes",
+      "target_reps",
     ],
     ...rows,
   ]

@@ -16,7 +16,7 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun StrengthCharts(workouts: List<WorkoutWithSets>, standard: List<WorkoutWithSets>, measurements: List<BodyMeasurementEntity>,
-    unit: WeightUnit) {
+    weightLogs: List<com.antigravity.ironlog.data.local.WeightLogEntity>, unit: WeightUnit) {
     val equipment by LocalGym.current.equipment.collectAsState()
     val prefs = equipment
     val estimates by produceState<Map<String, Double>>(emptyMap(), standard, prefs.formula) {
@@ -51,8 +51,8 @@ internal fun StrengthCharts(workouts: List<WorkoutWithSets>, standard: List<Work
     var selected by remember { mutableStateOf<String?>(null) }
     var muscle by remember { mutableStateOf<String?>(null) }
     val lift = selected
-    val points by produceState<List<StrengthAnalytics.Point>>(emptyList(), workouts, measurements, prefs, lift) {
-        value = withContext(Dispatchers.Default) { StrengthAnalytics.trends(workouts, measurements, prefs, true, lift, 0) }
+    val points by produceState<List<StrengthAnalytics.Point>>(emptyList(), workouts, measurements, weightLogs, prefs, lift) {
+        value = withContext(Dispatchers.Default) { StrengthAnalytics.trends(workouts, measurements, prefs, true, lift, 0, weightLogs = weightLogs) }
     }
     val names = remember(workouts) { workouts.flatMap { it.completedSets }.map { it.exerciseName }.distinct().sorted() }
     val visible = points.takeLast(12)
@@ -91,8 +91,8 @@ internal fun StrengthCharts(workouts: List<WorkoutWithSets>, standard: List<Work
         Trend("IPF GL", visible.map { it.gl }, offset) { "%.1f".format(it) }
         Text(when {
             point.max == null -> "Choose a single lift if this period has no full three-lift total."
-            point.gl == null -> "Log a body measurement to see relative strength."
-            else -> "Training estimates · nearest weigh-ins · " + (if (prefs.female) "female" else "male") +
+            point.gl == null -> "Relative strength requires a weigh-in at or before each lift."
+            else -> "Training estimates · prior weigh-ins · " + (if (prefs.female) "female" else "male") +
                 (if (prefs.equipped) " equipped" else " classic") + if (lift != null) " · single-lift proxy" else ""
         }, style = MaterialTheme.typography.bodySmall)
     }

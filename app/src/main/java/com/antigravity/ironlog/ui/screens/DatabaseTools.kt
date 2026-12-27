@@ -37,7 +37,7 @@ internal fun Context.share(file: File, mime: String) {
 @Composable
 internal fun ConfirmRestore(cancel: () -> Unit, restore: () -> Unit) {
     AlertDialog(onDismissRequest = cancel, title = { Text("Replace local data?") },
-        text = { Text("Restoring replaces saved records, including any active workout. Export a copy first to keep them.") },
+        text = { Text("Restoring replaces saved records, including active workouts and any settings included in the backup. Export a copy first to keep them.") },
         confirmButton = { TextButton(onClick = restore) { Text("Replace data") } },
         dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } })
 }
@@ -45,7 +45,7 @@ internal fun ConfirmRestore(cancel: () -> Unit, restore: () -> Unit) {
 @Composable
 internal fun DatabaseTools(notify: (String) -> Unit, json: suspend () -> String, csv: suspend () -> String) {
     val context = LocalContext.current
-    val archive = remember { DatabaseArchive((context.applicationContext as IronLogApplication).database) }
+    val archive = remember { DatabaseArchive((context.applicationContext as IronLogApplication).database, context.applicationContext) }
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }

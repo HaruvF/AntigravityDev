@@ -73,7 +73,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
-import kotlin.math.roundToInt
 
 data class NewMonthCalendarPromptData(
     val sourceMonth: YearMonth,
@@ -156,7 +155,6 @@ class IronLogViewModel(
     private val _pendingNewMonthCalendarCopy = MutableStateFlow<NewMonthCalendarPromptData?>(null)
     val pendingNewMonthCalendarCopy: StateFlow<NewMonthCalendarPromptData?> = _pendingNewMonthCalendarCopy.asStateFlow()
 
-    private val manuallyEditedSetIds = mutableSetOf<Long>()
 
     private val _healthSteps = MutableStateFlow(HealthStepsSnapshot())
     val healthSteps: StateFlow<HealthStepsSnapshot> = _healthSteps.asStateFlow()
@@ -304,7 +302,7 @@ class IronLogViewModel(
             )
         )
 
-    private val archive = com.antigravity.ironlog.data.backup.DatabaseArchive(database)
+    private val archive = com.antigravity.ironlog.data.backup.DatabaseArchive(database, application)
     val restTimerController = RestTimerController(
         persist = { state ->
             activeWorkout.value?.workout?.id?.let { id ->
@@ -330,6 +328,12 @@ class IronLogViewModel(
 
     init {
         WorkoutNotificationManager.ensureChannels(getApplication())
+        // Recheck an open session after restore, history edits, imports or a formula change.
+        viewModelScope.launch(Dispatchers.IO) {
+            combine(completedWorkouts, gym.equipment.map { it.formula }.distinctUntilChanged(),
+                activeWorkout.map { it?.workout?.id }.distinctUntilChanged()) { _, _, id -> id }
+                .collect { id -> if (id != null) database.workoutDao().refreshActiveRecords(id) }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             // Observe Room directly so the StateFlow's initial null cannot clear a restored alarm.
             repository.activeWorkout.distinctUntilChangedBy { it?.let(SessionRules::activityKey) }
@@ -353,7 +357,6 @@ class IronLogViewModel(
             // Clearing the expired deadline alone must not dismiss the new completion alert.
             activeWorkout.map { it?.sets to it?.workout?.restAnchor }.distinctUntilChanged().collect { (sets, anchor) ->
                 if (anchor == null && sets != null && sets == lastNotifiedSets) return@collect
-                if (sets == null) manuallyEditedSetIds.clear()
                 lastNotifiedSets = sets
                 WorkoutNotificationManager.dismissRestDone(getApplication())
             }
@@ -1050,29 +1053,8 @@ class IronLogViewModel(
         // Editing only reps must not round a stored weight through the display unit.
         val displayed = unit.formatInput(set.weightKg).toDoubleOrNull() ?: 0.0
         val weightKg = if (cleanDisplayWeight == displayed) set.weightKg else unit.toKg(cleanDisplayWeight)
-        if (set.setNumber > 1) {
-            manuallyEditedSetIds.add(set.id)
-        }
         viewModelScope.launch {
-            if (set.isCompleted) gym.editCompleted(set.id, weightKg, cleanReps)
-            else repository.updateSetTargets(set.id, weightKg, cleanReps)
-
-            // First-time exercise auto-cascade: Set 1 weight (+20%) & reps (-30%) applied to next uncompleted sets
-            if (!set.isWarmup && set.setNumber == 1 && cleanDisplayWeight > 0.0 && cleanReps > 0 &&
-                activeWorkout.value?.workout?.sourceTemplateId == null && set.exerciseName.lowercase() !in previousPlans.value) {
-                val activeSets = activeWorkout.value?.sets
-                    ?.filter { it.exerciseName == set.exerciseName && it.setNumber > 1 && !it.isWarmup && !it.isCompleted && it.id !in manuallyEditedSetIds }
-                    .orEmpty()
-                if (activeSets.isNotEmpty()) {
-                    val step = if (unit == WeightUnit.KG) 0.5 else 2.5
-                    val nextDisplayWeight = ((cleanDisplayWeight * 1.20) / step).roundToInt() * step
-                    val nextWeightKg = unit.toKg(nextDisplayWeight.coerceAtLeast(0.0))
-                    val nextReps = (cleanReps * 0.70).roundToInt().coerceAtLeast(1)
-                    activeSets.forEach { nextSet ->
-                        repository.updateSetTargets(nextSet.id, nextWeightKg, nextReps)
-                    }
-                }
-            }
+            gym.editValues(set.id, weightKg, cleanReps)
         }
     }
 

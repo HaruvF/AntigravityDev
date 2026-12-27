@@ -69,6 +69,9 @@ private data class HitBox(
  * Framed by minimalist Vitruvian circle + square geometry with curved anatomical paths.
  * Heavy compound lifts (Squat, Deadlift, OHP, Rows) automatically credit Abs & Core.
  */
+private fun displaySets(value: Double) = java.math.BigDecimal.valueOf(value)
+    .setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
 @Composable
 fun WeeklyBodyHeatmapCard(
     weeklyRecords: List<WeeklyMuscleRecord>,
@@ -144,7 +147,7 @@ fun WeeklyBodyHeatmapCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${currentRecord.workoutCount} workouts • ${currentRecord.setsByRegion.values.sum()} effective muscle sets",
+                            text = "${currentRecord.workoutCount} workouts • ${displaySets(currentRecord.setsByRegion.values.sum())} effective muscle sets",
                             style = MaterialTheme.typography.labelSmall,
                             color = primaryAccent
                         )
@@ -270,17 +273,17 @@ fun WeeklyBodyHeatmapCard(
                 .horizontalScroll(rememberScrollState())
         ) {
             BodyHeatmapRegion.entries.forEach { region ->
-                val sets = currentRecord?.setsByRegion?.get(region) ?: 0
+                val sets = currentRecord?.setsByRegion?.get(region) ?: 0.0
                 FilterChip(
                     selected = selectedRegion == region,
                     onClick = { selectedRegion = if (selectedRegion == region) null else region },
-                    label = { Text("${region.displayName} ($sets)", style = MaterialTheme.typography.labelSmall) }
+                    label = { Text("${region.displayName} (${displaySets(sets)})", style = MaterialTheme.typography.labelSmall) }
                 )
             }
         }
 
         selectedRegion?.let { region ->
-            val setsHit = currentRecord?.setsByRegion?.get(region) ?: 0
+            val setsHit = currentRecord?.setsByRegion?.get(region) ?: 0.0
             val performed = currentRecord?.exercisesByRegion?.get(region).orEmpty()
             val performedLower = performed.map { it.lowercase() }.toSet()
 
@@ -303,16 +306,16 @@ fun WeeklyBodyHeatmapCard(
             Spacer(Modifier.height(10.dp))
 
             val statusText = when {
-                setsHit == 0 -> "MISSED THIS WEEK — attack this muscle next session"
-                setsHit < 6 -> "LOW VOLUME ($setsHit sets) — add 1–2 movements"
-                setsHit < 12 -> "SOLID WORK ($setsHit sets)"
-                else -> "PEAK STIMULUS ($setsHit sets)"
+                setsHit == 0.0 -> "MISSED THIS WEEK — attack this muscle next session"
+                setsHit < 6 -> "LOW VOLUME (${displaySets(setsHit)} sets) — add 1–2 movements"
+                setsHit < 12 -> "SOLID WORK (${displaySets(setsHit)} sets)"
+                else -> "PEAK STIMULUS (${displaySets(setsHit)} sets)"
             }
 
             Text(
                 text = "${region.displayName.uppercase()} // $statusText",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (setsHit == 0) secondaryAccent else CyberColors.AcidMint
+                color = if (setsHit == 0.0) secondaryAccent else CyberColors.AcidMint
             )
 
             if (performed.isNotEmpty()) {

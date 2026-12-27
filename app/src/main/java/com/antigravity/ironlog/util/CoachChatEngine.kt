@@ -393,10 +393,10 @@ object CoachChatEngine {
         // 9. Missed / Weak / Lagging Muscles this week
         if (listOf("miss", "lag", "weak", "skip", "untrained", "balance", "heatmap").any { lower.contains(it) }) {
             val thisWeek = ctx.stats.weeklyMuscleRecords.firstOrNull()
-            val missed = BodyHeatmapRegion.entries.filter { (thisWeek?.setsByRegion?.get(it) ?: 0) == 0 }
+            val missed = BodyHeatmapRegion.entries.filter { (thisWeek?.setsByRegion?.get(it) ?: 0.0) == 0.0 }
             val undertrained = BodyHeatmapRegion.entries.filter {
-                val sets = thisWeek?.setsByRegion?.get(it) ?: 0
-                sets in 1..4
+                val sets = thisWeek?.setsByRegion?.get(it) ?: 0.0
+                sets > 0.0 && sets < 5.0
             }
             val targets = (missed + undertrained).take(4)
 
@@ -701,7 +701,9 @@ object CoachChatEngine {
                 ?: pr?.estimatedOneRepMaxKg?.takeIf { it > 0.0 }
             if (e1Rm != null) return roundPlate(e1Rm * pctOf1Rm)
             val sug = ProgressiveOverloadEngine.findSuggestionFor(name, ctx.suggestions)
-            return sug?.suggestedWeightKg?.takeIf { it > 0.0 }?.let { roundPlate(it) } ?: fallbackKg
+            return sug?.suggestedWeightKg?.takeIf { it > 0.0 }
+                ?: StatsCalculator.findPersonalRecordFor(name, ctx.stats.personalRecords)?.lastWeightKg
+                ?: fallbackKg
         }
 
         val targetPct = if (isOneRmPeak) 0.92 else 0.85
@@ -781,7 +783,9 @@ object CoachChatEngine {
     ): CoachWorkoutBlueprint {
         fun lastWeightFor(name: String, fallbackKg: Double): Double {
             val sug = ProgressiveOverloadEngine.findSuggestionFor(name, ctx.suggestions)
-            return sug?.suggestedWeightKg?.takeIf { it > 0.0 }?.let { roundPlate(it) } ?: fallbackKg
+            return sug?.suggestedWeightKg?.takeIf { it > 0.0 }
+                ?: StatsCalculator.findPersonalRecordFor(name, ctx.stats.personalRecords)?.lastWeightKg
+                ?: fallbackKg
         }
 
         return when (focusGroup) {
@@ -916,10 +920,10 @@ object CoachChatEngine {
     private fun pickLeastTrainedGroupThisWeek(stats: WorkoutStatsSummary): MuscleGroup {
         val thisWeek = stats.weeklyMuscleRecords.firstOrNull()
         val counts = mapOf(
-            MuscleGroup.CHEST to (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.CHEST) ?: 0),
-            MuscleGroup.BACK to ((thisWeek?.setsByRegion?.get(BodyHeatmapRegion.LATS) ?: 0) + (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.UPPER_BACK) ?: 0)),
-            MuscleGroup.LEGS to ((thisWeek?.setsByRegion?.get(BodyHeatmapRegion.QUADS) ?: 0) + (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.GLUTES_HAMS) ?: 0)),
-            MuscleGroup.SHOULDERS to (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.SHOULDERS) ?: 0)
+            MuscleGroup.CHEST to (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.CHEST) ?: 0.0),
+            MuscleGroup.BACK to ((thisWeek?.setsByRegion?.get(BodyHeatmapRegion.LATS) ?: 0.0) + (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.UPPER_BACK) ?: 0.0)),
+            MuscleGroup.LEGS to ((thisWeek?.setsByRegion?.get(BodyHeatmapRegion.QUADS) ?: 0.0) + (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.GLUTES_HAMS) ?: 0.0)),
+            MuscleGroup.SHOULDERS to (thisWeek?.setsByRegion?.get(BodyHeatmapRegion.SHOULDERS) ?: 0.0)
         )
         return counts.minByOrNull { it.value }?.key ?: MuscleGroup.LEGS
     }

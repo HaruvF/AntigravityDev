@@ -1,0 +1,149 @@
+package com.antigravity.ironlog
+
+import android.app.Application
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import com.antigravity.ironlog.data.WorkoutRepository
+import com.antigravity.ironlog.data.backup.DatabaseArchive
+import com.antigravity.ironlog.data.local.*
+import com.antigravity.ironlog.data.preferences.UserPreferencesRepository
+import com.antigravity.ironlog.viewmodel.GymActions
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], manifest = Config.NONE, application = Application::class)
+class ArchiveRoundTripTest {
+    @Test fun isolatedDatabaseAndSettingsRoundTrip() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, IronLogDatabase::class.java).allowMainThreadQueries().build()
+        val dao = db.workoutDao()
+        val archive = DatabaseArchive(db, context)
+        val prefs = UserPreferencesRepository(context)
+        val goals = context.getSharedPreferences("lift_goals", 0)
+        val notes = context.getSharedPreferences("next_workout_notes", 0)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val gym = GymActions(db, scope, MutableStateFlow(null), MutableStateFlow(emptyList())) {}
+            val repo = WorkoutRepository(context, dao)
+            val old = dao.insertWorkout(WorkoutEntity(name="Old",startedAtEpochMs=1,finishedAtEpochMs=10))
+            val active = dao.insertWorkout(WorkoutEntity(name="New",startedAtEpochMs=20,restPaused=40))
+            val row = ExerciseSetEntity(workoutId=old,exerciseName="Squat",muscleGroup="LEGS",
+                setNumber=1,weightKg=100.0,reps=5,rpe=10.0,tags=32,isCompleted=true,targetReps=5)
+            dao.insertSet(row)
+            val first = dao.insertSet(row.copy(workoutId=active,isCompleted=false,rpe=null,tags=0))
+            val second = dao.insertSet(row.copy(workoutId=active,isCompleted=false,weightKg=110.0,setNumber=2,tags=0))
+            val backoff = dao.insertSet(row.copy(workoutId=active,isCompleted=false,weightKg=80.0,setNumber=3,tags=4))
+            gym.editValues(second, 112.5, 4)
+            gym.editValues(first, 105.0, 5)
+            assertEquals(112.5, dao.findSet(second)!!.weightKg, 0.0)
+            assertEquals(80.0, dao.findSet(backoff)!!.weightKg, 0.0)
+            assertTrue(gym.complete(first,true)!!.isPr)
+            assertTrue(gym.complete(second,true)!!.isPr)
+            gym.editValues(first, 120.0, 5)
+            assertFalse(dao.findSet(second)!!.isPr)
+            gym.complete(first,false)
+            assertTrue(dao.findSet(second)!!.isPr)
+            repo.deleteSet(dao.findSet(first)!!)
+            dao.saveEquipment(Equipment(incrementKg=1.25))
+            dao.insertWeightLog(WeightLogEntity(weightKg=82.0,note="test"))
+            dao.insertBodyMeasurement(BodyMeasurementEntity(1,1,82.0,175.0,87.0,37.0,estimatedBodyFatPct=15.0,leanBodyMassKg=69.7))
+            dao.upsertCatalogExercise(ExerciseCatalogEntity(name="Custom",muscleGroup="LEGS",isCustom=true))
+            val plan = dao.insertTemplate(WorkoutTemplateEntity(title="A",folderName="PL"))
+            dao.insertTemplateExercises(listOf(TemplateExerciseEntity(templateId=plan,exerciseName="Squat",muscleGroup="LEGS",orderIndex=0)))
+            dao.upsertScheduledWorkout(ScheduledWorkoutEntity("2026-01-01",plan))
+            prefs.addTemplateFolder("Empty")
+            prefs.setAthleteName("Example")
+            prefs.setExerciseRestSeconds("Squat", 240)
+            prefs.recordTrophies(mapOf("test" to 44L))
+            goals.edit().putInt("months",12).putString("12.kg.0","150.0").commit()
+            notes.edit().putString(plan.toString(),"test note").commit()
+            val json = archive.snapshot().toString()
+            val file = File(context.cacheDir, "copy.db")
+            archive.exportDb(file)
+            for (data in listOf(JSONObject(json),archive.validate(file))) {
+                dao.clearAllWorkouts()
+                goals.edit().clear().commit()
+                notes.edit().clear().commit()
+                prefs.setAthleteName("Changed")
+                archive.restore(data)
+                assertEquals("Example",prefs.preferencesFlow.first().athleteName)
+                assertTrue("Empty" in prefs.preferencesFlow.first().templateFolders)
+                assertEquals("150.0",goals.getString("12.kg.0",null))
+                assertEquals("test note",notes.getString(plan.toString(),null))
+                assertEquals(2,dao.getAllWorkoutsOnce().size)
+                assertEquals(40,dao.activeById(active)!!.restPaused)
+                assertEquals(5,dao.findSet(second)!!.targetReps)
+                assertEquals(32,dao.getWorkout(old).sets.single().tags)
+                assertEquals(1.25,dao.equipment().first()!!.incrementKg,0.0)
+                assertEquals(1,dao.observeTemplates().first().single().exercises.size)
+                assertEquals(1,dao.observeWeightLogs().first().size)
+                assertEquals(1,dao.observeBodyMeasurements().first().size)
+                assertEquals(1,dao.observeScheduledWorkouts().first().size)
+                assertTrue(dao.getExerciseCatalogOnce().single().isCustom)
+            }
+            dao.deleteWorkoutById(old)
+            dao.refreshActiveRecords(active)
+            assertFalse(dao.findSet(second)!!.isPr)
+
+            // Recreate the pre-prescription SQLite layout and open it via both recovery paths.
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+                it.execSQL("DROP TABLE portable_data")
+                // Android's SQLite may predate DROP COLUMN. Rebuild with the original keys and indices.
+                val schema = it.rawQuery("SELECT sql FROM sqlite_master WHERE tbl_name='exercise_sets' AND sql IS NOT NULL ORDER BY type DESC", null).use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                }
+                val columns = it.rawQuery("SELECT * FROM exercise_sets LIMIT 0", null).use { cursor ->
+                    cursor.columnNames.filterNot { name -> name == "targetReps" }.joinToString()
+                }
+                it.execSQL("ALTER TABLE exercise_sets RENAME TO source_sets")
+                it.execSQL(schema.first().replace(", `targetReps` INTEGER", ""))
+                it.execSQL("INSERT INTO exercise_sets ($columns) SELECT $columns FROM source_sets")
+                it.execSQL("DROP TABLE source_sets")
+                schema.drop(1).forEach { sql -> it.execSQL(sql) }
+                it.version = 12
+            }
+            archive.restore(archive.validate(file))
+            assertNull(dao.findSet(second)!!.targetReps)
+            assertEquals(2,dao.getAllWorkoutsOnce().size)
+            val migrated = Room.databaseBuilder(context, IronLogDatabase::class.java, "upgrade-test")
+                .createFromFile(file).addMigrations(IronLogDatabase.MIGRATION_12_13)
+                .allowMainThreadQueries().build()
+            try {
+                assertNull(migrated.workoutDao().findSet(second)!!.targetReps)
+                assertEquals(32,migrated.workoutDao().getWorkout(old).sets.single().tags)
+            } finally {
+                migrated.close()
+                context.deleteDatabase("upgrade-test")
+            }
+            val legacy = JSONObject(json).put("schema",12)
+            legacy.remove("personal")
+            legacy.remove("archiveVersion")
+            val sets = legacy.getJSONArray("exercise_sets")
+            for (i in 0 until sets.length()) sets.getJSONObject(i).remove("targetReps")
+            prefs.setAthleteName("Keep")
+            archive.restore(legacy)
+            assertNull(dao.findSet(second)!!.targetReps)
+            assertEquals("Keep",prefs.preferencesFlow.first().athleteName)
+            val bad = JSONObject(json)
+            bad.getJSONObject("personal").getJSONObject("lift_goals").put("12.due","invalid")
+            assertTrue(runCatching { archive.restore(bad) }.isFailure)
+            assertNull(dao.findSet(second)!!.targetReps)
+            assertEquals("Keep",prefs.preferencesFlow.first().athleteName)
+            assertTrue(runCatching { archive.restore(JSONObject(json).apply { remove("workouts") }) }.isFailure)
+            assertEquals(2,dao.getAllWorkoutsOnce().size)
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+}

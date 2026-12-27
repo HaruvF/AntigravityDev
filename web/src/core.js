@@ -72,9 +72,9 @@ export function plan(top, reps, bar, step, warm, back, drop = 15) {
     ...Array.from({ length: 3 }, (_, i) =>
       back
         ? i
-          ? set(round((top * (100 - drop)) / 100), 5, 4)
-          : set(top, 5, 2)
-        : set(top, 5),
+          ? set(round((top * (100 - drop)) / 100), reps, 4)
+          : set(top, reps, 2)
+        : set(top, reps),
     ),
   ];
 }
@@ -84,11 +84,15 @@ export function clearEx(list) {
     notes,
     rest,
     link,
-    sets: sets.map(({ w, r, t, rpe }) => ({ w, r, t, rpe })),
+    sets: sets.map(({ w, r, t }) => ({ w, r, t: t & ~32 })),
   }));
 }
 export function templateEx(w) {
   return clearEx(w.ex.map((x) => x.original || x));
+}
+export const prescribe = (s) => ({ ...s, targetReps: s.r });
+export function useGhost(s, g) {
+  if (!s.done) Object.assign(s, { w: g.w, r: g.r, targetReps: g.r });
 }
 export function start(p) {
   return {
@@ -96,7 +100,10 @@ export function start(p) {
     source: p?.id,
     name: p?.name || "Quick workout",
     start: Date.now(),
-    ex: clearEx(p?.ex || []),
+    ex: clearEx(p?.ex || []).map((x) => ({
+      ...x,
+      sets: x.sets.map(prescribe),
+    })),
   };
 }
 export function completed(w) {
@@ -121,6 +128,7 @@ export function key(name) {
     [
       "barbell bench press medium grip",
       "barbell bench press",
+      "flat barbell bench press",
       "bench press barbell",
       "bench press powerlifting",
       "bench",
@@ -134,6 +142,7 @@ export function key(name) {
       "back squat",
       "barbell back squat",
       "squat barbell",
+      "back squat barbell",
     ].includes(n)
   )
     return "squat";
@@ -155,40 +164,101 @@ function fraction(reps, rpe) {
     ? (0.68 * 42) / (31 + i)
     : chart[a] + (chart[a + 1] - chart[a]) * (i - a);
 }
+export const assisted = (name) => /\b(assisted|assistance)\b/i.test(name);
+export const missed = (s) =>
+  s.r <= 0 || (s.targetReps != null && s.r < s.targetReps);
 export function max(s, formula = "Auto") {
-  if (!s.w || !s.r || s.t & 1) return 0;
-  if (formula === "Auto")
+  if (
+    !Number.isFinite(s.w) ||
+    s.w <= 0 ||
+    !Number.isInteger(s.r) ||
+    s.r <= 0 ||
+    s.t & 1 ||
+    assisted(s.name)
+  )
+    return 0;
+  const auto = !["Epley", "Wathan", "Brzycki"].includes(formula);
+  if (auto)
     formula =
-      /bench press|squat|deadlift|military press|overhead press|barbell row/i.test(
-        s.name,
+      /squat|bench press|deadlift|overhead press|military press|barbell row|bent over row|pendlay|leg press|pull up|chin up|dip|clean|snatch|rdl/.test(
+        key(s.name || ""),
       )
         ? "Wathan"
         : "Epley";
-  const base =
-    s.r === 1
+  const r = Math.min(16, auto && s.r > 10 ? 10 + (s.r - 10) * 0.45 : s.r);
+  const raw =
+    r === 1
       ? s.w
       : formula === "Brzycki"
-        ? (36 * s.w) / (37 - Math.min(s.r, 30))
+        ? (36 * s.w) / (37 - r)
         : formula === "Wathan"
-          ? (100 * s.w) / (48.8 + 53.8 * Math.exp(-0.075 * s.r))
-          : s.w * (1 + s.r / 30);
-  return round((base * fraction(s.r, 10)) / fraction(s.r, s.rpe || 10));
+          ? (100 * s.w) / (48.8 + 53.8 * Math.exp(-0.075 * r))
+          : s.w * (1 + r / 30);
+  const base = auto ? s.w + 0.8 * Math.max(0, raw - s.w) : raw;
+  const reps = Math.min(16, s.r);
+  const estimate =
+    Number.isFinite(s.rpe) &&
+    s.rpe >= 5 &&
+    s.rpe < 10 &&
+    !(s.t & 32) &&
+    !missed(s)
+      ? (base * fraction(reps, 10)) / fraction(reps, s.rpe)
+      : base;
+  return Number.isFinite(estimate) ? estimate : 0;
+}
+
+// One lifetime baseline per exercise and paused/beltless combination.
+function observe(index, s, formula) {
+  const value = max(s, formula);
+  if (!value || s.done === false) return [];
+  const k = key(s.name) + "|" + (s.t & 24);
+  const best = index.get(k) || { estimate: 0, volume: 0, loads: new Map() };
+  if (s.w > 500 || s.r > 100 || (best.lastLoad && s.w - best.lastLoad > 100))
+    return [];
+  best.lastLoad = s.w;
+  const result = [];
+  const eps = 0.0001;
+  if (
+    best.estimate > 0 &&
+    ![...best.loads].some(([r, w]) => r >= s.r && w + eps >= s.w)
+  ) {
+    if (value > best.estimate + eps) result.push("e1RM");
+    if (s.r <= 12) result.push(s.r + "RM");
+    if (s.w * s.r > best.volume + eps) result.push("Volume");
+  }
+  best.estimate = Math.max(best.estimate, value);
+  best.volume = Math.max(best.volume, s.w * s.r);
+  best.loads.set(s.r, Math.max(best.loads.get(s.r) || 0, s.w));
+  index.set(k, best);
+  return result;
 }
 export function records(s, prior, formula) {
-  const previous = prior.filter(
-    (p) => key(p.name) === key(s.name) && p.w > 0 && !(p.t & 1),
-  );
-  if (!s.w || s.t & 1 || !previous.length) return [];
-  const result = [];
-  if (previous.every((p) => max(p, formula) < max(s, formula)))
-    result.push("1RM");
-  if (
-    previous.some((p) => p.r === s.r) &&
-    previous.every((p) => p.r !== s.r || p.w < s.w)
-  )
-    result.push(s.r + "RM");
-  if (previous.every((p) => p.w * p.r < s.w * s.r)) result.push("Volume");
-  return result;
+  const index = new Map();
+  for (const p of prior) if (p !== s) observe(index, p, formula);
+  return observe(index, s, formula);
+}
+export function refreshRecords(d) {
+  const index = new Map();
+  const sessions = [...(d.active ? [d.active] : []), ...d.history]
+    .reverse()
+    .sort((a, b) => a.start - b.start);
+  for (const w of sessions) {
+    const rows = w.ex.flatMap((x) => x.sets.map((s) => ({ s, name: x.name })));
+    rows.sort(
+      (a, b) => (a.s.completedAt ?? Infinity) - (b.s.completedAt ?? Infinity),
+    );
+    for (const { s, name } of rows) {
+      const badges = s.done ? observe(index, { ...s, name }, d.formula) : [];
+      if (
+        s.pr?.join("|") !== badges.join("|") &&
+        (badges.length || s.pr?.length)
+      ) {
+        if (w !== d.active && s.pr?.length && !s.originalPr)
+          s.originalPr = s.pr;
+        s.pr = badges;
+      }
+    }
+  }
 }
 export function profile(history, formula) {
   const best = {},
@@ -204,7 +274,8 @@ export function profile(history, formula) {
       const k = key(s.name),
         old = best[k];
       if (
-        s.w > 0 &&
+        !(s.t & 24) &&
+        max(s, formula) > 0 &&
         (!Object.hasOwn(best, k) ||
           old.w < s.w ||
           (old.w === s.w && old.r < s.r))
@@ -214,7 +285,7 @@ export function profile(history, formula) {
           enumerable: true,
           configurable: true,
         });
-      if (!(s.t & 24) && s.w > 0)
+      if (!(s.t & 24) && max(s, formula) > 0)
         session.set(k, Math.max(max(s, formula), session.get(k) || 0));
       totals.sets++;
       totals.volume += s.w * s.r;

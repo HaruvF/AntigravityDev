@@ -33,7 +33,7 @@ test("warmups excluded, highest actual weight separate from estimate", () => {
   assert.equal(profile([w], "Epley").best.squat.w, 120);
   assert.deepEqual(
     records({ ...set(110), name: "Squat" }, [{ ...set(100), name: "Squat" }]),
-    ["1RM", "5RM", "Volume"],
+    ["e1RM", "5RM", "Volume"],
   );
 });
 test("template stays independent through swaps and backup", () => {

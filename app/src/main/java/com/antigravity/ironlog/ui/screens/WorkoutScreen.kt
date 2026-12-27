@@ -2372,8 +2372,7 @@ private fun ActiveWorkoutContent(
     if (showExerciseSheet) {
         ExercisePickerSheet(
             replacing = swapSet != null,
-            preferred = groupedExercises.takeWhile { it.first != swapSet?.exerciseName }
-                .lastOrNull()?.second?.name ?: swapSet?.muscleGroup,
+            preferred = swapSet?.muscleGroup,
             excluded = groupedExercises.map { it.first }.toSet(),
             catalog = exerciseCatalog,
             performedKeys = remember(personalRecords) {
@@ -3368,7 +3367,7 @@ private fun ExercisePickerSheet(
     val results = rememberCatalogResults(catalog, performedKeys, searchQuery, selectedGroup)
     val filtered = remember(results, preferred, replacing, excluded, performedKeys) {
         if (!replacing) results.take(80) else results.filterNot { it.name in excluded }.sortedByDescending {
-            it.muscleGroup == preferred && com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey(it.name) in performedKeys
+            it.muscleGroup == preferred
         }.take(80)
     }
 

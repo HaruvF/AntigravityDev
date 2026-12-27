@@ -105,6 +105,7 @@ private enum class HistoryChartsSubTab(val label: String) {
 
 @Composable
 fun HistoryChartsScreen(
+    weightLogs: List<com.antigravity.ironlog.data.local.WeightLogEntity>,
     measurements: List<com.antigravity.ironlog.data.local.BodyMeasurementEntity>,
     workouts: List<WorkoutWithSets>,
     outlierSetIds: Set<Long>,
@@ -232,7 +233,7 @@ fun HistoryChartsScreen(
         }
 
         if (subTab == HistoryChartsSubTab.OVERVIEW) {
-            item { StrengthCharts(workouts, trendSessions, measurements, weightUnit) }
+            item { StrengthCharts(workouts, trendSessions, measurements, weightLogs, weightUnit) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(

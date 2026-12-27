@@ -30,14 +30,19 @@ export function importCsv(text, history) {
       w = kg(Number(r.weight ?? r.kg), r.unit),
       reps = Number(r.reps),
       t = Number(r.tags || r["tag mask"] || 0),
-      rpe = r.rpe ? Number(r.rpe) : null;
+      rpe = r.rpe?.trim()
+        ? Number(r.rpe)
+        : r.rir?.trim()
+          ? 10 - Number(r.rir)
+          : null;
     if (
       !name ||
       !Number.isFinite(start) ||
       !(duration >= 0 && duration <= 1440) ||
       !(w >= 0 && w < 100000) ||
       !Number.isInteger(reps) ||
-      reps <= 0 ||
+      reps < 0 ||
+      (reps === 0 && (!(t & 32) || !r.reps?.trim())) ||
       !Number.isInteger(t) ||
       (rpe !== null && !(rpe >= 5 && rpe <= 10))
     )
@@ -57,7 +62,14 @@ export function importCsv(text, history) {
       x = { name: r.exercise, notes: r.notes, link: r.superset, sets: [] };
       list.push(x);
     }
-    x.sets.push({ w, r: reps, t, rpe, done: true });
+    x.sets.push({
+      w,
+      r: reps,
+      t,
+      rpe,
+      targetReps: Number(r.target_reps) || null,
+      done: true,
+    });
   }
   return [...sessions.values()].filter(
     (w) =>

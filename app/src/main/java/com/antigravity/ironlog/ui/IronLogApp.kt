@@ -383,6 +383,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.HISTORY_CHARTS -> HistoryChartsScreen(
+                                weightLogs = weightLogs,
                                 measurements = bodyMeasurements,
                                 workouts = completedWorkouts,
                                 outlierSetIds = outlierSetIds,

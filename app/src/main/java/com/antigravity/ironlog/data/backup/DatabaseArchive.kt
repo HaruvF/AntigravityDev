@@ -1,5 +1,9 @@
 package com.antigravity.ironlog.data.backup
 
+import android.content.Context
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.withTransaction
@@ -11,7 +15,10 @@ import org.json.JSONObject
 import java.io.File
 
 /** Copies logical rows so WAL contents are included and the live Room connection stays open. */
-class DatabaseArchive(private val room: IronLogDatabase) {
+class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
+    private val personal = PersonalArchive(context)
+    private companion object { val lock = Mutex() }
+
     private val tables = listOf("workouts", "exercise_catalog", "workout_templates", "equipment",
         "body_measurements", "weight_logs", "scheduled_workouts", "template_exercises", "exercise_sets")
     private val db get() = room.openHelper.writableDatabase
@@ -33,11 +40,33 @@ class DatabaseArchive(private val room: IronLogDatabase) {
         result
     }
 
-    suspend fun snapshot(): JSONObject = room.withTransaction {
-        JSONObject().apply {
-            put("schema", db.version)
-            tables.forEach { put(it, rows(db.query("SELECT * FROM $it"))) }
+    suspend fun snapshot(): JSONObject = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val data = room.withTransaction {
+                JSONObject().apply {
+                    put("schema", db.version)
+                    put("archiveVersion", 2)
+                    tables.forEach { put(it, rows(db.query("SELECT * FROM $it"))) }
+                }
+            }
+            data.put("personal", personal.snapshot())
         }
+    }
+
+    // Schema 12 archives do not contain the original prescription. Never guess it.
+    private fun upgrade(data: JSONObject): JSONObject {
+        val schema = data.getInt("schema")
+        require(schema in 12..db.version) { "Unsupported database schema" }
+        if (schema == 12) {
+            val sets = data.getJSONArray("exercise_sets")
+            for (i in 0 until sets.length()) sets.getJSONObject(i).put("targetReps", JSONObject.NULL)
+            data.put("schema", db.version)
+        }
+        if (data.has("archiveVersion")) {
+            require(data.getInt("archiveVersion") == 2)
+            data.getJSONObject("personal")
+        } else require(!data.has("personal"))
+        return data
     }
 
     private fun fields(table: String) = db.query("SELECT * FROM $table LIMIT 0").use { it.columnNames.toList() }
@@ -79,6 +108,8 @@ class DatabaseArchive(private val room: IronLogDatabase) {
                     while (it.moveToNext()) if (it.getString(0) in tables) target.execSQL(it.getString(1))
                 }
                 insert(data) { sql, values -> target.execSQL(sql, values) }
+                target.execSQL("CREATE TABLE portable_data (payload TEXT NOT NULL)")
+                target.execSQL("INSERT INTO portable_data VALUES (?)", arrayOf(data.getJSONObject("personal").toString()))
                 target.version = db.version
                 target.setTransactionSuccessful()
             } finally { target.endTransaction() }
@@ -87,7 +118,7 @@ class DatabaseArchive(private val room: IronLogDatabase) {
 
     suspend fun validate(file: File): JSONObject = withContext(Dispatchers.IO) {
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { source ->
-            require(source.version == db.version && source.isDatabaseIntegrityOk) { "Invalid database or schema version" }
+            require(source.version in 12..db.version && source.isDatabaseIntegrityOk) { "Invalid database or schema version" }
             source.rawQuery("PRAGMA foreign_key_check", null).use { require(!it.moveToFirst()) }
             val result = JSONObject().put("schema", source.version)
             for (table in tables) {
@@ -97,24 +128,49 @@ class DatabaseArchive(private val room: IronLogDatabase) {
                     val col = info.getJSONObject(it)
                     listOf("name", "type", "notnull", "pk").map { key -> col.getString(key) }
                 }.sortedBy { it.first() }
-                require(signature(actual) == signature(expected)) { "Incompatible $table" }
+                val columns = signature(expected).filterNot { source.version == 12 &&
+                    table == "exercise_sets" && it.first() == "targetReps" }
+                require(signature(actual) == columns) { "Incompatible $table" }
                 result.put(table, rows(source.rawQuery("SELECT * FROM $table", null)))
             }
+            source.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='portable_data'", null).use { tables ->
+                if (tables.moveToFirst()) source.rawQuery("SELECT payload FROM portable_data", null).use {
+                    require(it.count == 1 && it.moveToFirst())
+                    result.put("archiveVersion", 2).put("personal", JSONObject(it.getString(0)))
+                }
+            }
             validateSettings(result)
-            result
+            upgrade(result)
         }
     }
 
-    suspend fun restore(data: JSONObject) = room.withTransaction {
-        require(data.getInt("schema") == db.version)
-        validateSettings(data)
-        tables.asReversed().forEach { db.execSQL("DELETE FROM $it") }
-        insert(data) { sql, values -> db.execSQL(sql, values) }
-        db.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) }
-        db.query("SELECT count(*) FROM workouts WHERE finishedAtEpochMs IS NULL").use {
-            require(it.moveToFirst() && it.getInt(0) <= 1)
+    suspend fun restore(raw: JSONObject) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val data = upgrade(raw)
+            validateSettings(data)
+            val incoming = data.optJSONObject("personal")
+            val before = if (incoming != null) personal.snapshot() else null
+            var touched = false
+            try {
+                room.withTransaction {
+                    tables.asReversed().forEach { db.execSQL("DELETE FROM $it") }
+                    insert(data) { sql, values -> db.execSQL(sql, values) }
+                    db.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) }
+                    db.query("SELECT count(*) FROM workouts WHERE finishedAtEpochMs IS NULL").use {
+                        require(it.moveToFirst() && it.getInt(0) <= 1)
+                    }
+                    if (incoming != null) {
+                        touched = true
+                        personal.restore(incoming)
+                    }
+                }
+            } catch (failure: Throwable) {
+                if (touched && before != null) withContext(NonCancellable) {
+                    personal.restore(before)
+                }
+                throw failure
+            }
         }
-        Unit
     }
 
     suspend fun roll(folder: File) = withContext(Dispatchers.IO) {

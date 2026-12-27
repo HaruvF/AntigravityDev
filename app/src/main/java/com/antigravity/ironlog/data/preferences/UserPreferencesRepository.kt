@@ -16,6 +16,9 @@ import com.antigravity.ironlog.data.model.SetCompletionAnimationStyle
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.UserPreferences
 import com.antigravity.ironlog.data.model.WeightUnit
+import kotlinx.coroutines.flow.first
+import org.json.JSONObject
+import org.json.JSONArray
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -63,6 +66,42 @@ class UserPreferencesRepository(private val context: Context) {
         val WEEKLY_SUMMARY_DAY = intPreferencesKey("weekly_summary_day")
         val LAST_WEEKLY_SUMMARY_WEEK = stringPreferencesKey("last_weekly_summary_week")
         val LAST_CALENDAR_MONTH_PROMPTED = stringPreferencesKey("last_calendar_month_prompted")
+    }
+
+    // Only user-authored settings travel. Exclude device, boot and reminder state.
+    private val strings = with(Keys) { listOf(ATHLETE_NAME, CYBER_ACCENT, THEME_MODE, WEIGHT_UNIT,
+        PR_TIME_RANGE, COACH_SUGGESTION_FREQUENCY, COMPLETION_ANIMATION_MODE, SELECTED_COMPLETION_ANIMATION,
+        SELECTED_COMPLETION_ANIMATIONS, REST_SOUND, CALORIE_GOAL_MODE, PROFILE_PINNED_LIFTS,
+        PROFILE_PINNED_ACHIEVEMENTS, TEMPLATE_FOLDERS, EXERCISE_REST_SECONDS) }
+    private val integers = with(Keys) { listOf(DEFAULT_REST_SECONDS, MANUAL_STEPS_TODAY, CUSTOM_CALORIE_DELTA,
+        WEEKLY_WORKOUT_GOAL, WEEKLY_SUMMARY_DAY) }
+    private val booleans = with(Keys) { listOf(AUTO_START_REST_TIMER, COACH_SUGGESTIONS_ENABLED,
+        RPE11_MODE_ENABLED, COMPLETION_ANIMATIONS_ENABLED, SOUND_EFFECTS_ENABLED, USE_CUSTOM_CALORIE_DELTA) }
+    private val trophies = androidx.datastore.preferences.core.stringSetPreferencesKey("earned_trophies_v1")
+
+    internal suspend fun snapshot(): JSONObject {
+        val values = context.dataStore.data.first()
+        return JSONObject().apply {
+            (strings + integers + booleans).forEach { key -> values[key]?.let { put(key.name, it) } }
+            values[trophies]?.let { put(trophies.name, JSONArray(it.toList())) }
+        }
+    }
+
+    internal suspend fun restore(values: JSONObject) {
+        // DataStore commits only if every entry was decoded successfully.
+        context.dataStore.edit { prefs ->
+            (strings + integers + booleans + trophies).forEach { prefs.remove(it) }
+            strings.filter { values.has(it.name) }.forEach { prefs[it] = values.get(it.name) as String }
+            integers.filter { values.has(it.name) }.forEach { prefs[it] = values.get(it.name) as Int }
+            booleans.filter { values.has(it.name) }.forEach { prefs[it] = values.get(it.name) as Boolean }
+            if (values.has(trophies.name)) {
+                val list = values.getJSONArray(trophies.name)
+                prefs[trophies] = (0 until list.length()).map { i ->
+                    (list.get(i) as String).also { require(it.substringAfter(':').toLongOrNull() != null) }
+                }.toSet()
+            }
+        }
+        bootThemePrefs.edit().putString("theme_mode", values.optString("theme_mode", "CYBERPUNK")).apply()
     }
 
     // First observation after upgrading establishes a silent baseline. Zero means unknown legacy date.

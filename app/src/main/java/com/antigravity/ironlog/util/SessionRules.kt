@@ -43,7 +43,7 @@ object SessionRules {
         return List((count - matches.size).coerceAtLeast(0)) { i ->
             val old = available.getOrNull(i) ?: source.copy(id = 0, setNumber = last + i - available.size + 1,
                 tags = 0, isCompleted = false, completedAtEpochMs = null, isPr = false, prMask = 0, prDelta = 0.0)
-            old.copy(weightKg = weight, reps = reps, rpe = null)
+            old.copy(weightKg = weight, reps = reps, targetReps = reps, rpe = null)
         }
     }
 

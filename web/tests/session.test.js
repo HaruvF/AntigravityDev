@@ -22,7 +22,7 @@ test("apply two matching sets does not flatten remaining sets", () => {
   assert.equal(x.sets[1].rpe, 10);
   const y = { sets: [done(60)] };
   applyCount(y, set(60), 2);
-  assert.deepEqual(y.sets, [done(60), set(60)]);
+  assert.deepEqual(y.sets, [done(60), { ...set(60), targetReps: 5 }]);
 });
 test("one slot creates two backoffs, heaviest only, no repeats", () => {
   for (const drop of [20, 25]) {
@@ -62,12 +62,13 @@ test("effort excludes warmups, needs evidence of stagnation and breaks at unrate
     { rated: 2, productive: 2, high: 0, recovery: false },
   );
 });
-test("replacement prioritizes familiar leg exercises over unrelated lifts", () => {
+test("replacement prioritizes the replaced exercise over the preceding one", () => {
   const legs = { name: "Squat", group: "LEGS" },
     focus = { name: "Press", group: "CHEST" },
     curl = { name: "Leg curl", group: "LEGS" },
     row = { name: "Row", group: "BACK" };
-  const list = [legs, focus, row, curl];
+  const fly = { name: "Fly", group: "CHEST" };
+  const list = [legs, focus, row, curl, fly];
   assert.deepEqual(
     replacements(
       list,
@@ -76,6 +77,6 @@ test("replacement prioritizes familiar leg exercises over unrelated lifts", () =
       new Map(list.map((x) => [x.name, x])),
       new Set([row.name, curl.name]),
     ),
-    [curl, row],
+    [fly, row, curl],
   );
 });

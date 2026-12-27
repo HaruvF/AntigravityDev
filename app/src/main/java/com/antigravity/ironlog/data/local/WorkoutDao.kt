@@ -104,7 +104,14 @@ interface WorkoutDao {
     suspend fun getWorkout(id: Long): WorkoutWithSets
 
     @Transaction
+    suspend fun refreshActiveRecords(id: Long) {
+        if (activeById(id) == null) return
+        getWorkout(id).completedSets.map { it.exerciseName }.distinct().forEach { refreshRecords(id, it) }
+    }
+
+    @Transaction
     suspend fun finishWorkout(id: Long, now: Long, duration: Long): WorkoutWithSets {
+        refreshActiveRecords(id)
         markFinished(id, now, duration)
         return getWorkout(id)
     }
@@ -124,21 +131,39 @@ interface WorkoutDao {
     @Update
     suspend fun updateSet(set: ExerciseSetEntity)
 
-    @Query("UPDATE exercise_sets SET weightKg = :weight, reps = :reps WHERE id = :id")
-    suspend fun updateSetTargets(id: Long, weight: Double, reps: Int)
+    @Query("""SELECT s.* FROM exercise_sets s JOIN workouts w ON s.workoutId=w.id
+        WHERE w.finishedAtEpochMs IS NOT NULL AND s.exerciseName = :name COLLATE NOCASE
+        AND s.isCompleted=1 AND s.reps>0 AND s.weightKg>=0
+        ORDER BY w.finishedAtEpochMs DESC, w.id DESC, s.setNumber, s.id""")
+    suspend fun replacementHistory(name: String): List<ExerciseSetEntity>
 
     @Query("SELECT * FROM exercise_sets WHERE id=:id")
     suspend fun findSet(id: Long): ExerciseSetEntity?
 
-    @Query("""SELECT * FROM exercise_sets WHERE exerciseName=:name AND isCompleted=1
-        AND id != :id AND (tags & 1)=0 AND (completedAtEpochMs IS NULL OR completedAtEpochMs <= :time)""")
-    suspend fun priorSets(name: String, id: Long, time: Long): List<ExerciseSetEntity>
+    @Query("SELECT DISTINCT exerciseName FROM exercise_sets WHERE isCompleted=1")
+    suspend fun performedNames(): List<String>
 
-    @Query("UPDATE exercise_sets SET isPr = :isPr WHERE id = :setId")
-    suspend fun updateSetPr(setId: Long, isPr: Boolean)
+    @Query("""SELECT s.* FROM exercise_sets s JOIN workouts w ON s.workoutId=w.id
+        WHERE s.exerciseName IN (:names) AND s.isCompleted=1 AND
+        (w.finishedAtEpochMs IS NOT NULL OR w.id=:workoutId)
+        ORDER BY w.startedAtEpochMs, w.id, s.completedAtEpochMs IS NULL, s.completedAtEpochMs,
+        s.exerciseOrder, s.setNumber, s.id""")
+    suspend fun recordRows(names: List<String>, workoutId: Long): List<ExerciseSetEntity>
 
-    @Query("SELECT COUNT(*) FROM exercise_sets WHERE isPr = 1")
-    suspend fun getPrSetCount(): Int
+    @Query("SELECT formula FROM equipment WHERE id=1")
+    suspend fun formula(): String?
+
+    @Transaction
+    suspend fun refreshRecords(workoutId: Long, name: String) {
+        val key = com.antigravity.ironlog.util.StatsCalculator.profileKey(name)
+        val names = performedNames().filter { com.antigravity.ironlog.util.StatsCalculator.profileKey(it) == key }
+        if (names.isEmpty()) return
+        val index = com.antigravity.ironlog.util.PrEvaluator.Index(formula() ?: "Auto")
+        for (row in recordRows(names, workoutId)) {
+            val rated = index.rate(row)
+            if (row.workoutId == workoutId && row != rated) updateSet(rated)
+        }
+    }
 
     @Query(
         """

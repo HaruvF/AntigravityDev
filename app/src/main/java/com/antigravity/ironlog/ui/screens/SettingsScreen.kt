@@ -695,7 +695,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Choose how far back Profile & History pull your best lift records",
+                        text = "History comparison period. Profile records and PR badges are always all-time.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

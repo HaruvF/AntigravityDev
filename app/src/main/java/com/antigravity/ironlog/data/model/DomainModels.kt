@@ -130,7 +130,7 @@ enum class BodyHeatmapRegion(
                     mutableListOf(GLUTES_HAMS to 0.95, QUADS to 0.90, UPPER_BACK to 0.85, SHOULDERS to 0.80, ABS to 0.75)
 
                 // --- Chest & Pushing Compounds ---
-                n.contains("close-grip") || n.contains("close grip") && n.contains("bench") ->
+                (n.contains("close-grip") || n.contains("close grip")) && n.contains("bench") ->
                     mutableListOf(TRICEPS to 1.0, CHEST to 0.85, SHOULDERS to 0.65)
 
                 n.contains("incline") && (n.contains("bench") || n.contains("press")) ->

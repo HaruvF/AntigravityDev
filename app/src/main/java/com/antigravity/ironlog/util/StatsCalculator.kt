@@ -45,21 +45,22 @@ data class ExercisePersonalRecord(
     val lastWeightKg: Double = maxWeightKg,
     val lastReps: Int = repsAtMaxWeight,
     val lastEstimatedOneRepMaxKg: Double = estimatedOneRepMaxKg,
-    val lastPerformedAtEpochMs: Long = achievedAtEpochMs
+    val lastPerformedAtEpochMs: Long = achievedAtEpochMs,
+    val allowIncrease: Boolean = true
 )
 
 data class WeeklyMuscleRecord(
     val weekStart: LocalDate,
     val label: String,
     val workoutCount: Int,
-    val setsByRegion: Map<BodyHeatmapRegion, Int>,
+    val setsByRegion: Map<BodyHeatmapRegion, Double>,
     val exercisesByRegion: Map<BodyHeatmapRegion, List<String>>
 ) {
     /** Normalized heat intensity 0f..1f for a muscle region (12+ sets/week = max glow). */
     fun heatIntensity(region: BodyHeatmapRegion): Float {
-        val sets = setsByRegion[region] ?: 0
+        val sets = setsByRegion[region] ?: 0.0
         if (sets <= 0) return 0f
-        return (sets / 12f).coerceIn(0.2f, 1f)
+        return (sets / 12.0).coerceIn(0.2, 1.0).toFloat()
     }
 }
 
@@ -85,7 +86,7 @@ object StatsCalculator {
         return when (key) {
             "bench", "bench press barbell", "barbell bench press", "flat barbell bench press",
             "barbell bench press medium grip", "bench press powerlifting" -> "bench press"
-            "back squat", "barbell back squat", "squat barbell", "back squat barbell", "barbell squat" -> "squat"
+            "barbell full squat", "back squat", "barbell back squat", "squat barbell", "back squat barbell", "barbell squat" -> "squat"
             "conventional deadlift", "barbell deadlift", "deadlift barbell" -> "deadlift"
             else -> key
         }
@@ -97,7 +98,7 @@ object StatsCalculator {
         for (session in history) {
             if (session.workout.finishedAtEpochMs == null) continue
             for (set in session.completedSets) {
-                if (set.reps <= 0 || !set.weightKg.isFinite() || set.weightKg <= 0) continue
+                if (!LiftingMath.eligible(set) || set.tags and LiftingMath.VARIATIONS != 0) continue
                 val key = keys.getOrPut(set.exerciseName) { profileKey(set.exerciseName) }
                 val record = best[key]
                 if (record == null || set.weightKg > record.weightKg ||
@@ -113,43 +114,25 @@ object StatsCalculator {
         "chin-up", "chin up", "dip", "clean", "snatch", "hack squat", "romanian deadlift", "rdl"
     )
 
-    fun selectOneRepMaxFormula(
-        exerciseName: String,
-        catalogEntry: ExerciseCatalogEntity? = null
-    ): OneRepMaxFormula {
-        val n = exerciseName.lowercase(Locale.US)
-        val isPowerCompound = powerliftingCompoundKeywords.any { n.contains(it) } ||
-            (catalogEntry?.isCompound == true && catalogEntry.equipment.lowercase() in setOf("barbell", "dumbbell", "kettlebells", "body only"))
-        return if (isPowerCompound) OneRepMaxFormula.WATHAN else OneRepMaxFormula.EPLEY
+    fun selectOneRepMaxFormula(exerciseName: String): OneRepMaxFormula {
+        val n = profileKey(exerciseName)
+        return if (powerliftingCompoundKeywords.any { n.contains(it) }) OneRepMaxFormula.WATHAN
+            else OneRepMaxFormula.EPLEY
     }
 
-    /**
-     * Conservative 1RM estimate based on Epley (default) and Wathan (powerlifting/compounds).
-     * Applies diminishing returns above 10 reps and a 0.80 conservative damping factor on the
-     * rep-extrapolation bonus so high-rep sets don't overestimate true single-rep strength.
-     */
-    fun calculateOneRepMaxKg(
-        weightKg: Double,
-        reps: Int,
-        formula: OneRepMaxFormula = OneRepMaxFormula.EPLEY
-    ): Double {
-        if (weightKg <= 0.0 || reps <= 0) return 0.0
+    // Auto uses the conservative form of the selected equation, explicit choices use raw equations.
+    fun calculateOneRepMaxKg(weightKg: Double, reps: Int,
+        formula: OneRepMaxFormula = OneRepMaxFormula.EPLEY, conservative: Boolean = true): Double {
+        if (!weightKg.isFinite() || weightKg <= 0 || reps <= 0) return 0.0
         if (reps == 1) return weightKg
-        val effectiveReps = if (reps <= 10) {
-            reps.toDouble()
-        } else {
-            (10.0 + (reps - 10) * 0.45).coerceAtMost(16.0)
+        val r = if (conservative && reps > 10) minOf(16.0, 10 + (reps - 10) * 0.45)
+            else minOf(16, reps).toDouble()
+        val raw = when (formula) {
+            OneRepMaxFormula.BRZYCKI -> weightKg * 36 / (37 - r)
+            OneRepMaxFormula.EPLEY -> weightKg * (1 + r / 30)
+            OneRepMaxFormula.WATHAN -> 100 * weightKg / (48.8 + 53.8 * exp(-0.075 * r))
         }
-        val raw1Rm = when (formula) {
-            OneRepMaxFormula.BRZYCKI -> return weightKg * 36 / (37 - reps.coerceAtMost(30))
-            OneRepMaxFormula.EPLEY -> weightKg * (1.0 + effectiveReps / 30.0)
-            OneRepMaxFormula.WATHAN -> {
-                val denom = 48.8 + 53.8 * exp(-0.075 * effectiveReps)
-                if (denom <= 0.0) weightKg else (100.0 * weightKg) / denom
-            }
-        }
-        val conservativeGain = (raw1Rm - weightKg).coerceAtLeast(0.0) * 0.80
-        return weightKg + conservativeGain
+        return if (conservative) weightKg + 0.8 * maxOf(0.0, raw - weightKg) else raw
     }
 
     fun findPersonalRecordFor(
@@ -167,13 +150,6 @@ object StatsCalculator {
             ProgressiveOverloadEngine.normalizeExerciseTokens(it.exerciseName) == targetTokens
         }?.let { return it }
 
-        val equipmentWords = setOf("barbell", "dumbbell", "cable", "machine", "smith", "kettlebell", "band", "bodyweight")
-        val targetCore = targetTokens - equipmentWords
-        if (targetCore.size >= 2) {
-            personalRecords.firstOrNull { pr ->
-                (ProgressiveOverloadEngine.normalizeExerciseTokens(pr.exerciseName) - equipmentWords) == targetCore
-            }?.let { return it }
-        }
         return null
     }
 
@@ -255,13 +231,15 @@ object StatsCalculator {
         } else {
             Long.MIN_VALUE
         }
-        val prList = cleanedWorkouts
+        val attempts = cleanedWorkouts
             .flatMap { workout ->
                 workout.completedSets.map { set -> set to workout.workout.startedAtEpochMs }
             }
-            .filter { (set, _) -> set.weightKg > 0.0 && set.reps > 0 }
-            .groupBy { (set, _) -> set.exerciseName }
-            .mapNotNull { (exerciseName, pairs) ->
+            .filter { (set, _) -> set.tags and LiftingMath.VARIATIONS == 0 }
+            .groupBy { it.first.exerciseName }
+        val prList = attempts.mapNotNull { (exerciseName, rows) ->
+                val pairs = rows.filter { LiftingMath.eligible(it.first) }
+                if (pairs.isEmpty()) return@mapNotNull null
                 val windowPairs = if (prTimeRange == PrTimeRange.LAST_YEAR) {
                     pairs.filter { it.second >= prCutoffEpochMs }
                 } else {
@@ -272,8 +250,7 @@ object StatsCalculator {
                         .thenBy { it.first.reps }
                 )
 
-                val catalogEntry = catalogLookup[exerciseName.lowercase(Locale.US)]
-                val formula = OneRepMaxFormula.entries.find { it.label == formulaPreference } ?: selectOneRepMaxFormula(exerciseName, catalogEntry)
+                val formula = OneRepMaxFormula.entries.find { it.label == formulaPreference } ?: selectOneRepMaxFormula(exerciseName)
                 val best1RM = windowPairs.maxOfOrNull { (set, _) ->
                     LiftingMath.estimate(set, formulaPreference)
                 } ?: 0.0
@@ -288,7 +265,19 @@ object StatsCalculator {
                     LiftingMath.estimate(set, formulaPreference)
                 }
 
+                val previous = pairs.filter { it.second < latestTimestamp }
+                val priorTime = previous.maxOfOrNull { it.second }
+                val prior = previous.filter { it.second == priorTime }.map { it.first }
+                val constrained = rows.any { (s, time) ->
+                    time >= latestTimestamp && (s.missedTarget || s.tags and LiftingMath.FAILURE != 0)
+                }
+                val declining = prior.isNotEmpty() && (
+                    latestTopSet.weightKg < prior.maxOf { it.weightKg } ||
+                    latestSessionSets.sumOf { it.weightKg * it.reps } < prior.sumOf { it.weightKg * it.reps } ||
+                    latestSessionSets.filter { it.weightKg == latestTopSet.weightKg }.sumOf { it.reps } <
+                        prior.filter { it.weightKg == latestTopSet.weightKg }.sumOf { it.reps })
                 ExercisePersonalRecord(
+                    allowIncrease = !constrained && !declining,
                     exerciseName = exerciseName,
                     muscleGroup = MuscleGroup.fromNameOrDefault((bestByWeight?.first ?: latestTopSet).muscleGroup),
                     maxWeightKg = bestByWeight?.first?.weightKg ?: 0.0,
@@ -312,7 +301,7 @@ object StatsCalculator {
             val weightedSets = mutableMapOf<BodyHeatmapRegion, Double>()
             val exercisesMap = mutableMapOf<BodyHeatmapRegion, MutableSet<String>>()
 
-            sessions.flatMap { it.completedSets }.forEach { set ->
+            sessions.flatMap { it.completedSets }.filter { it.reps > 0 || it.durationSeconds > 0 }.forEach { set ->
                 val cat = catalogLookup[set.exerciseName.lowercase(Locale.US)]
                 val regionWeights = BodyHeatmapRegion.classifyWeighted(
                     exerciseName = set.exerciseName,
@@ -323,10 +312,6 @@ object StatsCalculator {
                     weightedSets[region] = (weightedSets[region] ?: 0.0) + weight
                     exercisesMap.getOrPut(region) { linkedSetOf() }.add(set.exerciseName)
                 }
-            }
-
-            val setsMap = weightedSets.mapValues { (_, v) ->
-                kotlin.math.ceil(v).toInt().coerceAtLeast(1)
             }
 
             val weekEnd = weekStart.plusDays(6)
@@ -340,7 +325,7 @@ object StatsCalculator {
                 weekStart = weekStart,
                 label = label,
                 workoutCount = sessions.size,
-                setsByRegion = setsMap,
+                setsByRegion = weightedSets,
                 exercisesByRegion = exercisesMap.mapValues { it.value.toList() }
             )
         }
@@ -408,7 +393,7 @@ object StatsCalculator {
                 lastReps = lastTop.reps,
                 bestWeightKg = bestInWindow?.weightKg ?: 0.0,
                 bestReps = bestInWindow?.reps ?: 0,
-                bestEstimated1RmKg = bestInWindow?.let { LiftingMath.estimate(it, formulaPreference) } ?: 0.0,
+                bestEstimated1RmKg = prWindowEntries.maxOfOrNull { LiftingMath.estimate(it.first, formulaPreference) } ?: 0.0,
                 lastPerformedAtEpochMs = lastEpoch
             )
         }.sortedByDescending { it.lastPerformedAtEpochMs }

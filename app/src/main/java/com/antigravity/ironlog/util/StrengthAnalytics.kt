@@ -8,24 +8,9 @@ import kotlin.math.*
 object StrengthAnalytics {
     data class Records(val mask: Int, val delta: Double, val estimate: Double)
     fun records(set: ExerciseSetEntity, prior: List<ExerciseSetEntity>, formula: String): Records {
-        val max = LiftingMath.estimate(set, formula)
-        if (max == 0.0) return Records(0,0.0,0.0)
-        var best = 0.0
-        var heaviest = 0.0
-        var volume = 0.0
-        for (old in prior) {
-            if (!old.isCompleted || old.isWarmup || old.id == set.id ||
-                !old.exerciseName.equals(set.exerciseName,true) || old.reps <= 0) continue
-            best = maxOf(best, LiftingMath.estimate(old, formula))
-            if (old.reps >= set.reps) heaviest = maxOf(heaviest, old.weightKg)
-            volume = maxOf(volume, old.weightKg * old.reps)
-        }
-        // A lower-rep repeat cannot be a new record even if a different RPE inflates its estimate.
-        if (best <= 0 || set.weightKg <= heaviest + 0.0001) return Records(0, 0.0, max)
-        val mask = (if (max > best + 0.0001) 1 else 0) or
-            (if (set.reps <= 12) 2 else 0) or
-            (if (set.weightKg * set.reps > volume + 0.0001) 4 else 0)
-        return Records(mask, (max - best).coerceAtLeast(0.0), max)
+        val index = PrEvaluator.Index(formula)
+        prior.filterNot { set.id != 0L && it.id == set.id }.forEach { index.add(it) }
+        return index.add(set)
     }
 
     fun badges(mask: Int, reps: Int) = listOf("e1RM PR", "${reps}RM PR", "Volume PR")
@@ -54,7 +39,11 @@ object StrengthAnalytics {
         val max: Double?, val dots: Double?, val gl: Double?)
 
     fun trends(workouts: List<WorkoutWithSets>, measurements: List<BodyMeasurementEntity>,
-        prefs: Equipment, cycles: Boolean, lift: String?, include: Int, zone: ZoneId = ZoneId.systemDefault()): List<Point> {
+        prefs: Equipment, cycles: Boolean, lift: String?, include: Int, zone: ZoneId = ZoneId.systemDefault(),
+        weightLogs: List<WeightLogEntity> = emptyList()): List<Point> {
+        val weights = (measurements.map { it.recordedAtEpochMs to it.weightKg } +
+            weightLogs.map { it.recordedAtEpochMs to it.weightKg })
+            .filter { it.second.isFinite() && it.second > 0 }.sortedBy { it.first }
         val ordered = workouts.filter { it.workout.finishedAtEpochMs != null && (!cycles || it.workout.sourceTemplateId != null) }
             .sortedWith(compareBy({ it.workout.startedAtEpochMs }, { it.workout.id }))
         val buckets = if (cycles) ordered.chunked(prefs.cycleLength.coerceAtLeast(1)).mapIndexed { i, rows -> "Cycle ${i+1}" to rows }
@@ -63,8 +52,12 @@ object StrengthAnalytics {
         return buckets.map { (label, sessions) ->
             val rows = sessions.flatMap { it.completedSets }
             val candidates = sessions.flatMap { session ->
-                session.completedSets.filter { it.tags and LiftingMath.VARIATIONS and include.inv() == 0 }
-                    .map { it to session.workout.startedAtEpochMs }
+                session.completedSets.filter { LiftingMath.eligible(it) && it.tags and LiftingMath.VARIATIONS and include.inv() == 0 }
+                    .map { set ->
+                        val start = session.workout.startedAtEpochMs
+                        val end = session.workout.finishedAtEpochMs ?: start
+                        set to (set.completedAtEpochMs?.takeIf { it in start..end } ?: start)
+                    }
             }
             val names = if (lift == null) listOf("squat","bench press","deadlift") else listOf(lift)
             val best = names.mapNotNull { name ->
@@ -74,8 +67,8 @@ object StrengthAnalytics {
             }
             val max = best.sumOf { LiftingMath.estimate(it.first, prefs.formula) }.takeIf { it > 0 && best.size == names.size }
             val body = best.mapNotNull { (_,time) ->
-                measurements.filter { it.weightKg > 0 }.minByOrNull { abs(it.recordedAtEpochMs - time) }?.weightKg
-            }.takeIf { it.isNotEmpty() }?.average()
+                weights.lastOrNull { it.first <= time }?.second
+            }.takeIf { it.size == names.size }?.average()
             Point(label, rows.sumOf { it.weightKg * it.reps },
                 rows.filter { (it.rpe ?: 7.0) >= 7 }.groupingBy { it.muscleGroup }.eachCount(), max,
                 if (max != null && body != null) dots(max, body, prefs.female) else null,

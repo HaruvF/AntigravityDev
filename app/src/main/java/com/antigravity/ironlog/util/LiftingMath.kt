@@ -8,6 +8,7 @@ import com.antigravity.ironlog.data.model.TemplateSetPlan
 
 object LiftingMath {
     val tagNames = listOf("Warmup", "Top Set", "Backoff", "Paused", "Beltless", "Failure")
+    const val FAILURE = 32
     const val WARMUP = 1
     const val TOP = 2
     const val BACKOFF = 4
@@ -22,17 +23,23 @@ object LiftingMath {
         return (percentages[i] + (index - i) * (percentages[i+1] - percentages[i])) / 100
     }
 
+    private val assistance = Regex("""\b(assisted|assistance)\b""", RegexOption.IGNORE_CASE)
+    fun assisted(name: String) = assistance.containsMatchIn(name)
+
+    fun eligible(set: ExerciseSetEntity) = !set.isWarmup && set.reps > 0 &&
+        set.weightKg.isFinite() && set.weightKg > 0 && !assisted(set.exerciseName)
+
     fun estimate(set: ExerciseSetEntity, formula: String): Double {
-        if (set.isWarmup || set.reps < 1 || set.weightKg <= 0) return 0.0
-        val w = set.weightKg
-        val r = set.reps
-        val base = if (r == 1) w else when (formula) {
-            "Brzycki" -> w * 36 / (37 - r.coerceAtMost(30))
-            "Epley" -> w * (1 + r / 30.0)
-            "Wathan" -> 100 * w / (48.8 + 53.8 * exp(-0.075 * r))
-            else -> StatsCalculator.calculateOneRepMaxKg(w, r, StatsCalculator.selectOneRepMaxFormula(set.exerciseName))
-        }
-        return base * fraction(r, 10.0) / fraction(r, set.rpe ?: 10.0)
+        if (!eligible(set)) return 0.0
+        val explicit = OneRepMaxFormula.entries.find { it.label == formula }
+        val base = StatsCalculator.calculateOneRepMaxKg(set.weightKg, set.reps,
+            explicit ?: StatsCalculator.selectOneRepMaxFormula(set.exerciseName), explicit == null)
+        // Unknown effort has no adjustment. A failure tag never implies extra reserve.
+        val effort = set.rpe?.takeIf { it in 5.0..10.0 && set.tags and FAILURE == 0 && !set.missedTarget }
+        val reps = minOf(16, set.reps)
+        val estimate = if (effort == null || effort == 10.0) base
+            else base * fraction(reps, 10.0) / fraction(reps, effort)
+        return estimate.takeIf { it.isFinite() } ?: 0.0
     }
 
     data class Load(val total: Double, val side: List<Double>)

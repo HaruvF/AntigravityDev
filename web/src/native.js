@@ -1,4 +1,4 @@
-import { day, clearEx, id, working } from "./core.js";
+import { day, clearEx, id, working, missed, assisted } from "./core.js";
 export const phases = {
   "Hard Cut": -500,
   Cut: -300,
@@ -68,6 +68,45 @@ export function energy(d, today) {
     target: Math.max(1200, maintenance + (phases[d.phase] || 0)),
   };
 }
+export function replacementSets(history, name) {
+  for (const w of history) {
+    const sets = w.ex
+      .find((x) => x.name.toLowerCase() === name.toLowerCase())
+      ?.sets.filter(
+        (s) =>
+          s.done &&
+          !(s.t & 25) &&
+          Number.isFinite(s.w) &&
+          s.w >= 0 &&
+          s.w <= 500 &&
+          s.r > 0 &&
+          (s.w === 0 || s.r <= 100),
+      );
+    if (sets?.length) return sets;
+  }
+  return [];
+}
+export function progression(exposures, name) {
+  const recent = exposures
+    .slice(0, 2)
+    .map((x) => x.sets.filter((s) => s.done && !(s.t & 1)));
+  const [work = [], prior = []] = recent;
+  const blocked =
+    assisted(name) ||
+    !work.length ||
+    work.some((s) => missed(s) || s.t & 56) ||
+    prior.some(
+      (p, i) =>
+        !work[i] || work[i].w < p.w || (work[i].w === p.w && work[i].r < p.r),
+    );
+  return {
+    up:
+      !blocked &&
+      work.length >= 3 &&
+      work.every((s) => s.rpe >= 5 && s.rpe <= 8),
+    add: !blocked && work.length <= 2 && !work.some((s) => s.t & 4),
+  };
+}
 export function coachPlan(query, plans, history, step) {
   const terms = query
     .toLowerCase()
@@ -104,9 +143,10 @@ export function coachPlan(query, plans, history, step) {
     const previous = history
       .find((w) => w.ex.some((y) => y.name === x.name))
       ?.ex.find((y) => y.name === x.name);
-    const work = previous?.sets.filter((s) => s.done && !(s.t & 1)) || [];
-    const increase =
-      work.length >= 3 && work.every((s) => s.rpe && s.rpe <= 8 && !(s.t & 32));
+    const increase = progression(
+      history.flatMap((w) => w.ex.filter((y) => y.name === x.name)),
+      x.name,
+    ).up;
     x.sets.forEach((s, i) => {
       const prev = previous?.sets[i];
       if (prev && !(s.t & 1) && !(prev.t & 1)) {
