@@ -12,6 +12,7 @@ const server = await preview({
 const browser = await chromium.launch();
 try {
   for (const scene of [
+    "abyss","achievements","heatmap","detail","comparison","rotation","calendar","rest",
     "profile",
     "no-goals",
     "scheduled",
@@ -70,6 +71,10 @@ try {
         : scene === "alternate"
           ? "Cyberpunk"
           : "Forge";
+    if(scene==="abyss")d.theme="Abyssal Metal"
+    d.name="Demo Athlete"
+    d.titleId="cnt_250"
+    d.medals=["wk_streak_12","cnt_250","vol_1m"].map(id=>trophies.find(t=>t[4]===id)[0])
     d.folders = ["Heavy", "Default", "Hypertrophy"];
     d.pinned = names;
     d.logs = [
@@ -97,11 +102,13 @@ try {
       },
     };
     for (const [t] of trophies
-      .filter((t) => /veteran|unbreakable|million-kilo/i.test(t[0]))
+      .filter((t) => ["wk_streak_12","cnt_250","vol_1m"].includes(t[4]))
       .concat(trophies)
       .slice(0, 3))
       d.unlocks[t] = now;
-    if (scene !== "unscheduled") d.schedule[day(now)] = "1";
+    if(["calendar","rest","rotation"].includes(scene)){
+      d.rotation={rules:[{from:day(now),pos:2,repeat:true,paused:false,holds:[],days:["1","2",null,"0","1",null,"2","0",null]}],skip:[],preference:""}
+    }else if (scene !== "unscheduled") d.schedule[day(now)] = "1";
     if (
       [
         "active",
@@ -134,7 +141,18 @@ try {
     const tap = (name) =>
       p.getByRole("button", { name, exact: true }).first().click();
     await p.getByLabel("Open menu").first().waitFor();
-    if (["profile", "no-goals", "alternate", "light"].includes(scene)) {
+    if(["rotation","calendar"].includes(scene)){
+      await tap("Workout Calendar")
+      if(scene==="rotation")await tap("Manage rotation")
+    }
+    if(scene==="rest")await p.getByText("REST DAY").waitFor()
+    if(["heatmap","detail","comparison","achievements"].includes(scene)){
+      await tap("Open menu")
+      await p.getByRole("button",{name:scene==="comparison"?/^History/:scene==="achievements"?/^Achievements/:/^Body Overview/}).first().click()
+      if(scene==="comparison")await tap("Compare periods")
+      if(scene==="detail")await p.getByRole("button",{name:/^Triceps/}).first().click()
+    }
+    if (["profile","abyss", "no-goals", "alternate", "light"].includes(scene)) {
       await tap("Open menu");
       await tap("Profile");
     }
@@ -149,7 +167,7 @@ try {
     await p.waitForTimeout(360);
     await p.screenshot({
       path: directory + "/" + scene + ".png",
-      fullPage: false,
+      fullPage: ["profile","abyss","alternate","light","achievements","calendar"].includes(scene),
     });
     console.log(
       scene,
@@ -160,6 +178,12 @@ try {
       await p.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       0,
     );
+    assert.deepEqual(errors,[])
+    if(["profile","abyss","alternate","light"].includes(scene)){
+      const urls=await p.locator(".medals img").evaluateAll(els=>els.map(i=>i.naturalWidth===350&&i.src))
+      assert.equal(urls.length,3)
+      assert.ok(urls.every(url=>url&&url.includes(d.theme.toLowerCase().replaceAll(" ","-")+"-")))
+    }
     const first = p.locator(".logger").first();
     if (scene === "profile") {
       assert.equal(await p.locator(".record3 progress").count(), 3);

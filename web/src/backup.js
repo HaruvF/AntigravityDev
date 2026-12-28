@@ -12,6 +12,14 @@ const valid = (v) => {
 };
 const number = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 function validate(d) {
+  if(d.photo)valid(typeof d.photo==="string"&&/^data:image\/(jpeg|png|webp);base64,/i.test(d.photo))
+  if(d.rotation){
+    const r=d.rotation,date=k=>typeof k==="string"&&/^\d{4}-\d\d-\d\d$/.test(k)&&Number.isFinite(Date.parse(k))&&new Date(k).toISOString().slice(0,10)===k
+    valid(Array.isArray(r.skip)&&r.skip.every(date)&&Array.isArray(r.rules))
+    r.rules.forEach((c,i)=>valid(date(c.from)&&(!i||c.from>r.rules[i-1].from)&&Array.isArray(c.days)&&
+      c.days.every(id=>id===null||typeof id==="string"||Number.isSafeInteger(id))&&Number.isInteger(c.pos)&&c.pos>=0&&c.pos<Math.max(1,c.days.length)&&
+      typeof c.repeat==="boolean"&&typeof c.paused==="boolean"&&Array.isArray(c.holds)&&c.holds.every(k=>date(k)&&k>=c.from)&&new Set(c.holds).size===c.holds.length))
+  }
   valid(
     d.version === 1 &&
       Array.isArray(d.history) &&
@@ -157,6 +165,13 @@ export function restore(raw) {
     d.formula = equipment.formula;
   }
   const tid = (n) => "android-" + n;
+  const views=raw.personal?.training_views
+  if(views?.rotation){
+    d.rotation=JSON.parse(views.rotation)
+    for(const c of d.rotation.rules)c.days=c.days.map(n=>n===0?null:tid(n))
+  }
+  if(views?.period)d.period=views.period
+  if(views?.metric)d.metric=views.metric==="Total"?"total":views.metric
   d.custom = (raw.exercise_catalog || [])
     .filter((x) => x.isCustom)
     .map((x) => ({

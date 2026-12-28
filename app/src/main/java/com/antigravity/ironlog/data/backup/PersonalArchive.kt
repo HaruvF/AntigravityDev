@@ -44,6 +44,7 @@ internal class PersonalArchive(private val context: Context) {
                         if (key.endsWith(".due")) LocalDate.parse(value)
                         if (".kg." in key) require(value.toDouble().isFinite() && value.toDouble() >= 0)
                     } else if(name=="next_workout_notes") require(key.toLongOrNull() != null)
+                    if(name=="training_views" && key=="rotation") com.antigravity.ironlog.util.Rotation.decode(value)
                     edit.putString(key, value)
                 }
             }

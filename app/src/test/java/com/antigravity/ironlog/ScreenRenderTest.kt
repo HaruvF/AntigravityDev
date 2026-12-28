@@ -53,18 +53,19 @@ class ScreenRenderTest {
             WorkoutTemplateWithExercises(WorkoutTemplateEntity(i+1L,n,folderName="Heavy"),
                 listOf("Barbell Squat","Hack Squat","Dumbbell RDL","Back Extensions").mapIndexed { j,l -> TemplateExerciseEntity(j+1L,i+1L,j,l,"LEGS") })
         }
-        val awards=listOf("Unbreakable Discipline","RPE 11 Veteran","Million-Kilo Titan").map { AchievementItem(it,it,"",AchievementCategory.STRENGTH,TrophyTier.PLATINUM,"","",1f,true,now) }
+        val awards=listOf("Unbreakable Discipline","RPE 11 Veteran","Million-Kilo Titan").mapIndexed { i,it -> AchievementItem(specialMedals[i],it,"",AchievementCategory.STRENGTH,TrophyTier.PLATINUM,"","",1f,true,now) }
         val prefs=activity.getSharedPreferences("lift_goals",0)
-        val scenes=listOf("profile","no-goals","scheduled","unscheduled","folder","active","timer","collapsed","alternate","light","large-font","small","tiers")
+        activity.getSharedPreferences("training_views",0).edit().putString("title","cnt_250").commit()
+        val scenes=listOf("profile","no-goals","scheduled","unscheduled","folder","active","timer","collapsed","alternate","abyss","light","large-font","small","tiers")
         var scene by mutableStateOf("")
         activity.setContent {
             val session by active.collectAsState()
             key(scene) {
-                val profile=scene in listOf("profile","no-goals","alternate","light","tiers")
+                val profile=scene in listOf("profile","no-goals","alternate","abyss","light","tiers")
                 val config=android.content.res.Configuration(LocalConfiguration.current)
                 if(scene=="small") config.screenWidthDp=320
                 val density=Density(1f,if(scene=="large-font") 1.4f else 1f)
-                IronLogTheme(if(scene=="alternate") ThemeMode.CYBERPUNK else if(scene=="light") ThemeMode.PASTEL_POP else ThemeMode.FORGE) {
+                IronLogTheme(if(scene=="abyss") ThemeMode.ABYSSAL_METAL else if(scene=="alternate") ThemeMode.CYBERPUNK else if(scene=="light") ThemeMode.PASTEL_POP else ThemeMode.FORGE) {
                     CompositionLocalProvider(LocalGym provides gym, LocalConfiguration provides config, LocalDensity provides density) {
                         Surface(Modifier.width(config.screenWidthDp.dp).fillMaxHeight()) {
                             Column(Modifier.widthIn(max=config.screenWidthDp.dp)) {
