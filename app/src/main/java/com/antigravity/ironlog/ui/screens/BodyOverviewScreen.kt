@@ -96,6 +96,8 @@ import kotlin.math.roundToInt
 
 @Composable
 fun BodyOverviewScreen(
+    history:List<com.antigravity.ironlog.data.local.WorkoutWithSets> = emptyList(),
+    patterns:List<com.antigravity.ironlog.util.OverloadSuggestion> = emptyList(),
     effort: com.antigravity.ironlog.util.SessionRules.Effort,
     measurements: List<BodyMeasurementEntity>,
     weightLogs: List<WeightLogEntity>,
@@ -248,7 +250,7 @@ fun BodyOverviewScreen(
         // 1. Muscle Heatmap
         item {
             WeeklyBodyHeatmapCard(
-                weeklyRecords = weeklyMuscleRecords,
+                weeklyRecords = weeklyMuscleRecords,history=history,patterns=patterns,
                 exerciseCatalog = exerciseCatalog,
                 onInspectExercise = onInspectExercise
             )

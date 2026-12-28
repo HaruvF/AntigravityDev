@@ -10,3 +10,8 @@
 @keyframes reflectMedal{45%{filter:brightness(1.45) drop-shadow(0 1px 4px #efb25d)}}
 @keyframes emberMedal{50%{filter:drop-shadow(0 -5px 8px #e53b15)}}
 }
+
+.choices{display:flex;overflow-x:auto;gap:6px}
+.choices button,.sheet summary{min-height:44px;white-space:nowrap;cursor:pointer;padding:10px 6px}
+.choices [aria-pressed=true]{color:var(--a);border-bottom:2px solid}
+.sheet summary{white-space:normal}

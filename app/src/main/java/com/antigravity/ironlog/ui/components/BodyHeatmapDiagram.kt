@@ -31,6 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.antigravity.ironlog.util.*
+import com.antigravity.ironlog.ui.screens.viewPreference
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import java.time.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,8 +77,11 @@ private data class HitBox(
 private fun displaySets(value: Double) = java.math.BigDecimal.valueOf(value)
     .setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun WeeklyBodyHeatmapCard(
+    history:List<com.antigravity.ironlog.data.local.WorkoutWithSets> = emptyList(),
+    patterns:List<com.antigravity.ironlog.util.OverloadSuggestion> = emptyList(),
     weeklyRecords: List<WeeklyMuscleRecord>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     onInspectExercise: (ExerciseCatalogEntity) -> Unit,
@@ -81,7 +89,17 @@ fun WeeklyBodyHeatmapCard(
 ) {
     var weekIndex by remember(weeklyRecords.size) { mutableIntStateOf(0) }
     val safeIndex = weekIndex.coerceIn(0, (weeklyRecords.size - 1).coerceAtLeast(0))
-    val currentRecord = weeklyRecords.getOrNull(safeIndex)
+    val (key,select)=viewPreference("period","7D")
+    val (mode,choose)=viewPreference("metric","Total")
+    var clock by remember { mutableStateOf(LocalDate.now() to ZoneId.systemDefault()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while(true){ clock=LocalDate.now() to ZoneId.systemDefault();kotlinx.coroutines.delay(30000) }
+    }
+    val rotation:TrainingWindow?=null
+    val range=TrainingWindow.select(key,clock.first,weeklyRecords.getOrNull(safeIndex)?.weekStart,rotation)
+    val currentRecord=remember(history,exerciseCatalog,range,clock){muscleTotals(history,exerciseCatalog,range,clock.second)}
+    val peak=currentRecord.values.maxOfOrNull { it.value(mode) }?.coerceAtLeast(.01) ?: 1.0
+    val first=remember(history,clock){ history.minOfOrNull { Instant.ofEpochMilli(it.workout.startedAtEpochMs).atZone(clock.second).toLocalDate() } }
     var selectedRegion by remember { mutableStateOf<BodyHeatmapRegion?>(null) }
 
     val primaryAccent = MaterialTheme.colorScheme.primary
@@ -97,82 +115,20 @@ fun WeeklyBodyHeatmapCard(
             style = MaterialTheme.typography.labelLarge,
             color = primaryAccent
         )
-        Text(
-            text = "Includes compound core bracing credit • tap any muscle for exercises",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // Week Switcher Bar
-        if (currentRecord != null) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    IconButton(
-                        enabled = safeIndex < weeklyRecords.lastIndex,
-                        onClick = { weekIndex = (safeIndex + 1).coerceAtMost(weeklyRecords.lastIndex) }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronLeft,
-                            contentDescription = "Previous week",
-                            tint = if (safeIndex < weeklyRecords.lastIndex) {
-                                primaryAccent
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                            }
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = currentRecord.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${currentRecord.workoutCount} workouts • ${displaySets(currentRecord.setsByRegion.values.sum())} effective muscle sets",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = primaryAccent
-                        )
-                    }
-
-                    IconButton(
-                        enabled = safeIndex > 0,
-                        onClick = { weekIndex = (safeIndex - 1).coerceAtLeast(0) }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = "Next week",
-                            tint = if (safeIndex > 0) {
-                                primaryAccent
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                            }
-                        )
-                    }
-                }
+        @Composable fun options(values:List<String>,active:String,action:(String)->Unit){
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                values.forEach { FilterChip(it==active,{action(it)},{Text(it)}) }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-
+        options(listOf("7D","28D AVG","WEEK","ROTATION"),key,select)
+        options(listOf("Total","Direct","Frequency"),mode,choose)
+        if(range==null) Text("No completed rotation")
+        else Row(verticalAlignment=Alignment.CenterVertically) {
+            if(key=="WEEK") IconButton({weekIndex=safeIndex+1},enabled=safeIndex<weeklyRecords.lastIndex){ Icon(Icons.Rounded.ChevronLeft,"Earlier") }
+            Text("${range.start} – ${range.end.minusDays(1)}"+(if(range.factor!=1.0 || key=="ROTATION") " · per week" else "")+
+                (if(key=="28D AVG" && (first==null || first>range.start)) " · partial history" else ""),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+            if(key=="WEEK") IconButton({weekIndex=safeIndex-1},enabled=safeIndex>0){ Icon(Icons.Rounded.ChevronRight,"Later") }
+        }
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             modifier = Modifier.fillMaxWidth()
@@ -215,7 +171,7 @@ fun WeeklyBodyHeatmapCard(
             val h = size.height
 
             fun fillColorFor(region: BodyHeatmapRegion): Color {
-                val intensity = currentRecord?.heatIntensity(region) ?: 0f
+                val intensity = ((currentRecord[region]?.value(mode) ?: 0.0)/peak).toFloat()
                 return when {
                     intensity <= 0f -> dimFill
                     intensity < 0.45f -> primaryAccent.copy(alpha = 0.28f)
@@ -258,10 +214,10 @@ fun WeeklyBodyHeatmapCard(
             horizontalArrangement = Arrangement.SpaceEvenly,
             modifier = Modifier.fillMaxWidth()
         ) {
-            HeatLegendDot("Missed (0)", dimFill)
-            HeatLegendDot("Light (1–4)", primaryAccent.copy(alpha = 0.30f))
-            HeatLegendDot("Solid (5–9)", primaryAccent.copy(alpha = 0.64f))
-            HeatLegendDot("Peak (10+)", primaryAccent)
+            HeatLegendDot("None", dimFill)
+            HeatLegendDot("Lower", primaryAccent.copy(alpha = 0.30f))
+            HeatLegendDot("Mid", primaryAccent.copy(alpha = 0.64f))
+            HeatLegendDot("Highest", primaryAccent)
         }
 
         Spacer(Modifier.height(10.dp))
@@ -273,7 +229,7 @@ fun WeeklyBodyHeatmapCard(
                 .horizontalScroll(rememberScrollState())
         ) {
             BodyHeatmapRegion.entries.forEach { region ->
-                val sets = currentRecord?.setsByRegion?.get(region) ?: 0.0
+                val sets = currentRecord[region]?.value(mode) ?: 0.0
                 FilterChip(
                     selected = selectedRegion == region,
                     onClick = { selectedRegion = if (selectedRegion == region) null else region },
@@ -283,10 +239,11 @@ fun WeeklyBodyHeatmapCard(
         }
 
         selectedRegion?.let { region ->
-            val setsHit = currentRecord?.setsByRegion?.get(region) ?: 0.0
-            val performed = currentRecord?.exercisesByRegion?.get(region).orEmpty()
-            val performedLower = performed.map { it.lowercase() }.toSet()
-
+            val m=currentRecord[region] ?: MuscleTotals(emptyList(),1.0)
+            val performedLower=m.work.map { it.set.exerciseName.lowercase() }.toSet()
+            val prior=remember(range,history,exerciseCatalog,clock,region) {
+                muscleTotals(history,exerciseCatalog,range?.previous(),clock.second)[region]
+            }
             val suggestedExercises = remember(region, exerciseCatalog, performedLower) {
                 exerciseCatalog
                     .filter { ex ->
@@ -301,89 +258,33 @@ fun WeeklyBodyHeatmapCard(
                     .take(6)
             }
 
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(10.dp))
-
-            val statusText = when {
-                setsHit == 0.0 -> "MISSED THIS WEEK — attack this muscle next session"
-                setsHit < 6 -> "LOW VOLUME (${displaySets(setsHit)} sets) — add 1–2 movements"
-                setsHit < 12 -> "SOLID WORK (${displaySets(setsHit)} sets)"
-                else -> "PEAK STIMULUS (${displaySets(setsHit)} sets)"
-            }
-
-            Text(
-                text = "${region.displayName.uppercase()} // $statusText",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (setsHit == 0.0) secondaryAccent else CyberColors.AcidMint
-            )
-
-            if (performed.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Stimulated by: ${performed.joinToString(", ")}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "EXERCISES TO HIT ${region.displayName.uppercase()} HARDER:",
-                style = MaterialTheme.typography.labelSmall,
-                color = primaryAccent
-            )
-            Spacer(Modifier.height(6.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                suggestedExercises.forEach { ex ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.8.dp, primaryAccent.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                            .clickable { onInspectExercise(ex) }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FitnessCenter,
-                                    contentDescription = null,
-                                    tint = primaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = ex.name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${ex.equipment} • tap for cues & rep range",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = primaryAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+            ModalBottomSheet(onDismissRequest={selectedRegion=null}) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                    verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text(region.displayName,style=MaterialTheme.typography.titleLarge)
+                    Text("${displaySets(m.total)} equivalent sets"+if(key=="ROTATION"||key=="28D AVG") " / week" else "",color=primaryAccent)
+                    Text("Recorded · ${m.work.size} working · ${m.direct} direct · ${m.indirect.size} indirect (${displaySets(m.indirect.sumOf { it.weight })} eq)")
+                    Text("${m.sessions.size} sessions · ${m.days} days · ${m.failures} failure · ${m.rows.count { it.set.isWarmup }} warmups · ${m.rows.count { !it.working&&!it.set.isWarmup }} missed")
+                    if(m.rpe.isFinite()) Text("Mean RPE ${displaySets(m.rpe)}")
+                    m.sessions.lastOrNull()?.let { last ->
+                        Text("Last trained ${(System.currentTimeMillis()-(last.finishedAtEpochMs ?: last.startedAtEpochMs))/3600000}h ago")
+                        if(m.sessions.size>1) Text("Mean interval ${displaySets((last.startedAtEpochMs-m.sessions.first().startedAtEpochMs)/86400000.0/(m.sessions.size-1))} days")
                     }
+                    if(prior!=null && prior.total>0 && range!=null){
+                        val delta=(m.total/prior.total-1)*100
+                        Text("Previous ${displaySets(prior.total)} eq · ${displaySets(delta)}%")
+                        val trend=patterns.filter { p -> p.exerciseName.lowercase() in performedLower &&
+                            Instant.ofEpochMilli(p.observedAt).atZone(clock.second).toLocalDate() in range.start..range.end.minusDays(1)
+                        }.distinctBy { it.exerciseName }.groupBy { it.status }.filterKeys { it in listOf(Performance.DECLINING,Performance.IMPROVING,Performance.MAINTAINING,Performance.FATIGUE) }.maxByOrNull { it.value.size }
+                        if(trend!=null && trend.value.size>=2) Text("Volume "+(if(delta>5)"up" else if(delta< -5)"down" else "stable")+" · ${trend.value.size} lifts "+when(trend.key){Performance.IMPROVING->"improving";Performance.MAINTAINING->"steady";else->"declining"})
+                    }
+                    m.work.groupBy { it.set.exerciseName }.entries.sortedByDescending { it.value.sumOf { r->r.weight } }.forEach { (name,rows) ->
+                        var show by remember(name){mutableStateOf(false)}
+                        TextButton({show=!show}) {Text("$name · ${displaySets(rows.sumOf { it.weight }*m.factor)} eq  ▾")}
+                        if(show) rows.groupBy { it.session }.forEach { (w,sets)->Text("${sets.first().date} · ${w.name} · ${displaySets(sets.sumOf { it.weight })} eq") }
+                    }
+                    Text("Explore exercises",style=MaterialTheme.typography.titleSmall)
+                    suggestedExercises.forEach { ex -> TextButton({selectedRegion=null;onInspectExercise(ex)}) {Text(ex.name)} }
                 }
             }
         }

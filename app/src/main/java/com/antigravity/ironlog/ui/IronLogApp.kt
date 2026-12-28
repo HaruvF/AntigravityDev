@@ -408,6 +408,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.BODY_OVERVIEW -> BodyOverviewScreen(
+                                history=completedWorkouts, patterns=overloadSuggestions,
                                 effort = effort,
                                 measurements = bodyMeasurements,
                                 weightLogs = weightLogs,

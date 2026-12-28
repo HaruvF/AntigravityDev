@@ -79,6 +79,7 @@ import cues from "./cues.json";
 import { energy, coachPlan, phases, replacementSets } from "./native";
 import { importCsv, liftTrend } from "./history";
 import { phaseWeeks, streak } from "./core";
+import MusclePanel from "./MusclePanel.vue";
 import Anatomy from "./Anatomy.vue";
 const props = defineProps(["saved"]);
 const d = ref(props.saved || initial(copy(presets)));
@@ -2371,6 +2372,7 @@ watch(page, () => window.scrollTo(0, 0));
           </button>
         </template> </template
       ><template v-else-if="tab === 'Body'">
+<MusclePanel :d="d" :lookup="lookup" :today="today" :targets="targets" @details="details"/>
         <section class="box">
           <b>WEEKLY WORKOUT GOAL</b>
           <h2>{{ weekCount }} / {{ d.goal }} workouts</h2>
