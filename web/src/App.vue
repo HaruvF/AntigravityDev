@@ -355,10 +355,10 @@ async function chooseAvatar(e){
  }catch{message("Couldn’t open that photo.")}
  e.target.value=""
 }
-const artFiles=import.meta.glob("./emblems/*.png",{eager:true,query:"?url",import:"default"})
+const artFiles=import.meta.glob("../../app/src/main/assets/emblems/*.png",{eager:true,query:"?url",import:"default"})
 function artwork(t,i=0){
-  const key=d.value.theme.toLowerCase().replaceAll(" ","-")
-  return (t[2]==="Platinum" && artFiles[`./emblems/${key}-${t[4]}.png`]) || baseUrl+"medal_"+t[2].toLowerCase()+"_"+(i%3)+".svg"
+  const key=theme.value.toLowerCase().replaceAll(" ","-")
+  return (t[2]==="Platinum" && artFiles[`../../app/src/main/assets/emblems/${key}-${t[4]}.png`]) || baseUrl+"medal_"+t[2].toLowerCase()+"_"+(i%3)+".svg"
 }
 const medal = ref(null),
   showcase = computed(() => {
@@ -3212,7 +3212,7 @@ watch(page, () => window.scrollTo(0, 0));
     <div class="shade" v-if="fresh.length">
       <section class="sheet recap">
         <Trophy /><small>Achievement unlocked</small>
-        <img v-if="trophies.some(t=>t[0]===fresh[0])" :src="artwork(trophies.find(t=>t[0]===fresh[0]))" class="newBadge" :data-style="d.theme" width="112" alt="" /><h1>{{ fresh[0] }}</h1>
+        <img v-if="trophies.some(t=>t[0]===fresh[0])" :src="artwork(trophies.find(t=>t[0]===fresh[0]))" class="newBadge" :data-style="theme" width="112" alt="" /><h1>{{ fresh[0] }}</h1>
         <button class="primary" @click="fresh.shift()">Continue</button>
       </section>
     </div>
