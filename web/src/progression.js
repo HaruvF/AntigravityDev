@@ -1,3 +1,4 @@
+import {plates} from "./loading.js"
 import { max, assisted, missed, units, day } from "./core.js";
 const DAY = 86400000;
 const special =
@@ -86,23 +87,7 @@ function load(name, w, d, kind, h) {
     (kind === "barbell" ||
       /barbell|^(bench|bench press|squat|deadlift)$/i.test(name))
   ) {
-    const goal = Math.round((next - d.bar) * 500);
-    if (goal < 0 || Math.abs(goal / 500 + d.bar - next) > 0.001) return null;
-    const plates =
-      d.android?.equipment?.plates || "25:4,20:8,15:2,10:4,5:4,2.5:2,1.25:2";
-    const reachable = new Set([0]);
-    for (const pair of plates.split(",")) {
-      const [kg, n] = pair.split(":").map(Number);
-      if (!(kg > 0 && n >= 2 && n <= 100)) return null;
-      for (const start of [...reachable])
-        for (
-          let i = 1;
-          i <= Math.floor(n / 2) && start + i * Math.round(kg * 1000) <= goal;
-          i++
-        )
-          reachable.add(start + i * Math.round(kg * 1000));
-    }
-    if (!reachable.has(goal)) return null;
+    if(!plates(d,next))return null
   } else {
     const known = h
       .map((x) => x.weight)

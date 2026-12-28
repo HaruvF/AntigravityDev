@@ -27,6 +27,7 @@ internal fun ExerciseTools(
     val group = first.supersetGroupId
     var link by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Exercise options") }
@@ -35,6 +36,7 @@ internal fun ExerciseTools(
                 DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; click() })
             }
             if (compound && sets.none { it.isCompleted || it.tags and LiftingMath.BACKOFF != 0 }) action("Build warmup sets") { preview = true }
+            if(barbell)action("Plate calculator"){loading=true}
             action("Exercise notes", note)
             action("Form & muscles", inspect)
             if (sets.any { !it.isCompleted }) action("Replace exercise (today only)", swap)
@@ -44,6 +46,7 @@ internal fun ExerciseTools(
             action("Remove exercise", remove)
         }
     }
+    if(loading) PlateDialog(sets,unit){loading=false}
     if (preview) {
         val before = remember { sets.sortedBy { it.setNumber } }
         val work = before.firstOrNull { !it.isWarmup } ?: before.first()
@@ -126,4 +129,38 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
                 }
             } }, confirmButton = { TextButton(onClick = { open = false }) { Text("Done") } })
     }
+}
+
+@Composable private fun PlateDialog(rows:List<ExerciseSetEntity>,unit:WeightUnit,close:()->Unit){
+    val prefs by LocalGym.current.equipment.collectAsState()
+    val last=rows.filter { it.isCompleted }.maxByOrNull { it.completedAtEpochMs ?: it.setNumber.toLong() }
+    val next=rows.firstOrNull { !it.isCompleted }
+    var target by remember(next){mutableStateOf(unit.formatInput(next?.weightKg ?: last?.weightKg ?: 0.0))}
+    val kg=target.toDoubleOrNull()?.let(unit::toKg)?.takeIf { it in .001..3000.0 }
+    fun label(v:Double)=java.math.BigDecimal.valueOf(unit.fromKg(v)).setScale(4,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    val assumed=remember(last,prefs){last?.let { LiftingMath.load(it.weightKg,prefs).takeIf { l->kotlin.math.abs(l.total-it.weightKg)<.005 }?.side }}
+    var current by remember(assumed){mutableStateOf(assumed.orEmpty())}
+    val change by rememberResult<LiftingMath.Change?>(null,current,kg,prefs){kg?.let { LiftingMath.change(current,it,prefs) }}
+    AlertDialog(onDismissRequest=close,title={Text("Plates per side · ${unit.symbol}")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())){
+            Text("Bar + collars: "+label(prefs.barKg))
+            Text("Assumed inside → out: "+(current.joinToString(" + "){label(it)}.ifEmpty { "empty bar" }))
+            Text("Current: "+label(prefs.barKg+current.sum()*2))
+            Row(Modifier.horizontalScroll(rememberScrollState())){
+                TextButton({current=current.dropLast(1)},enabled=current.isNotEmpty()){Text("Remove outer")}
+                prefs.plates.split(",").forEach { raw->
+                    val p=raw.substringBefore(":").toDouble()
+                    TextButton({current=current+p},enabled=current.count { it==p }<raw.substringAfter(":").toInt()/2){Text("+"+label(p))}
+                }
+            }
+            OutlinedTextField(target,{target=it},label={Text("Next total")},singleLine=true)
+            val plan=change
+            if(plan==null)Text("No exact load")
+            else {
+                if(plan.remove.isNotEmpty())Text("Remove "+plan.remove.joinToString(" → "){label(it)})
+                if(plan.add.isNotEmpty())Text("Add "+plan.add.joinToString(" → "){label(it)})
+                Text("Final: "+plan.side.joinToString(" + "){label(it)}.ifEmpty { "empty bar" })
+            }
+        }
+    },confirmButton={TextButton(close){Text("Done")}})
 }

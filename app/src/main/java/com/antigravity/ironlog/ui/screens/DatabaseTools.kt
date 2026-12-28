@@ -122,6 +122,7 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
     if (!open) return
     fun display(kg: Double) = java.math.BigDecimal.valueOf(unit.fromKg(kg))
         .setScale(4, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    var inventory by remember { mutableStateOf(prefs.plates.split(",").joinToString(", "){ display(it.substringBefore(":").toDouble())+":"+it.substringAfter(":") }) }
     var bar by remember { mutableStateOf(display(prefs.barKg)) }
     var step by remember { mutableStateOf(display(prefs.incrementKg)) }
     var days by remember { mutableStateOf(prefs.cycleLength.toString()) }
@@ -129,7 +130,8 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
     var error by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { open = false }, title = { Text("Equipment · ${unit.symbol}") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(bar, { bar = it }, label = { Text("Bar weight") })
+            OutlinedTextField(bar, { bar = it }, label = { Text("Bar including collars · ${unit.symbol}") })
+            OutlinedTextField(inventory,{inventory=it},label={Text("Plates · ${unit.symbol}:count (both sides)")})
             OutlinedTextField(step, { step = it }, label = { Text("Quick increment") })
             OutlinedTextField(days, { days = it }, label = { Text("Template days per cycle") })
             Text("Estimated max formula")
@@ -148,7 +150,11 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
         confirmButton = { TextButton(onClick = {
             val value = runCatching {
                 fun kg(raw: String) = unit.toKg(raw.trim().toDouble()).also { require(it in 0.001..500.0) }
-                draft.copy(barKg = kg(bar), incrementKg = kg(step),
+                val stock=inventory.split(",").also { require(it.size<=30) }.map { entry ->
+                    kg(entry.substringBefore(":")) to entry.substringAfter(":","").trim().toInt().also { require(it in 2..100) }
+                }
+                require(stock.distinctBy { it.first }.size==stock.size)
+                draft.copy(plates=stock.joinToString(","){ "${it.first}:${it.second}" },barKg = kg(bar), incrementKg = kg(step),
                     cycleLength = days.toInt().also { require(it in 1..100) })
             }.getOrNull()
             if (value == null) error = true else scope.launch {

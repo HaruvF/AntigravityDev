@@ -48,15 +48,39 @@ object LiftingMath {
 
     data class Load(val total: Double, val side: List<Double>)
     // Bounded subset sum. Greedy fails on limited or unusual plate inventories.
-    fun load(target: Double, prefs: Equipment): Load {
+    data class Change(val remove:List<Double>,val add:List<Double>,val side:List<Double>)
+    // A sleeve is a stack. For every retained inner prefix, find the fewest new plates.
+    fun change(current:List<Double>,target:Double,prefs:Equipment):Change? {
+        val stock=inventory(prefs).associate { it }.toMutableMap()
+        if(current.any { p->stock[p]=stock.getOrDefault(p,0)-1;stock.getValue(p)<0 })return null
+        var best:Change?=null
+        for(k in current.size downTo 0){
+            if(k<current.size) stock[current[k]]=stock.getValue(current[k])+1
+            val kept=current.take(k)
+            val base=prefs.barKg+2*kept.sum()
+            if(base>target+.0001)continue
+            val match=solve(target,base,stock.toList())
+            if(abs(match.total-target)>.0001)continue
+            val cost=current.size-k+match.side.size
+            if(best==null || cost<best.remove.size+best.add.size)
+                best=Change(current.drop(k).asReversed(),match.side,kept+match.side)
+        }
+        return best
+    }
+    fun load(target: Double, prefs: Equipment): Load = solve(target,prefs.barKg,inventory(prefs))
+    private fun inventory(prefs:Equipment):List<Pair<Double,Int>> {
+
         val inventory = prefs.plates.split(",").map {
             it.substringBefore(":").toDouble() to it.substringAfter(":").toInt() / 2
         }.sortedByDescending { it.first }
-        val goal = (target - prefs.barKg).coerceAtLeast(0.0) / 2
-        val limit = ((goal + (inventory.firstOrNull()?.first ?: 0.0)) * 1000).roundToLong()
+        return inventory.groupBy { it.first }.map { (p,rows)->p to rows.sumOf { it.second } }
+    }
+    private fun solve(target:Double,bar:Double,inventory:List<Pair<Double,Int>>):Load {
+        val goal = (target - bar).coerceAtLeast(0.0) / 2
+        val limit = ((goal + (inventory.firstOrNull()?.first ?: 0.0)) * 1000000).roundToLong()
         val sums = mutableMapOf(0L to emptyList<Double>())
         for ((plate, pairs) in inventory) {
-            val grams = (plate * 1000).roundToLong()
+            val grams = (plate * 1000000).roundToLong()
             val before = sums.toMap()
             for ((sum, path) in before) {
                 for (n in 1..pairs) {
@@ -68,7 +92,7 @@ object LiftingMath {
             }
         }
         val side = sums.values.minWith(compareBy<List<Double>>({ abs(it.sum() - goal) }, { it.sum() }, { it.size }))
-        return Load(prefs.barKg + 2 * side.sum(), side)
+        return Load(bar + 2 * side.sum(), side)
     }
 
     fun warmups(target: Double, prefs: Equipment, barbell: Boolean = true): List<Pair<Double, Int>> {

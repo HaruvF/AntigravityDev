@@ -84,6 +84,8 @@ import RotationEditor from "./RotationEditor.vue";
 import { at, planned, nextPlan } from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
+import PlateTool from "./PlateTool.vue"
+import {barbell} from "./loading.js"
 import Collection from "./Collection.vue"
 import catalogAwards from "../../ACHIEVEMENT_CATALOG.json"
 import Anatomy from "./Anatomy.vue";
@@ -2919,6 +2921,7 @@ watch(page, () => window.scrollTo(0, 0));
           "
         >
           <h2>{{ focus.name }}</h2>
+          <PlateTool v-if="barbell(focus,lookup)" :d="d" :x="focus"/>
           <label
             >Custom seconds (10–600)<input
               type="number"
@@ -2941,6 +2944,7 @@ watch(page, () => window.scrollTo(0, 0));
         </form>
         <template v-if="modal === 'exercise'">
           <h2>{{ focus.name }}</h2>
+          <PlateTool v-if="barbell(focus,lookup)" :d="d" :x="focus"/>
           <label class="spread"
             >Rest (seconds)<input
               type="number"
