@@ -87,7 +87,7 @@ fun AchievementsScreen(overview:AchievementsOverview,pins:List<String> = emptyLi
         contentPadding=PaddingValues(14.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item(span={GridItemSpan(maxLineSpan)}){
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("${overview.unlockedCount} / ${rows.size}  ·  ${(100*ratio).toInt()}%",style=MaterialTheme.typography.headlineSmall,color=accent)
+                Text("${overview.unlockedCount} / ${rows.size}  ·  ${(1000*ratio).toInt()/10.0}%",style=MaterialTheme.typography.headlineSmall,color=accent)
                 LinearProgressIndicator(progress={ratio},modifier=Modifier.fillMaxWidth())
                 Text(TrophyTier.entries.joinToString("   "){ tier->tier.label+" "+rows.count { it.tier==tier && it.isUnlocked } },style=MaterialTheme.typography.labelMedium)
                 val closest=nearest(rows)

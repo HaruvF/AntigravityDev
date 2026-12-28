@@ -1,5 +1,14 @@
-import {plates} from "./loading.js"
-import { key, observe, working, max, assisted, missed, units, day } from "./core.js";
+import { plates } from "./loading.js";
+import {
+  key,
+  observe,
+  working,
+  max,
+  assisted,
+  missed,
+  units,
+  day,
+} from "./core.js";
 const DAY = 86400000;
 const special =
   /\b(deload|de-load|maintenance|recovery|technique|amrap|drops? ?sets?|tempo|speed work|fixed|test day|1rm)\b|%|\d+\s*[x×]\s*\d+(?!\d|\s*[-–—])/i;
@@ -87,7 +96,7 @@ function load(name, w, d, kind, h) {
     (kind === "barbell" ||
       /barbell|^(bench|bench press|squat|deadlift)$/i.test(name))
   ) {
-    if(!plates(d,next))return null
+    if (!plates(d, next)) return null;
   } else {
     const known = h
       .map((x) => x.weight)
@@ -414,22 +423,54 @@ export function applyRecommendation(w, x, t) {
   return true;
 }
 
-export function repTarget(d,x){
- const s=x.sets.find(s=>!s.done)
- if(!s||s.t&101||!(s.w>0)||assisted(x.name))return
- const notes=[d.active.notes,x.notes].join(" ")
- if(special.test(notes)||/\b(rpe|rir)\b/i.test(notes))return
- const range=repRange(notes),index=new Map(),name=key(x.name)
- let best=0
- for(const w of [...d.history].sort((a,b)=>a.start-b.start).concat(d.active)){
- for(const row of working(w).filter(r=>key(r.name)===name).sort((a,b)=>(a.completedAt??Infinity)-(b.completedAt??Infinity))){
- const k=name+"|"+(row.t&24)
- const prior=index.get(k)?.lastLoad
- observe(index,row,d.formula)
- if(row.name===x.name&&Math.abs(row.w-s.w)<.0001&&!((row.t^s.t)&24)&&row.r<=100&&row.w<=500&&(!prior||row.w-prior<=100)&&max(row,d.formula))best=Math.max(best,row.r)
- }
- }
- const n=best+1
- if(!best||n>12||(range?n<range[0]||n>range[1]:n>s.r||s.targetReps>0&&n>s.targetReps))return
- if(observe(index,{...s,name:x.name,r:n,done:true},d.formula).includes(n+"RM"))return n
+export function repTarget(d, x) {
+  const s = x.sets.find((s) => !s.done);
+  if (!s || s.rpe != null || s.t & 101 || !(s.w > 0) || assisted(x.name))
+    return;
+  const notes = [d.active.notes, x.notes].join(" ");
+  if (special.test(notes) || /\b(rpe|rir)\b/i.test(notes)) return;
+  const range = repRange(notes),
+    index = new Map(),
+    name = key(x.name);
+  let best = 0;
+  for (const w of [...d.history]
+    .sort((a, b) => a.start - b.start)
+    .concat(d.active)) {
+    for (const row of working(w)
+      .filter((r) => key(r.name) === name)
+      .sort(
+        (a, b) => (a.completedAt ?? Infinity) - (b.completedAt ?? Infinity),
+      )) {
+      const k = name + "|" + (row.t & 24);
+      const prior = index.get(k)?.lastLoad;
+      observe(index, row, d.formula);
+      if (
+        row.name === x.name &&
+        Math.abs(row.w - s.w) < 0.0001 &&
+        !((row.t ^ s.t) & 24) &&
+        row.r <= 100 &&
+        row.w <= 500 &&
+        (!prior || row.w - prior <= 100) &&
+        max(row, d.formula)
+      )
+        best = Math.max(best, row.r);
+    }
+  }
+  const n = best + 1;
+  if (
+    !best ||
+    n > 12 ||
+    (range
+      ? n < range[0] || n > range[1]
+      : n > s.r || (s.targetReps > 0 && n > s.targetReps))
+  )
+    return;
+  if (
+    observe(
+      index,
+      { ...s, name: x.name, r: n, done: true },
+      d.formula,
+    ).includes(n + "RM")
+  )
+    return n;
 }

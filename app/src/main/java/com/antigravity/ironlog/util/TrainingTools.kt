@@ -9,7 +9,7 @@ object TrainingTools {
     val presets=linkedMapOf("Minimal" to "40x5,75x2","Standard" to "15x8,43x5,64x3,79x2,89x1","Extended" to "12x8,30x6,46x5,60x3,73x2,84x1,91x1")
     fun warmup(spec:String,target:Double,prefs:Equipment,bar:Boolean,existing:List<ExerciseSetEntity>):List<Pair<Double,Int>> {
         if(target !in .001..3000.0 || spec.length>150)return emptyList()
-        val floor=existing.filter { it.isCompleted || it.isWarmup&&!generated(it) }.maxOfOrNull { it.weightKg } ?: 0.0
+        val highest=existing.filter { it.isCompleted || it.isWarmup&&!generated(it) }.maxOfOrNull { it.weightKg } ?: 0.0
         return runCatching {
             spec.split(",").also {require(it.size<=12)}.map {
                 val percent=it.substringBefore('x').trim().toDouble().also { n->require(n in 0.0..99.99) }
@@ -17,7 +17,7 @@ object TrainingTools {
                 val raw=percent*target/100
                 val kg=if(bar)LiftingMath.load(raw,prefs).total else floor(raw/prefs.incrementKg+.5)*prefs.incrementKg
                 kg to reps
-            }.sortedBy { it.first }.distinctBy { it.first }.filter { it.first>floor+.001 && it.first<target-.001 }
+            }.sortedBy { it.first }.distinctBy { it.first }.filter { it.first>highest+.001 && it.first<target-.001 }
         }.getOrDefault(emptyList())
     }
 
@@ -36,12 +36,13 @@ object TrainingTools {
     }
 
     fun repTarget(set:ExerciseSetEntity,history:List<WorkoutWithSets>,session:WorkoutWithSets,formula:String):Int? {
-        if(set.isCompleted || set.tags and (1 or 4 or 32 or 64)!=0 || set.weightKg<=0 || LiftingMath.assisted(set.exerciseName))return null
+        if(set.isCompleted || set.rpe!=null || set.tags and (1 or 4 or 32 or 64)!=0 || set.weightKg<=0 || LiftingMath.assisted(set.exerciseName))return null
         val notes=session.workout.notes+" "+set.notes
         if(ProgressiveOverloadEngine.special.containsMatchIn(notes)||Regex("(?i)\\b(rpe|rir)\\b").containsMatchIn(notes))return null
         val range=ProgressiveOverloadEngine.range(notes)
+        val identity=StatsCalculator.profileKey(set.exerciseName)
         val prior=(history.filter { it.workout.finishedAtEpochMs!=null && it.workout.id!=session.workout.id }.sortedBy { it.workout.startedAtEpochMs }+session)
-            .flatMap { w->w.completedSets.filter { StatsCalculator.profileKey(it.exerciseName)==StatsCalculator.profileKey(set.exerciseName) }
+            .flatMap { w->w.completedSets.filter { StatsCalculator.profileKey(it.exerciseName)==identity }
                 .sortedWith(compareBy({it.completedAtEpochMs ?: Long.MAX_VALUE},{it.exerciseOrder},{it.setNumber},{it.id})) }
         val index=PrEvaluator.Index(formula)
         var best=0
@@ -52,7 +53,7 @@ object TrainingTools {
         }
         val next=best+1
         if(best !in 1..11 || (range!=null && next !in range))return null
-        if(range==null && (next>set.reps || (set.targetReps ?: 0)>0 && next>set.targetReps!!))return null
+        if(range==null && (next>set.reps || set.targetReps?.let { it>0 && next>it }==true))return null
         return next.takeIf { index.add(set.copy(reps=next,isCompleted=true)).mask and 2!=0 }
     }
 }

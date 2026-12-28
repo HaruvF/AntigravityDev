@@ -519,12 +519,11 @@ object AchievementsEngine {
             ).forEach { (id, title, spec) ->
                 val (targetKg, tier) = spec
                 val curK = weightUnit.format(totalVolumeKg)
-                val tgtK = (weightUnit.fromKg(targetKg) / 1000.0).roundToInt()
                 add(
                     AchievementItem(
                         id = id,
                         title = title,
-                        description = "Move ${tgtK}k ${weightUnit.symbol} total cumulative iron.",
+                        description = "Move ${weightUnit.format(targetKg)} total cumulative iron.",
                         category = AchievementCategory.CONSISTENCY,
                         tier = tier,
                         currentValueLabel = curK,

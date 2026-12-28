@@ -13,6 +13,29 @@ const valid = (v) => {
 };
 const number = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 function validate(d) {
+  if (d.plates != null)
+    valid(
+      typeof d.plates === "string" &&
+        d.plates.split(",").length <= 30 &&
+        d.plates.split(",").every((raw) => {
+          const [kg, n, ...rest] = raw.split(":").map(Number);
+          return (
+            !rest.length &&
+            kg >= 0.001 &&
+            kg <= 500 &&
+            Number.isInteger(n) &&
+            n >= 2 &&
+            n <= 100
+          );
+        }),
+    );
+  for (const data of [d.warm, d.cues, d.nextNotes])
+    if (data != null)
+      valid(
+        typeof data === "object" &&
+          !Array.isArray(data) &&
+          Object.values(data).every((s) => typeof s === "string"),
+      );
   if (d.photo)
     valid(
       typeof d.photo === "string" &&
@@ -209,9 +232,24 @@ export function restore(raw) {
         .filter(([k, v]) => k.startsWith("target.") && +v > 0)
         .map(([k, v]) => [k.slice(7), +v]),
     );
-  if(views)d.cues=Object.fromEntries(Object.entries(views).filter(([k])=>k.startsWith("cue.")).map(([k,v])=>[k.slice(4),v]))
-  d.nextNotes=Object.fromEntries(Object.entries(raw.personal?.next_workout_notes||{}).map(([k,v])=>[tid(k),v]))
-  if(views)d.warm=Object.fromEntries(Object.entries(views).filter(([k])=>k.startsWith("warm.")).map(([k,v])=>[k.slice(5),v]))
+  if (views)
+    d.cues = Object.fromEntries(
+      Object.entries(views)
+        .filter(([k]) => k.startsWith("cue."))
+        .map(([k, v]) => [k.slice(4), v]),
+    );
+  d.nextNotes = Object.fromEntries(
+    Object.entries(raw.personal?.next_workout_notes || {}).map(([k, v]) => [
+      tid(k),
+      v,
+    ]),
+  );
+  if (views)
+    d.warm = Object.fromEntries(
+      Object.entries(views)
+        .filter(([k]) => k.startsWith("warm."))
+        .map(([k, v]) => [k.slice(5), v]),
+    );
   if (views?.period) d.period = views.period;
   if (views?.metric)
     d.metric = views.metric === "Total" ? "total" : views.metric;

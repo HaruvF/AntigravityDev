@@ -13,7 +13,10 @@ const browser = await chromium.launch();
 try {
   for (const scene of [
     "abyss",
-    "achievements","achievements-light","achievements-abyss","achievements-cyber",
+    "achievements",
+    "achievements-light",
+    "achievements-abyss",
+    "achievements-cyber",
     "heatmap",
     "detail",
     "comparison",
@@ -84,7 +87,12 @@ try {
     d.medals = ["wk_streak_12", "cnt_250", "vol_1m"].map(
       (id) => trophies.find((t) => t[4] === id)[0],
     );
-    if(scene.startsWith("achievements-"))d.theme=({"achievements-light":"Pastel Pop","achievements-abyss":"Abyssal Metal","achievements-cyber":"Cyberpunk"})[scene]
+    if (scene.startsWith("achievements-"))
+      d.theme = {
+        "achievements-light": "Pastel Pop",
+        "achievements-abyss": "Abyssal Metal",
+        "achievements-cyber": "Cyberpunk",
+      }[scene];
     d.folders = ["Heavy", "Default", "Hypertrophy"];
     d.pinned = names;
     d.logs = [
@@ -169,7 +177,10 @@ try {
       if (scene === "rotation") await tap("Manage rotation");
     }
     if (scene === "rest") await p.getByText("REST DAY").waitFor();
-    if (scene.startsWith("achievements")||["heatmap", "detail", "comparison"].includes(scene)) {
+    if (
+      scene.startsWith("achievements") ||
+      ["heatmap", "detail", "comparison"].includes(scene)
+    ) {
       await tap("Open menu");
       await p
         .getByRole("button", {
@@ -211,7 +222,10 @@ try {
         "abyss",
         "alternate",
         "light",
-        "achievements","achievements-light","achievements-abyss","achievements-cyber",
+        "achievements",
+        "achievements-light",
+        "achievements-abyss",
+        "achievements-cyber",
         "calendar",
       ].includes(scene),
     });
@@ -255,18 +269,31 @@ try {
         urls.every(
           (url) =>
             url &&
-            d.medals.some(n=>url.includes(trophies.find(t=>t[0]===n)[4])),
+            d.medals.some((n) =>
+              url.includes(trophies.find((t) => t[0] === n)[4]),
+            ),
         ),
       );
     }
     const first = p.locator(".logger").first();
-    if(scene.startsWith("achievements")){
-      await p.getByLabel("Filter achievements").selectOption({label:"Unlocked"})
-      assert.equal(await p.locator(".collectionGrid button").count(),3)
-      await p.getByLabel("Filter achievements").selectOption({label:"Locked"})
-      assert.equal(await p.locator(".collectionGrid button").count(),37)
+    if (scene.startsWith("achievements")) {
+      await p
+        .getByLabel("Sort achievements")
+        .selectOption({ label: "Date acquired" });
+      await p
+        .getByLabel("Filter achievements")
+        .selectOption({ label: "Unlocked" });
+      assert.equal(await p.locator(".collectionGrid button").count(), 3);
+      await p
+        .getByLabel("Filter achievements")
+        .selectOption({ label: "Locked" });
+      assert.equal(await p.locator(".collectionGrid button").count(), 37);
     }
     if (scene === "abyss") {
+      const beforeTheme = await p
+        .locator(".medals img")
+        .first()
+        .getAttribute("src");
       await tap("Edit athlete");
       await p
         .locator(".sheet input[type=file]")
@@ -288,6 +315,10 @@ try {
         (await p.locator(".medals img").first().getAttribute("src")).includes(
           "wk_streak_12",
         ),
+      );
+      assert.notEqual(
+        await p.locator(".medals img").first().getAttribute("src"),
+        beforeTheme,
       );
       await p.locator(".medals button").first().click();
       await tap("Equip title");
@@ -387,6 +418,25 @@ try {
       await tap("Skip");
     }
     if (scene === "active") {
+      await tap("Exercise options");
+      await p.getByText(/Plate calculator ·/).click();
+      await p
+        .getByText(/Final ·/)
+        .first()
+        .waitFor();
+      await p.getByText("Permanent exercise cue").click();
+      await p.getByPlaceholder("Rack height, grip or setup").fill("Safety 7");
+      await tap("Close");
+      await first.getByText("Cue · Safety 7").waitFor();
+      await tap("Exercise options");
+      await p.getByText("Build warmup sets", { exact: true }).click();
+      await tap("Standard");
+      await tap("Apply");
+      assert.equal(await first.locator(".num").count(), 7);
+      await tap("Exercise options");
+      await p.getByText("Build warmup sets", { exact: true }).click();
+      await tap("Remove generated warmups");
+      assert.equal(await first.locator(".num").count(), 6);
       await tap("Undo set 1");
       await tap("Complete set 1");
       await tap("Set 4 details");

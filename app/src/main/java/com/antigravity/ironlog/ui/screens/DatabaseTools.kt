@@ -122,7 +122,8 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
     if (!open) return
     fun display(kg: Double) = java.math.BigDecimal.valueOf(unit.fromKg(kg))
         .setScale(4, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
-    var inventory by remember { mutableStateOf(prefs.plates.split(",").joinToString(", "){ display(it.substringBefore(":").toDouble())+":"+it.substringAfter(":") }) }
+    val initialInventory=prefs.plates.split(",").joinToString(", "){ display(it.substringBefore(":").toDouble())+":"+it.substringAfter(":") }
+    var inventory by remember { mutableStateOf(initialInventory) }
     var bar by remember { mutableStateOf(display(prefs.barKg)) }
     var step by remember { mutableStateOf(display(prefs.incrementKg)) }
     var days by remember { mutableStateOf(prefs.cycleLength.toString()) }
@@ -154,7 +155,7 @@ internal fun EquipmentSettings(unit: WeightUnit, notify: (String) -> Unit) {
                     kg(entry.substringBefore(":")) to entry.substringAfter(":","").trim().toInt().also { require(it in 2..100) }
                 }
                 require(stock.distinctBy { it.first }.size==stock.size)
-                draft.copy(plates=stock.joinToString(","){ "${it.first}:${it.second}" },barKg = kg(bar), incrementKg = kg(step),
+                draft.copy(plates=if(inventory==initialInventory)prefs.plates else stock.joinToString(","){ "${it.first}:${it.second}" },barKg = if(bar==display(prefs.barKg))prefs.barKg else kg(bar), incrementKg = if(step==display(prefs.incrementKg))prefs.incrementKg else kg(step),
                     cycleLength = days.toInt().also { require(it in 1..100) })
             }.getOrNull()
             if (value == null) error = true else scope.launch {

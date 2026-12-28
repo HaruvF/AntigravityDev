@@ -1658,7 +1658,7 @@ private fun TemplateEditorDialog(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            if (entry?.isCompound == true && plans.none { it.tags and 4 != 0 }) {
+                                            if (entry?.isCompound == true && plans.none { it.isWarmup || it.tags and 4 != 0 }) {
                                                 TextButton(onClick = { rebuilding = true }) { Text("Build warmup sets") }
                                             }
                                             if (plans.size < 12) {

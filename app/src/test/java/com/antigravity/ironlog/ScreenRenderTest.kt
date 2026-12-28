@@ -56,7 +56,9 @@ class ScreenRenderTest {
         val awards=listOf("Unbreakable Discipline","RPE 11 Veteran","Million-Kilo Titan").mapIndexed { i,it -> AchievementItem(specialMedals[i],it,"",AchievementCategory.STRENGTH,TrophyTier.PLATINUM,"","",1f,true,now) }
         val prefs=activity.getSharedPreferences("lift_goals",0)
         activity.getSharedPreferences("training_views",0).edit().putString("title","cnt_250").commit()
-        val scenes=listOf("profile","no-goals","scheduled","unscheduled","folder","active","timer","collapsed","alternate","abyss","light","large-font","small","tiers")
+        val collection=AchievementsEngine.evaluate(listOf(old),weeklyGoal=4,stepsToday=4230)
+            .withTrophyDates(specialMedals.associateWith { now })
+        val scenes=listOf("collection-forge","collection-abyss","collection-light","collection-alternate","profile","no-goals","scheduled","unscheduled","folder","active","timer","collapsed","alternate","abyss","light","large-font","small","tiers")
         var scene by mutableStateOf("")
         activity.setContent {
             val session by active.collectAsState()
@@ -65,12 +67,13 @@ class ScreenRenderTest {
                 val config=android.content.res.Configuration(LocalConfiguration.current)
                 if(scene=="small") config.screenWidthDp=320
                 val density=Density(1f,if(scene=="large-font") 1.4f else 1f)
-                IronLogTheme(if(scene=="abyss") ThemeMode.ABYSSAL_METAL else if(scene=="alternate") ThemeMode.CYBERPUNK else if(scene=="light") ThemeMode.PASTEL_POP else ThemeMode.FORGE) {
+                IronLogTheme(if(scene.endsWith("abyss")) ThemeMode.ABYSSAL_METAL else if(scene.endsWith("alternate")) ThemeMode.CYBERPUNK else if(scene.endsWith("light")) ThemeMode.PASTEL_POP else ThemeMode.FORGE) {
                     CompositionLocalProvider(LocalGym provides gym, LocalConfiguration provides config, LocalDensity provides density) {
                         Surface(Modifier.width(config.screenWidthDp.dp).fillMaxHeight()) {
                             Column(Modifier.widthIn(max=config.screenWidthDp.dp)) {
-                                CyberCompactTopBar(if(profile) SidebarTab.PROFILE else SidebarTab.TEMPLATES,session!=null,{})
-                                if(profile) ProfileScreen(listOf(old),{},{}, "Athlete",
+                                CyberCompactTopBar(if(scene.startsWith("collection")) SidebarTab.ACHIEVEMENTS else if(profile) SidebarTab.PROFILE else SidebarTab.TEMPLATES,session!=null,{})
+                                if(scene.startsWith("collection")) AchievementsScreen(collection)
+                                else if(profile) ProfileScreen(listOf(old),{},{}, "Athlete",
                                     listOf(BodyMeasurementEntity(weightKg=91.0,heightCm=180.0,waistCm=84.0,neckCm=38.0,estimatedBodyFatPct=18.2,leanBodyMassKg=74.0)),
                                     listOf(WeightLogEntity(recordedAtEpochMs=now-30*day,weightKg=92.8)),StatsCalculator.heaviestSets(listOf(old)),emptyList(),
                                     AchievementsOverview(5,1,0,0,3,3,3,0,0,0,if(scene=="tiers") awards.mapIndexed { i,t -> t.copy(tier=listOf(TrophyTier.BRONZE,TrophyTier.SILVER,TrophyTier.GOLD)[i]) } else awards),names,emptyList(),WeightUnit.KG,CalorieGoalMode.MAINTENANCE,1,{},{},{},{})
@@ -96,6 +99,10 @@ class ScreenRenderTest {
                 timer.value=if(name in listOf("timer","small","large-font")) RestTimerState(120,102,true,true,12) else RestTimerState()
                 scene=name
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(720))
+                if(name.startsWith("collection")){
+                    runBlocking { delay(120) }
+                    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+                }
                 val view=activity.window.decorView
                 if(name=="folder") {
                     val time=android.os.SystemClock.uptimeMillis()

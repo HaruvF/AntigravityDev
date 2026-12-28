@@ -129,8 +129,9 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
     val prefs by LocalGym.current.equipment.collectAsState()
     val last=rows.filter { it.isCompleted }.maxByOrNull { it.completedAtEpochMs ?: it.setNumber.toLong() }
     val next=rows.firstOrNull { !it.isCompleted }
-    var target by remember(next){mutableStateOf(unit.formatInput(next?.weightKg ?: last?.weightKg ?: 0.0))}
-    val kg=target.toDoubleOrNull()?.let(unit::toKg)?.takeIf { it in .001..3000.0 }
+    val original=next?.weightKg ?: last?.weightKg ?: 0.0
+    var target by remember(original){mutableStateOf(unit.formatInput(original))}
+    val kg=(if(target==unit.formatInput(original))original else target.toDoubleOrNull()?.let(unit::toKg))?.takeIf { it in .001..3000.0 }
     fun label(v:Double)=java.math.BigDecimal.valueOf(unit.fromKg(v)).setScale(4,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
     val assumed=remember(last,prefs){last?.let { LiftingMath.load(it.weightKg,prefs).takeIf { l->kotlin.math.abs(l.total-it.weightKg)<.005 }?.side }}
     var current by remember(assumed){mutableStateOf(assumed.orEmpty())}
@@ -149,7 +150,7 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
             }
             OutlinedTextField(target,{target=it},label={Text("Next total")},singleLine=true)
             val plan=change
-            if(plan==null)Text("No exact load")
+            if(plan==null)Text("No exact load · check inventory or target")
             else {
                 if(plan.remove.isNotEmpty())Text("Remove "+plan.remove.joinToString(" → "){label(it)})
                 if(plan.add.isNotEmpty())Text("Add "+plan.add.joinToString(" → "){label(it)})

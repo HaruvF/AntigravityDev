@@ -44,6 +44,18 @@ class ArchiveRoundTripTest {
             val first = dao.insertSet(row.copy(workoutId=active,isCompleted=false,rpe=null,tags=0))
             val second = dao.insertSet(row.copy(workoutId=active,isCompleted=false,weightKg=110.0,setNumber=2,tags=0))
             val backoff = dao.insertSet(row.copy(workoutId=active,isCompleted=false,weightKg=80.0,setNumber=3,tags=4))
+            val manual=dao.insertSet(row.copy(workoutId=active,exerciseName="Press",exerciseOrder=1,tags=1,weightKg=20.0))
+            val top=dao.insertSet(row.copy(workoutId=active,exerciseName="Press",exerciseOrder=1,tags=2,setNumber=2,isCompleted=false,rpe=null))
+            suspend fun press()=dao.getWorkout(active).sets.filter { it.exerciseName=="Press" }.sortedBy { it.setNumber }
+            val originalWarmup=dao.findSet(manual)
+            gym.warmup(press(),listOf(40.0 to 5))
+            withTimeout(5000){while(press().size!=3)delay(10)}
+            assertEquals(originalWarmup,dao.findSet(manual))
+            assertEquals(listOf(1,129,2),press().map { it.tags })
+            gym.warmup(press(),emptyList())
+            withTimeout(5000){while(press().size!=2)delay(10)}
+            assertEquals(listOf(manual,top),press().map { it.id })
+            dao.deleteSetById(manual);dao.deleteSetById(top)
             gym.editValues(second, 112.5, 4)
             gym.editValues(first, 105.0, 5)
             assertEquals(112.5, dao.findSet(second)!!.weightKg, 0.0)
@@ -73,7 +85,7 @@ class ArchiveRoundTripTest {
             val views=context.getSharedPreferences("training_views",0)
             val cycle=com.antigravity.ironlog.util.Cycle(java.time.LocalDate.now(),listOf(1L,2L,0L))
             val rotation=com.antigravity.ironlog.util.Rotation(listOf(cycle),preference="Skip").encode()
-            views.edit().putString("title","test").putString("rotation",rotation).commit()
+            views.edit().putString("cue.Squat","Rack 12").putString("warm.Squat","45x5").putString("title","test").putString("rotation",rotation).commit()
             val photo=java.io.File(context.filesDir,"profile.jpg")
             photo.outputStream().use { android.graphics.Bitmap.createBitmap(8,8,android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG,90,it) }
             val original=photo.readBytes()
@@ -89,6 +101,8 @@ class ArchiveRoundTripTest {
                 photo.delete()
                 archive.restore(data)
                 assertArrayEquals(original,photo.readBytes())
+                assertEquals("Rack 12",views.getString("cue.Squat",null))
+                assertEquals("45x5",views.getString("warm.Squat",null))
                 assertEquals("test",views.getString("title",null))
                 assertEquals(rotation,views.getString("rotation",null))
                 assertEquals("Example",prefs.preferencesFlow.first().athleteName)
