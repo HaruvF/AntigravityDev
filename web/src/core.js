@@ -355,6 +355,11 @@ export function streak(history, goal, now = new Date()) {
   }
   return n;
 }
+function weekCount(d){
+ const t=new Date();t.setDate(t.getDate()-(t.getDay()+6)%7)
+ const start=day(t),end=day()
+ return d.history.filter(w=>day(w.start)>=start&&day(w.start)<=end).length
+}
 const tiers = ["Bronze", "Silver", "Gold", "Platinum"];
 export const trophies = milestones.map(({ id, title, lift, target, tier }) => {
   const kind = id.split("_")[0],
@@ -417,9 +422,9 @@ for (const [i, n] of [1, 2, 4, 12].entries())
     ][i],
     "Reach your weekly goal for " + n + " weeks",
     tiers[i],
-    (d) => streak(d.history, d.goal) >= n,
+    (d) => n===1?weekCount(d)>=d.goal:streak(d.history, d.goal) >= n,
     n === 1 ? "wk_this_week" : "wk_streak_" + n,
-    (d) => streak(d.history, d.goal),
+    (d) => n===1?weekCount(d):streak(d.history, d.goal),
   ]);
 export function phaseWeeks(d) {
   const rows = d.logs
@@ -435,9 +440,9 @@ export function phaseWeeks(d) {
   }
   const ok = (delta) =>
     /Cut/.test(d.phase)
-      ? delta <= -0.1
+      ? delta <= -0.1+1e-9
       : /Bulk/.test(d.phase)
-        ? delta >= 0.1
+        ? delta >= 0.1-1e-9
         : Math.abs(delta) <= 1;
   if (groups.size < 2)
     return rows.length > 1 &&
@@ -445,13 +450,14 @@ export function phaseWeeks(d) {
       ok(rows.at(-1).w - rows[0].w)
       ? 1
       : 0;
+  const weeks=[...groups.keys()].map(Date.parse)
   const averages = [...groups.values()].map(
     (xs) => xs.reduce((a, b) => a + b) / xs.length,
   );
   let count = 0;
   for (
     let i = averages.length - 1;
-    i > 0 && ok(averages[i] - averages[i - 1]);
+    i > 0 && weeks[i]-weeks[i-1]===604800000 && ok(averages[i] - averages[i - 1]);
     i--
   )
     count++;
@@ -470,9 +476,9 @@ trophies.push([
   "RPE 11 Platinum",
   "Earn 12 trophies",
   "Platinum",
-  (d) => trophies.filter(([name]) => d.unlocks[name]).length >= 12,
+  (d) => trophies.filter(([name,,,,id]) => id!=="rpe11_platinum"&&d.unlocks[name]).length >= 12,
   "rpe11_platinum",
-  (d) => trophies.filter(([name]) => d.unlocks[name]).length,
+  (d) => trophies.filter(([name,,,,id]) => id!=="rpe11_platinum"&&d.unlocks[name]).length,
 ]);
 export const equippedTitle = (d) =>
   trophies
@@ -481,7 +487,7 @@ export const equippedTitle = (d) =>
 export function unlock(d, stats) {
   const fresh = [];
   for (const [title, , , check] of trophies)
-    if (!d.unlocks[title] && check(d, stats)) {
+    if (!Object.hasOwn(d.unlocks,title) && check(d, stats)) {
       d.unlocks[title] = Date.now();
       fresh.push(title);
     }

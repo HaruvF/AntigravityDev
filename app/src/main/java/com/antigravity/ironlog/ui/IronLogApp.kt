@@ -461,6 +461,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.ACHIEVEMENTS -> AchievementsScreen(
+                                pins=preferences.profilePinnedAchievements,update={viewModel.setProfilePinnedAchievements(it)},
                                 overview = achievements
                             )
 

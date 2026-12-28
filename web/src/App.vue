@@ -84,6 +84,8 @@ import RotationEditor from "./RotationEditor.vue";
 import { at, planned, nextPlan } from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
+import Collection from "./Collection.vue"
+import catalogAwards from "../../ACHIEVEMENT_CATALOG.json"
 import Anatomy from "./Anatomy.vue";
 const props = defineProps(["saved"]);
 const d = ref(props.saved || initial(copy(presets)));
@@ -380,12 +382,26 @@ const artFiles = import.meta.glob("../../app/src/main/assets/achievements/*/*.pn
   query: "?url",
   import: "default",
 });
-function artwork(t, i = 0) {
+function artwork(t, i = trophies.indexOf(t)) {
   const key = theme.value.toLowerCase().replaceAll(" ", "-");
   return (
     artFiles[`../../app/src/main/assets/achievements/${key}/${t[4]}.png`] ||
     baseUrl + "medal_" + t[2].toLowerCase() + "_" + (i % 3) + ".svg"
   );
+}
+const meta=Object.fromEntries(catalogAwards.map(t=>[t.id,t]))
+function progress(t){
+ const spec=meta[t[4]],target=spec.threshold==="weeklyGoal"?d.value.goal:spec.threshold
+ const n=t[5](d.value,stats.value),unit=spec.category==="Strength"||t[4].startsWith("vol_")
+ const fmt=x=>unit?show(x):x.toLocaleString()
+ return {current:fmt(n),left:fmt(Math.max(0,target-n)),ratio:n/target}
+}
+function feature(t){
+ const names=showcase.value.map(a=>a[0])
+ if(names.includes(t[0]))d.value.medals=names.filter(n=>n!==t[0])
+ else if(names.length<3)d.value.medals=[...names,t[0]]
+ else {d.value.medals=names;modal.value="medals";return}
+ modal.value=""
 }
 const medal = ref(null),
   showcase = computed(() => {
@@ -480,6 +496,7 @@ const weekly = computed(() =>
 const chartMax = computed(() =>
   Math.max(...weekly.value.map((x) => x.value), 1),
 );
+watch(()=>[d.value.history,d.value.logs,d.value.goal,d.value.phase],()=>unlock(d.value,stats.value),{deep:true})
 const achieved = computed(() =>
   trophies.slice().sort((a, b) => {
     const date = (x) => d.value.unlocks[x[0]] || 0,
@@ -2631,41 +2648,7 @@ watch(page, () => window.scrollTo(0, 0));
             Achievements
           </button>
         </section></template
-      ><template v-else
-        ><div class="spread">
-          <h2>Achievements</h2>
-          <select v-model="sort">
-            <option>Rarity</option>
-            <option>Date acquired</option>
-          </select>
-        </div>
-        <div
-          v-for="([title, desc, rank], i) in achieved"
-          role="button"
-          tabindex="0"
-          @keydown.enter="$event.target.click()"
-          @click="
-            medal = achieved[i];
-            modal = 'medal';
-          "
-          class="routine"
-          :class="{ locked: !d.unlocks[title] }"
-        >
-          <img :src="artwork(achieved[i], i)" width="48" alt="" />
-          <div>
-            <b>{{ title }}</b><small>{{ desc }}</small>
-          </div>
-          <small
-            >{{ rank }}<br />{{
-              Number.isFinite(d.unlocks[title])
-                ? date(d.unlocks[title])
-                : d.unlocks[title]
-                  ? "Earned"
-                  : "Locked"
-            }}</small
-          >
-        </div>
-      </template>
+      ><template v-else><Collection :d="d" :items="achieved" :earned="earned" :art="artwork" :progress="progress" :meta="meta" v-model="sort" @open="t=>{medal=t;modal='medal'}"/></template>
     </main>
     <footer>
       <div class="rest" v-if="remaining">
@@ -3205,7 +3188,8 @@ watch(page, () => window.scrollTo(0, 0));
           </button></template
         >
         <template v-if="modal === 'medal'"
-          ><img :src="artwork(medal)" width="112" alt="" /><b>{{ medal[2] }}</b>
+          ><img :src="artwork(medal)" style="display:block;margin:auto" width="152" alt="" /><b>{{ medal[2] }} · {{meta[medal[4]].category}}</b>
+<button class="secondary" v-if="d.unlocks[medal[0]]" @click="feature(medal)">{{showcase.some(t=>t[4]===medal[4])?'Unfeature':'Feature on profile'}}</button>
           <button
             v-if="d.unlocks[medal[0]]"
             @click="
@@ -3217,7 +3201,7 @@ watch(page, () => window.scrollTo(0, 0));
           </button>
           <p>{{ medal[1] }}</p>
           <small v-if="medal[5]"
-            >Progress · {{ medal[5](d, stats).toLocaleString() }}</small
+            >Progress · {{progress(medal).current}} {{d.unlocks[medal[0]]?"· Earned":"· "+progress(medal).left+" left"}}</small
           >
           <small>{{
             Number.isFinite(d.unlocks[medal[0]])

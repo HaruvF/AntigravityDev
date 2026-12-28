@@ -1,6 +1,7 @@
 package com.antigravity.ironlog.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,23 +33,40 @@ internal fun BadgeArt(t:AchievementItem,modifier:Modifier,slot:Int=Math.floorMod
         }
     }
     Box(modifier.alpha(if(t.isUnlocked) 1f else .48f),contentAlignment=Alignment.Center) {
-        if(bitmap!=null) Image(bitmap,t.tier.label,Modifier.fillMaxSize())
+        val loaded=bitmap
+        if(loaded!=null) Image(loaded,t.tier.label,Modifier.fillMaxSize())
         else Image(painterResource(medalAsset(t,slot)),t.tier.label,Modifier.fillMaxSize())
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MedalDetails(t:AchievementItem,close:()->Unit) {
+internal fun MedalDetails(t:AchievementItem,pins:List<String> = emptyList(),update:((List<String>)->Unit)?=null,close:()->Unit) {
     val (title,equip)=viewPreference("title")
-    AlertDialog(onDismissRequest=close,title={Text(t.title)},text={
-        Column(horizontalAlignment=Alignment.CenterHorizontally) {
-            BadgeArt(t,Modifier.size(104.dp))
-            Text(listOfNotNull(t.tier.label,t.description,t.currentValueLabel+" / "+t.targetValueLabel,
-                t.acquiredAt?.takeIf { it>0 }?.let { java.text.DateFormat.getDateInstance().format(java.util.Date(it)) }).joinToString("\n"))
+    ModalBottomSheet(onDismissRequest=close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(18.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            BadgeArt(t,Modifier.size(152.dp))
+            Text(t.title,style=MaterialTheme.typography.titleLarge)
+            Text(t.tier.label+" · "+t.category.label,color=MaterialTheme.colorScheme.primary)
+            Text(t.description)
+            Text(t.currentValueLabel+" / "+t.targetValueLabel)
+            if(!t.isUnlocked) Text(t.remaining+" remaining")
+            else {
+                Text(t.acquiredAt?.let { "Earned "+java.text.DateFormat.getDateInstance().format(java.util.Date(it)) } ?: "Earned · date unavailable")
+                TextButton({equip(if(title==t.id) "" else t.id);close()}){Text(if(title==t.id)"Remove title" else "Equip title")}
+                if(update!=null){
+                    var replacing by remember { mutableStateOf(false) }
+                    TextButton({
+                        if(t.id !in pins && pins.size>=3)replacing=true
+                        else { update(if(t.id in pins)pins-t.id else pins+t.id);close() }
+                    }){Text(if(t.id in pins)"Unfeature" else "Feature on profile")}
+                    if(replacing) pins.forEachIndexed { i,id-> TextButton({update(pins.map { if(it==id)t.id else it });close()}){Text("Replace trophy ${i+1}")} }
+                }
+            }
+            TextButton(close){Text("Close")}
         }
-    },dismissButton={if(t.isUnlocked) TextButton({equip(if(title==t.id) "" else t.id);close()}) {
-        Text(if(title==t.id) "Remove title" else "Equip title")
-    }},confirmButton={TextButton(close){Text("Close")}})
+    }
 }
 
 private fun medalAsset(t: AchievementItem, slot: Int): Int = when (t.tier.label) {

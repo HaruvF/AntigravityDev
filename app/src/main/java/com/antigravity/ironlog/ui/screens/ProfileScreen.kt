@@ -297,7 +297,7 @@ fun ProfileScreen(
             }
         }
     }
-    medal?.let { MedalDetails(it){medal=null} }
+    medal?.let { MedalDetails(it,pinnedAchievementIds,onUpdatePinnedAchievements){medal=null} }
     if (account) ModalBottomSheet(onDismissRequest = { account = false }) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

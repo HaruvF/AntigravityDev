@@ -13,7 +13,7 @@ const browser = await chromium.launch();
 try {
   for (const scene of [
     "abyss",
-    "achievements",
+    "achievements","achievements-light","achievements-abyss","achievements-cyber",
     "heatmap",
     "detail",
     "comparison",
@@ -84,6 +84,7 @@ try {
     d.medals = ["wk_streak_12", "cnt_250", "vol_1m"].map(
       (id) => trophies.find((t) => t[4] === id)[0],
     );
+    if(scene.startsWith("achievements-"))d.theme=({"achievements-light":"Pastel Pop","achievements-abyss":"Abyssal Metal","achievements-cyber":"Cyberpunk"})[scene]
     d.folders = ["Heavy", "Default", "Hypertrophy"];
     d.pinned = names;
     d.logs = [
@@ -168,14 +169,14 @@ try {
       if (scene === "rotation") await tap("Manage rotation");
     }
     if (scene === "rest") await p.getByText("REST DAY").waitFor();
-    if (["heatmap", "detail", "comparison", "achievements"].includes(scene)) {
+    if (scene.startsWith("achievements")||["heatmap", "detail", "comparison"].includes(scene)) {
       await tap("Open menu");
       await p
         .getByRole("button", {
           name:
             scene === "comparison"
               ? /^History/
-              : scene === "achievements"
+              : scene.startsWith("achievements")
                 ? /^Achievements/
                 : /^Body Overview/,
         })
@@ -210,7 +211,7 @@ try {
         "abyss",
         "alternate",
         "light",
-        "achievements",
+        "achievements","achievements-light","achievements-abyss","achievements-cyber",
         "calendar",
       ].includes(scene),
     });
@@ -259,6 +260,12 @@ try {
       );
     }
     const first = p.locator(".logger").first();
+    if(scene.startsWith("achievements")){
+      await p.getByLabel("Filter achievements").selectOption({label:"Unlocked"})
+      assert.equal(await p.locator(".collectionGrid button").count(),3)
+      await p.getByLabel("Filter achievements").selectOption({label:"Locked"})
+      assert.equal(await p.locator(".collectionGrid button").count(),37)
+    }
     if (scene === "abyss") {
       await tap("Edit athlete");
       await p
@@ -279,7 +286,7 @@ try {
       );
       assert.ok(
         (await p.locator(".medals img").first().getAttribute("src")).includes(
-          "pastel-pop-",
+          "wk_streak_12",
         ),
       );
       await p.locator(".medals button").first().click();

@@ -3,6 +3,10 @@ package com.antigravity.ironlog.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,250 +63,68 @@ import com.antigravity.ironlog.util.AchievementItem
 import com.antigravity.ironlog.util.AchievementsOverview
 import com.antigravity.ironlog.util.TrophyTier
 
+internal fun nearest(items:List<AchievementItem>)=items.filter { !it.isUnlocked && it.progress>0f && it.progress<1f }.sortedByDescending { it.progress }.take(3)
+
 @Composable
-fun AchievementsScreen(
-    overview: AchievementsOverview
-) {
-    var detail by remember { mutableStateOf<AchievementItem?>(null) }
-    detail?.let { MedalDetails(it){detail=null} }
-    var selectedCategory by remember { mutableStateOf<AchievementCategory?>(null) }
-    var selectedTier by remember { mutableStateOf<TrophyTier?>(null) }
-
-    var newest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val visibleItems = remember(overview.items, selectedCategory, selectedTier, newest) {
-        overview.items
-            .filter { item ->
-                (selectedCategory == null || item.category == selectedCategory) &&
-                    (selectedTier == null || item.tier == selectedTier)
-            }
-            .sortedWith(
-                compareByDescending<AchievementItem> { it.isUnlocked }
-                    .thenByDescending { if (newest) it.acquiredAt ?: 0L else it.tier.rank.toLong() }
-                    .thenByDescending { it.tier.rank }
-                    .thenByDescending { it.progress }
-            )
+fun AchievementsScreen(overview:AchievementsOverview,pins:List<String> = emptyList(),update:((List<String>)->Unit)?=null) {
+    var detail by remember { mutableStateOf<String?>(null) }
+    var filter by remember { mutableStateOf("All") }
+    var menu by remember { mutableStateOf(false) }
+    var newest by remember { mutableStateOf(false) }
+    val rows=overview.items
+    rows.find { it.id==detail }?.let { MedalDetails(it,pins,update){detail=null} }
+    val visible=remember(rows,filter,newest){
+        rows.filter { when(filter){
+            "All"->true
+            "Locked"->!it.isUnlocked
+            "Unlocked"->it.isUnlocked
+            else->it.category.label==filter||it.tier.label==filter
+        }}.sortedWith(compareByDescending<AchievementItem>{it.isUnlocked}.thenByDescending { if(newest) it.acquiredAt ?: 0L else it.tier.rank.toLong() }.thenByDescending { it.progress })
     }
-
-    LazyColumn(
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        // PlayStation-Style Trophy Cabinet Strip
-        item {
-            CyberCard(accentColor = accentInk(CyberColors.PlatinumTrophy)) {
-                Text(
-                    text = "TROPHY CASE",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accentInk(CyberColors.PlatinumTrophy)
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    TrophyCountPill("PLATINUM", overview.platinumCount, accentInk(CyberColors.PlatinumTrophy), Modifier.weight(1f))
-                    TrophyCountPill("GOLD", overview.goldCount, accentInk(CyberColors.GoldTrophy), Modifier.weight(1f))
-                    TrophyCountPill("SILVER", overview.silverCount, accentInk(CyberColors.SilverTrophy), Modifier.weight(1f))
-                    TrophyCountPill("BRONZE", overview.bronzeCount, accentInk(CyberColors.BronzeTrophy), Modifier.weight(1f))
-                }
-            }
-        }
-
-        // Category + Tier Filters
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    FilterChip(
-                        selected = selectedCategory == null,
-                        onClick = { selectedCategory = null },
-                        label = { Text("All", style = MaterialTheme.typography.labelSmall) }
-                    )
-                    AchievementCategory.entries.forEach { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                            label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    FilterChip(
-                        selected = selectedTier == null,
-                        onClick = { selectedTier = null },
-                        label = { Text("All Tiers", style = MaterialTheme.typography.labelSmall) }
-                    )
-                    TrophyTier.entries.reversed().forEach { tier ->
-                        val color = accentInk(Color(tier.accentHex))
-                        FilterChip(
-                            selected = selectedTier == tier,
-                            onClick = { selectedTier = if (selectedTier == tier) null else tier },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(color)
-                                )
-                            },
-                            label = { Text(tier.label, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sort by", style = MaterialTheme.typography.labelMedium)
-                FilterChip(!newest, { newest = false }, { Text("Rarity") })
-                FilterChip(newest, { newest = true }, { Text("Date acquired") })
-            }
-        }
-
-        items(visibleItems, key = { it.id }) { item ->
-            val tierColor = accentInk(Color(item.tier.accentHex))
-            val cardAccent = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.outline
-
-            CyberCard(modifier=Modifier.clickable { detail=item },accentColor = cardAccent) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        BadgeArt(item,Modifier.size(52.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (item.isUnlocked) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                            Text(
-                                text = item.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Column(horizontalAlignment = Alignment.End) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = tierColor.copy(alpha = 0.18f)
-                        ) {
-                            Text(
-                                text = item.tier.label.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tierColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                        if (item.isUnlocked) {
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(Modifier.width(2.dp))
-                                Text(
-                                    text = "EARNED",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.positiveAccent
-                                )
+    val accent=MaterialTheme.colorScheme.primary
+    val ratio=overview.unlockedCount.toFloat()/rows.size.coerceAtLeast(1)
+    LazyVerticalGrid(GridCells.Adaptive((100*LocalDensity.current.fontScale.coerceAtLeast(1f)).dp),
+        contentPadding=PaddingValues(14.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item(span={GridItemSpan(maxLineSpan)}){
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("${overview.unlockedCount} / ${rows.size}  ·  ${(100*ratio).toInt()}%",style=MaterialTheme.typography.headlineSmall,color=accent)
+                LinearProgressIndicator(progress={ratio},modifier=Modifier.fillMaxWidth())
+                Text(TrophyTier.entries.joinToString("   "){ tier->tier.label+" "+rows.count { it.tier==tier && it.isUnlocked } },style=MaterialTheme.typography.labelMedium)
+                val closest=nearest(rows)
+                if(filter=="All"&&closest.isNotEmpty()){
+                    Text("CLOSEST TO UNLOCK",color=accent)
+                    closest.forEach { t->
+                        Row(Modifier.fillMaxWidth().clickable {detail=t.id},verticalAlignment=Alignment.CenterVertically){
+                            BadgeArt(t,Modifier.size(50.dp))
+                            Column(Modifier.weight(1f).padding(start=10.dp)){
+                                Text(t.title,style=MaterialTheme.typography.titleSmall)
+                                Text(t.currentValueLabel+" · "+t.remaining+" left",style=MaterialTheme.typography.bodySmall)
+                                LinearProgressIndicator(progress={t.progress},modifier=Modifier.fillMaxWidth().height(3.dp))
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = item.category.label.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = if (item.isUnlocked) item.acquiredAt?.let {
-                            java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it))
-                        } ?: "Date unavailable" else "${item.currentValueLabel} / ${item.targetValueLabel}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.primary
-                    )
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)){
+                        OutlinedButton({menu=true}){Text("$filter ▾")}
+                        DropdownMenu(menu,{menu=false}){
+                            (listOf("All","Unlocked","Locked")+TrophyTier.entries.map { it.label }+AchievementCategory.entries.map { it.label }).forEach { label->
+                                DropdownMenuItem({Text(label)},{filter=label;menu=false})
+                            }
+                        }
+                    }
+                    TextButton({newest=!newest}){Text(if(newest)"Date acquired" else "Rarity")}
                 }
-
-                Spacer(Modifier.height(4.dp))
-
-                if(!item.isUnlocked) LinearProgressIndicator(
-                    progress = { item.progress },
-                    color = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                )
             }
         }
-    }
-}
-
-@Composable
-private fun TrophyCountPill(
-    label: String,
-    count: Int,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = color.copy(alpha = 0.13f),
-        modifier = modifier
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp)
-        ) {
-            Text(
-                text = count.toString(),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Black,
-                fontSize = 18.sp,
-                color = color
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = color.copy(alpha = 0.85f)
-            )
+        items(visible,key={it.id}){ t->
+            Column(Modifier.clickable {detail=t.id},horizontalAlignment=Alignment.CenterHorizontally){
+                Box {
+                    BadgeArt(t,Modifier.size(100.dp))
+                    if(!t.isUnlocked)Icon(Icons.Rounded.Lock,"Locked",Modifier.align(Alignment.BottomEnd).size(16.dp))
+                }
+                Text(t.title.substringBefore(" ("),style=MaterialTheme.typography.labelMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
     }
 }

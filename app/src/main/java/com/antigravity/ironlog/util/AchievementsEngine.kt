@@ -36,7 +36,8 @@ data class AchievementItem(
     val targetValueLabel: String,
     val progress: Float,
     val isUnlocked: Boolean,
-    val acquiredAt: Long? = null
+    val acquiredAt: Long? = null,
+    val remaining:String=""
 )
 
 data class AchievementsOverview(
@@ -53,10 +54,11 @@ data class AchievementsOverview(
     val items: List<AchievementItem>
 ) {
     fun withTrophyDates(dates: Map<String, Long>): AchievementsOverview {
-        val saved = items.map { item ->
-            val date = dates[item.id] ?: return@map if (item.id == AchievementsEngine.META_ID) {
-                item.copy(currentValueLabel = dates.size.toString(), progress = dates.size.toFloat() / AchievementsEngine.META_TARGET)
-            } else item
+        val count=items.count { it.id!=AchievementsEngine.META_ID && (it.id in dates || it.isUnlocked) }
+        val saved = items.map { raw ->
+            val item=if(raw.id==AchievementsEngine.META_ID)raw.copy(currentValueLabel=count.toString(),
+                progress=(count.toFloat()/AchievementsEngine.META_TARGET).coerceAtMost(1f),remaining="${(AchievementsEngine.META_TARGET-count).coerceAtLeast(0)} trophies") else raw
+            val date = dates[item.id] ?: return@map item
             item.copy(isUnlocked = true, progress = 1f, acquiredAt = date.takeIf { it > 0 })
         }
         val earned = saved.filter { it.isUnlocked }
@@ -236,6 +238,7 @@ object AchievementsEngine {
         val weeks = avgByWeek.entries.toList()
         var streak = 0
         for (i in weeks.lastIndex downTo 1) {
+            if(weeks[i-1].key.plusWeeks(1)!=weeks[i].key) break
             val prevWeight = weeks[i - 1].value
             val currWeight = weeks[i].value
             val delta = currWeight - prevWeight
@@ -250,8 +253,8 @@ object AchievementsEngine {
 
     private fun isDeltaOnGoal(deltaKg: Double, goalMode: CalorieGoalMode): Boolean {
         return when {
-            goalMode.isCut -> deltaKg <= -0.1
-            goalMode.isBulk -> deltaKg >= 0.1
+            goalMode.isCut -> deltaKg <= -0.1+1e-9
+            goalMode.isBulk -> deltaKg >= 0.1-1e-9
             else -> abs(deltaKg) <= 1.0
         }
     }
@@ -327,7 +330,7 @@ object AchievementsEngine {
                     currentValueLabel = "$workoutsThisWeek",
                     targetValueLabel = "$goal wkts",
                     progress = (workoutsThisWeek.toFloat() / goal).coerceIn(0f, 1f),
-                    isUnlocked = workoutsThisWeek >= goal
+                    remaining = "${goal-workoutsThisWeek} workouts", isUnlocked = workoutsThisWeek >= goal
                 )
             )
             add(
@@ -340,7 +343,7 @@ object AchievementsEngine {
                     currentValueLabel = "$goalStreak wk",
                     targetValueLabel = "2 wk",
                     progress = (goalStreak / 2f).coerceIn(0f, 1f),
-                    isUnlocked = goalStreak >= 2
+                    remaining = "${2-goalStreak} weeks", isUnlocked = goalStreak >= 2
                 )
             )
             add(
@@ -353,7 +356,7 @@ object AchievementsEngine {
                     currentValueLabel = "$goalStreak wk",
                     targetValueLabel = "4 wk",
                     progress = (goalStreak / 4f).coerceIn(0f, 1f),
-                    isUnlocked = goalStreak >= 4
+                    remaining = "${4-goalStreak} weeks", isUnlocked = goalStreak >= 4
                 )
             )
             add(
@@ -366,7 +369,7 @@ object AchievementsEngine {
                     currentValueLabel = "$goalStreak wk",
                     targetValueLabel = "12 wk",
                     progress = (goalStreak / 12f).coerceIn(0f, 1f),
-                    isUnlocked = goalStreak >= 12
+                    remaining = "${12-goalStreak} weeks", isUnlocked = goalStreak >= 12
                 )
             )
 
@@ -388,7 +391,7 @@ object AchievementsEngine {
                         currentValueLabel = "%,d".format(stepsToday),
                         targetValueLabel = "%,d".format(targetSteps),
                         progress = (stepsToday.toFloat() / targetSteps).coerceIn(0f, 1f),
-                        isUnlocked = stepsToday >= targetSteps
+                        remaining = "${targetSteps-stepsToday} steps", isUnlocked = stepsToday >= targetSteps
                     )
                 )
             }
@@ -411,7 +414,7 @@ object AchievementsEngine {
                         currentValueLabel = "$goalPhaseWeeks wk",
                         targetValueLabel = "$reqWeeks wk",
                         progress = (goalPhaseWeeks.toFloat() / reqWeeks).coerceIn(0f, 1f),
-                        isUnlocked = goalPhaseWeeks >= reqWeeks
+                        remaining = "${reqWeeks-goalPhaseWeeks} weeks", isUnlocked = goalPhaseWeeks >= reqWeeks
                     )
                 )
             }
@@ -433,7 +436,7 @@ object AchievementsEngine {
                         currentValueLabel = "${weightLogs.size} logs",
                         targetValueLabel = "$req logs",
                         progress = (weightLogs.size.toFloat() / req).coerceIn(0f, 1f),
-                        isUnlocked = weightLogs.size >= req,
+                        remaining = "${req-weightLogs.size} entries", isUnlocked = weightLogs.size >= req,
                         acquiredAt = weightLogs.sortedBy { it.recordedAtEpochMs }.getOrNull(req - 1)?.recordedAtEpochMs
                     )
                 )
@@ -476,7 +479,7 @@ object AchievementsEngine {
                         currentValueLabel = weightUnit.format(m.currentKg),
                         targetValueLabel = weightUnit.format(m.targetKg),
                         progress = (m.currentKg / m.targetKg).toFloat().coerceIn(0f, 1f),
-                        isUnlocked = m.currentKg >= m.targetKg,
+                        remaining = "${weightUnit.format((m.targetKg-m.currentKg).coerceAtLeast(0.0))}", isUnlocked = m.currentKg >= m.targetKg,
                         acquiredAt = if (m.currentKg < m.targetKg) null else ordered.firstOrNull { session ->
                             session.completedSets.any { it.reps > 0 && it.weightKg >= m.targetKg && matches(m.id.substringBefore('_'), it.exerciseName) }
                         }?.workout?.finishedAtEpochMs
@@ -502,7 +505,7 @@ object AchievementsEngine {
                         currentValueLabel = "$totalWorkouts",
                         targetValueLabel = "$target",
                         progress = (totalWorkouts.toFloat() / target).coerceIn(0f, 1f),
-                        isUnlocked = totalWorkouts >= target,
+                        remaining = "${target-totalWorkouts} sessions", isUnlocked = totalWorkouts >= target,
                         acquiredAt = ordered.getOrNull(target - 1)?.workout?.finishedAtEpochMs
                     )
                 )
@@ -515,7 +518,7 @@ object AchievementsEngine {
                 Triple("vol_1m", "Million-Kilo Titan", 1_000_000.0 to TrophyTier.PLATINUM)
             ).forEach { (id, title, spec) ->
                 val (targetKg, tier) = spec
-                val curK = (weightUnit.fromKg(totalVolumeKg) / 1000.0).roundToInt()
+                val curK = weightUnit.format(totalVolumeKg)
                 val tgtK = (weightUnit.fromKg(targetKg) / 1000.0).roundToInt()
                 add(
                     AchievementItem(
@@ -524,10 +527,10 @@ object AchievementsEngine {
                         description = "Move ${tgtK}k ${weightUnit.symbol} total cumulative iron.",
                         category = AchievementCategory.CONSISTENCY,
                         tier = tier,
-                        currentValueLabel = "${curK}k ${weightUnit.symbol}",
-                        targetValueLabel = "${tgtK}k ${weightUnit.symbol}",
+                        currentValueLabel = curK,
+                        targetValueLabel = weightUnit.format(targetKg),
                         progress = (totalVolumeKg / targetKg).toFloat().coerceIn(0f, 1f),
-                        isUnlocked = totalVolumeKg >= targetKg,
+                        remaining = "${weightUnit.format((targetKg-totalVolumeKg).coerceAtLeast(0.0))}", isUnlocked = totalVolumeKg >= targetKg,
                         acquiredAt = if (totalVolumeKg < targetKg) null else {
                             var sum = 0.0
                             ordered.firstOrNull { sum += it.totalVolumeKg; sum >= targetKg }?.workout?.finishedAtEpochMs
