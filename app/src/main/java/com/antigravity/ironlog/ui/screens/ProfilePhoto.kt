@@ -89,9 +89,7 @@ internal fun ProfilePhoto(logo: Int, shape: Shape, border: Color) {
         modifier = Modifier.clickable(enabled = !busy) { menu = true }) {
         Image(photo?.let { BitmapPainter(it.asImageBitmap()) } ?: painterResource(logo),
             contentDescription = "Profile picture", contentScale = ContentScale.Crop,
-            modifier = Modifier.size(72.dp).clip(shape).border(2.dp, border, shape))
-        Text(if (photo == null) "Add photo" else "Edit photo",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            modifier = Modifier.size(56.dp).clip(shape).border(2.dp, border, shape))
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Choose photo") }, onClick = {
                 menu = false

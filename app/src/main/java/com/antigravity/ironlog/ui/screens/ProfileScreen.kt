@@ -127,6 +127,9 @@ fun ProfileScreen(
     var editLiftIndex by remember { mutableStateOf<Int?>(null) }
     var showEditTrophiesDialog by remember { mutableStateOf(false) }
 
+    val (titleId,equip)=viewPreference("title")
+    val earned=remember(achievements.items) { achievements.items.filter { it.isUnlocked } }
+    val equipped=earned.find { it.id==titleId }
     val latestBio = measurements.firstOrNull()
     val (currentWeightKg, change) = remember(weightLogs, measurements) {
         weightSnapshot(weightLogs.map { it.recordedAtEpochMs to it.weightKg } +
@@ -168,6 +171,18 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item(key="identity") {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                ProfilePhoto(tokens.logoResId,tokens.cardShape,MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).clickable { account=true }) {
+                    Text(athleteName.ifBlank { "RPE 11 ATHLETE" },fontWeight=FontWeight.Black,
+                        fontFamily=tokens.headerFontFamily,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    equipped?.let { Text(it.title.substringBefore(" ("),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodyMedium) }
+                    Text("$totalWorkouts workouts · ${achievements.unlockedCount}/${achievements.totalCount} achievements",style=MaterialTheme.typography.bodySmall)
+                }
+                IconButton({account=true}) { Icon(Icons.Rounded.Edit,"Edit athlete",tint=MaterialTheme.colorScheme.primary) }
+            }
+        }
         // Profile and measurements remain accessible from the edit action.
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
@@ -291,15 +306,6 @@ fun ProfileScreen(
     if (account) ModalBottomSheet(onDismissRequest = { account = false }) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                    val avatarShape = tokens.cardShape
-                    val avatarBorder = when (tokens.mode) {
-                        ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
-                        ThemeMode.FORGE -> Color(0xFFFFB45C)
-                        ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
-                        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
-                    }
-                    ProfilePhoto(tokens.logoResId, avatarShape, avatarBorder)
-                    Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -351,6 +357,14 @@ fun ProfileScreen(
                         }
                     }
                 }
+            if(earned.isNotEmpty() || titleId.isNotBlank()) {
+                var titles by remember { mutableStateOf(false) }
+                TextButton({titles=!titles}) { Text("Athlete title · "+(equipped?.title ?: "None")) }
+                if(titles) LazyColumn(Modifier.heightIn(max=220.dp)) {
+                    item { TextButton({equip("");titles=false}) {Text("No title")} }
+                    items(earned,key={it.id}) { item -> TextButton({equip(item.id);titles=false}) {Text(item.title)} }
+                }
+            }
             TextButton(onClick = { account = false; showEditBfDialog = true }) { Text("Edit body fat") }
             TextButton(onClick = onBody) { Text("Weight, height and measurements") }
         }

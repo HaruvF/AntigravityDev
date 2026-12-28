@@ -4,7 +4,7 @@ import {
   day,
   id,
   refreshRecords,
-  unlock,
+  unlock,trophies,
   profile,
 } from "./core.js";
 const valid = (v) => {
@@ -126,6 +126,14 @@ export function restore(raw) {
   const prefs = raw.personal?.preferences || {};
   d.folders = prefs.template_folders?.split("|").filter(Boolean) || [];
   d.name = prefs.athlete_name ?? d.name;
+  d.titleId=raw.personal?.training_views?.title
+  if(raw.personal?.photo)d.photo="data:image/jpeg;base64,"+raw.personal.photo
+  for(const row of prefs.earned_trophies_v1||[]){
+    const [id,stamp]=row.split(":")
+    const item=trophies.find(t=>t[4]===id)
+    if(item)d.unlocks[item[0]]=Number(stamp)||true
+  }
+  d.medals=(prefs.profile_pinned_achievements||"").split("|").map(id=>trophies.find(t=>t[4]===id)?.[0]).filter(Boolean)
   d.pinned = prefs.profile_pinned_lifts?.split("|") ?? d.pinned;
   d.goal = prefs.weekly_workout_goal ?? d.goal;
   d.rest =

@@ -66,7 +66,7 @@ import {
   useGhost,
   references,
   key,
-  trophies,
+  trophies,equippedTitle,
   unlock,
   clearEx,
   templateEx,
@@ -341,6 +341,19 @@ const earned = computed(() =>
   achieved.value.filter(([n]) => d.value.unlocks[n]),
 );
 
+const avatar=ref()
+async function chooseAvatar(e){
+ const file=e.target.files[0];if(!file)return
+ try{
+ const img=await createImageBitmap(file)
+ const size=Math.min(img.width,img.height)
+ const canvas=document.createElement("canvas")
+ canvas.width=canvas.height=Math.min(size,512)
+ canvas.getContext("2d").drawImage(img,(img.width-size)/2,(img.height-size)/2,size,size,0,0,canvas.width,canvas.height)
+ img.close();d.value.photo=canvas.toDataURL("image/jpeg",.92)
+ }catch{message("Couldn’t open that photo.")}
+ e.target.value=""
+}
 const medal = ref(null),
   showcase = computed(() => {
     const pins = (d.value.medals || [])
@@ -2424,6 +2437,10 @@ watch(page, () => window.scrollTo(0, 0));
         </button>
       </template>
       <template v-else-if="tab === 'Profile'">
+<button class="identity" aria-label="Edit athlete" @click="modal='account'">
+<img :src="d.photo||logo" alt="Athlete" @error="$event.target.src=logo"/>
+<span><b>{{d.name||'Athlete'}}</b><strong v-if="equippedTitle(d)">{{equippedTitle(d)}}</strong>
+<small>{{d.history.length}} workouts · {{earned.length}}/{{trophies.length}} achievements</small></span><SquarePen/></button>
         <section class="box panel3">
           <button
             class="spread heading"
@@ -3099,7 +3116,10 @@ watch(page, () => window.scrollTo(0, 0));
               9.5–10</small
             >
           </section>
-          <h1>{{ d.name || "Profile" }}</h1>
+          <label>Display name<input v-model.trim="d.name" maxlength="40"/></label>
+<input ref="avatar" type="file" hidden accept="image/*" @change="chooseAvatar"/>
+<button class="secondary" @click="avatar.click()">Choose photo</button><button class="sub" v-if="d.photo" @click="delete d.photo">Remove photo</button>
+<label>Athlete title<select v-model="d.titleId"><option value="">None</option><option v-for="t in earned" :value="t[4]">{{t[0]}}</option></select></label>
           <section class="box stats">
             <div>
               <strong>{{ d.history.length }}</strong><small>Workouts</small>

@@ -386,7 +386,7 @@ export const trophies = milestones.map(({ id, title, lift, target, tier }) => {
             ? d.history.length
             : p.totals.volume) >= target
       );
-    },
+    },id,
   ];
 });
 for (const [i, n] of [1, 2, 4, 12].entries())
@@ -399,7 +399,7 @@ for (const [i, n] of [1, 2, 4, 12].entries())
     ][i],
     "Reach your weekly goal for " + n + " weeks",
     tiers[i],
-    (d) => streak(d.history, d.goal) >= n,
+    (d) => streak(d.history, d.goal) >= n, n===1?"wk_this_week":"wk_streak_"+n,
   ]);
 export function phaseWeeks(d) {
   const rows = d.logs
@@ -442,14 +442,15 @@ for (const [i, n] of [1, 2, 4, 8].entries())
     ["Locked In", "Momentum", "Master", "Apex"][i] + " (" + n + " wk)",
     "Stay on phase for " + n + " weeks",
     tiers[i],
-    (d) => phaseWeeks(d) >= n,
+    (d) => phaseWeeks(d) >= n,"phase_"+n+"w",
   ]);
 trophies.push([
   "RPE 11 Platinum",
   "Earn 12 trophies",
   "Platinum",
-  (d) => trophies.filter(([name]) => d.unlocks[name]).length >= 12,
+  (d) => trophies.filter(([name]) => d.unlocks[name]).length >= 12,"rpe11_platinum",
 ]);
+export const equippedTitle=d=>trophies.find(t=>t[4]===d.titleId&&d.unlocks[t[0]])?.[0]?.split(" (")[0]
 export function unlock(d, stats) {
   const fresh = [];
   for (const [title, , , check] of trophies)
