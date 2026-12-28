@@ -3366,7 +3366,7 @@ private fun ExercisePickerSheet(
     var showCustomDialog by remember { mutableStateOf(false) }
 
     val results = rememberCatalogResults(catalog, performedKeys, searchQuery, selectedGroup)
-    val recommended = remember(catalog, source, previous, excluded) {
+    val recommended by rememberResult<List<ExerciseCatalogEntity>?>(null, catalog, source, previous, excluded) {
         if (source == null) emptyList() else {
             val origin = catalog.firstOrNull { it.name.equals(source.exerciseName, true) }
                 ?: ExerciseCatalogEntity(name=source.exerciseName, muscleGroup=source.muscleGroup)
@@ -3374,9 +3374,14 @@ private fun ExercisePickerSheet(
                 catalog.filterNot { it.name in excluded }, previous.keys)
         }
     }
-    val top = if (searchQuery.isBlank() && selectedGroup == null) recommended else emptyList()
-    val filtered = remember(results, top, replacing, excluded) {
-        if (!replacing) results.take(80) else top + results.filterNot { it.name in excluded || it in top }
+    val browsing = replacing && searchQuery.isBlank() && selectedGroup == null
+    val top = if (browsing) recommended.orEmpty() else emptyList()
+    val filtered = remember(results, top, replacing, excluded, browsing, recommended) {
+        when {
+            !replacing -> results.take(80)
+            browsing && recommended == null -> emptyList()
+            else -> top + results.filterNot { it.name in excluded || it in top }
+        }
     }
 
     val pickerListState = rememberLazyListState()
@@ -3463,7 +3468,7 @@ private fun ExercisePickerSheet(
                     .weight(1f, fill = false)
                     .heightIn(min = 180.dp, max = 380.dp)
             ) {
-                if (filtered.isEmpty() && searchQuery.isNotBlank()) {
+                if (filtered.isEmpty() && searchQuery.isNotBlank() && catalog.none { it.name.equals(searchQuery.trim(), true) }) {
                     item {
                         CyberTonalButton(
                             onClick = {

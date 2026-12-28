@@ -68,14 +68,14 @@ export function energy(d, today) {
     target: Math.max(1200, maintenance + (phases[d.phase] || 0)),
   };
 }
-export function replacementSets(history, name) {
+export function replacementSets(history, name, role = null) {
   for (const w of history) {
     const sets = w.ex
       .find((x) => x.name.toLowerCase() === name.toLowerCase())
       ?.sets.filter(
         (s) =>
           s.done &&
-          !(s.t & 25) &&
+          (role == null ? !(s.t & 25) : (s.t & 31) === role) &&
           Number.isFinite(s.w) &&
           s.w >= 0 &&
           s.w <= 500 &&

@@ -85,9 +85,16 @@ export function recommended(list, source, last) {
       )
         return null;
       const muscle =
-        a.primary === b.primary ? 1 : a.family === b.family ? 0.8 : 0.5;
+        a.primary === b.primary
+          ? 1
+          : a.family === b.family
+            ? 0.8
+            : a.primary && b.secondary.toLowerCase().includes(a.primary)
+              ? 0.65
+              : 0.5;
       const mechanics =
-        (a.angle === b.angle ? 0.55 : 0) +
+        (a.angle === b.angle ? 0.5 : 0) +
+        (a.stance === b.stance ? 0.05 : 0) +
         (a.grip === b.grip ? 0.1 : 0) +
         (a.unilateral === b.unilateral ? 0.15 : 0) +
         (a.variation === b.variation ? 0.2 : 0);

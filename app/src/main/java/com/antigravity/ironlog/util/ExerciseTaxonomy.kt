@@ -45,8 +45,13 @@ object ExerciseTaxonomy {
                 if (source.muscleGroup != x.muscleGroup) return@mapNotNull null
             } else if (a.movement != b.movement || a.compound != b.compound) return@mapNotNull null
             val same = a.family == b.family && a.movement.isNotEmpty()
-            val muscle = if (a.primary == b.primary) 1.0 else if (same) 0.8 else 0.5
-            val mechanics = (if (a.angle == b.angle) .55 else 0.0) + (if (a.grip == b.grip) .1 else 0.0) +
+            val muscle = when {
+                a.primary == b.primary -> 1.0
+                same -> 0.8
+                a.primary.isNotBlank() && b.secondary.contains(a.primary,true) -> 0.65
+                else -> 0.5
+            }
+            val mechanics = (if (a.angle == b.angle) .5 else 0.0) + (if (a.stance == b.stance) .05 else 0.0) + (if (a.grip == b.grip) .1 else 0.0) +
                 (if (a.unilateral == b.unilateral) .15 else 0.0) + (if (a.variation == b.variation) .2 else 0.0)
             val score = with(weights) {
                 (if (same) family else 0) + pattern + this.muscle * muscle + this.mechanics * mechanics +

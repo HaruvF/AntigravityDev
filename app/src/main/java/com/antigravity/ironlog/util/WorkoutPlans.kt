@@ -27,6 +27,7 @@ object WorkoutPlans {
             val target = latest.getOrNull(index) ?: latest.lastOrNull()
             row.copy(exerciseName = name, muscleGroup = muscle, weightKg = target?.weightKg ?: 0.0,
                 reps = target?.reps ?: row.reps, targetReps = target?.reps, rpe = null, tags = role,
+                notes = "", manualTarget = false,
                 originalExercise = row.originalExercise ?: row.exerciseName,
                 originalMuscle = row.originalMuscle ?: row.muscleGroup)
         }

@@ -4,7 +4,7 @@
 
 ## Example suggestions without user history
 
-- **Barbell Bench Press - Medium Grip** — Wide-Grip Barbell Bench Press, Close-Grip Barbell Bench Press, Barbell Incline Bench Press - Medium Grip, Dumbbell Bench Press, Dumbbell Bench Press with Neutral Grip, Machine Bench Press, Smith Machine Bench Press
+- **Barbell Bench Press - Medium Grip** — Wide-Grip Barbell Bench Press, Barbell Incline Bench Press - Medium Grip, Close-Grip Barbell Bench Press, Decline Barbell Bench Press, Dumbbell Bench Press, Dumbbell Bench Press with Neutral Grip, Machine Bench Press
 - **Barbell Squat** — Barbell Full Squat, Hatfield Squat, Olympic Squat, Tempo Back Squat, Zercher Squats, Narrow Stance Squats, Wide Stance Barbell Squat
 - **Front Squat** — Front Barbell Squat, Front Squats With Two Kettlebells, Barbell Full Squat, Barbell Hack Squat, Barbell Squat, Belt Squat, Bodyweight Squat
 - **Conventional Deadlift** — Axle Deadlift, Barbell Deadlift, Deficit Deadlift, Rack Pull with Bands, Rack Pulls, Reverse Band Deadlift, Cable Deadlifts

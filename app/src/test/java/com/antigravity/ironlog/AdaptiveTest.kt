@@ -52,4 +52,26 @@ class AdaptiveTest {
         }
         assertEquals(listOf(pending),ProgressiveOverloadEngine.applicable(ready,listOf(pending),true))
     }
+
+    @Test fun supportingSetsAndEffortChangeTheRecommendation() {
+        val engine=ProgressiveOverloadEngine
+        assertNull(engine.range("RPE 7-9"))
+        assertNull(engine.range("rest 2-3 min"))
+        val h=(1L..3L).map { i ->
+            work(i*day,listOf(row.copy(tags=1),row.copy(tags=2,setNumber=2),
+                row.copy(tags=4,weightKg=80.0,setNumber=3)))
+        }
+        fun review(h:List<WorkoutWithSets>)=engine.generateSuggestions(h,nowEpochMs=4*day).single()
+        assertEquals(Performance.READY,review(h).status)
+        val bad=h.last().copy(sets=h.last().sets.map { if(it.tags==4)it.copy(reps=3) else it })
+        assertFalse(review(h.take(2)+bad).canApply)
+        val pending=h.last().sets.map { it.copy(isCompleted=false) }
+        assertEquals(2,engine.applicable(review(h),pending,true).single().tags)
+        assertTrue(engine.applicable(review(h),pending.map { it.copy(notes="8-12 reps") },true).isEmpty())
+        assertEquals(Performance.IMPROVING,review(listOf(work(day,listOf(row.copy(rpe=10.0))),
+            work(2*day,listOf(row.copy(rpe=9.0))))).status)
+        val across=(1L..3L).map { i -> work(i*day,listOf(row,row.copy(exerciseName="Squat")).map { it.copy(reps=9-i.toInt()) }) }
+        assertTrue(engine.generateSuggestions(across,nowEpochMs=4*day).all { it.status==Performance.FATIGUE })
+        assertTrue(engine.generateSuggestions(h,nowEpochMs=40*day).isEmpty())
+    }
 }

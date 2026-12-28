@@ -22,6 +22,7 @@ import com.antigravity.ironlog.util.TrophyTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -430,6 +431,11 @@ class BodyAndOverloadTest {
             bodyWeightKg = 82.0
         )
 
+        val target = com.antigravity.ironlog.util.OverloadSuggestion("Barbell Bench Press",MuscleGroup.CHEST,
+            SuggestionActionType.INCREASE_WEIGHT,"102.5 kg × 5","All three sets reached eight.","100 kg",102.5,5,3,100.0,8)
+        val answer = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Next bench target?",ctx.copy(suggestions=listOf(target)))
+        assertTrue(answer.text.contains(target.headline))
+        assertNull(answer.workoutBlueprint)
         val powerBench = com.antigravity.ironlog.util.CoachChatEngine.generateReply("Build a heavy powerlifting bench day", ctx)
         assertNotNull(powerBench.workoutBlueprint)
         assertEquals("Powerlifting", powerBench.workoutBlueprint!!.folder)

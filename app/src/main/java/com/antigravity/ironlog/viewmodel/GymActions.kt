@@ -75,7 +75,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         var tags = s.tags xor bit
         if (tags and bit != 0 && bit in listOf(1,2,4)) tags = (tags and 7.inv()) or bit
         val setDefault = bit == LiftingMath.TOP && tags and bit != 0 && !s.isCompleted && s.reps <= 0
-        saveRated(s.copy(tags = tags, reps = if (setDefault) 5 else s.reps))
+        saveRated(s.copy(tags = tags, manualTarget = true, reps = if (setDefault) 5 else s.reps))
     }
 
     fun warmup(before: List<ExerciseSetEntity>, plan: List<com.antigravity.ironlog.data.model.TemplateSetPlan>) =

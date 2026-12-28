@@ -106,6 +106,23 @@ object CoachChatEngine {
                 .take(4)
         }
 
+        // Answer target questions before the general workout builder intercepts "next session".
+        if (Regex("""\b(next target|next session|next workout|target|progression|overload|next weight|next load)\b""").containsMatchIn(lower) &&
+            !lower.contains("calorie") && !lower.contains("protein") && !lower.contains("build")) {
+            val requested = detectCoreLift(lower)
+            val candidates = ctx.suggestions.filter { lower.contains(it.exerciseName.lowercase()) }
+            val matches = when {
+                candidates.isNotEmpty() -> listOf(candidates.maxBy { it.exerciseName.length })
+                requested != null -> ctx.suggestions.filter {
+                    StatsCalculator.profileKey(it.exerciseName) == StatsCalculator.profileKey(requested.defaultCatalogName)
+                }
+                else -> ctx.suggestions.take(4)
+            }
+            return CoachChatMessage(id=now, isUser=false, text=matches.joinToString("\n") {
+                it.exerciseName + " · " + it.headline + " " + it.rationale
+            }.ifEmpty { "Log comparable sessions to see next targets." })
+        }
+
         // 0. Follow-up modifiers on a previously generated workout ("make it heavier", "higher volume", "back-off")
         val isModifierHeavy = listOf("make it heavier", "heavier", "more heavy", "lower rep", "more power").any { lower.contains(it) }
         val isModifierVolume = listOf("higher volume", "more volume", "more reps", "hypertrophy version", "pump version").any { lower.contains(it) }
@@ -445,6 +462,13 @@ object CoachChatEngine {
                 .any { lower.contains(it) }
         ) {
             val coreLift = detectCoreLift(lower)
+            val source = ctx.catalog.filter { lower.contains(it.name.lowercase()) }.maxByOrNull { it.name.length }
+                ?: ctx.catalog.firstOrNull { it.name == coreLift?.defaultCatalogName }
+            if (source != null) {
+                val alternatives = ExerciseTaxonomy.rank(source, ctx.catalog, ctx.stats.personalRecords.map { it.exerciseName }.toSet())
+                if (alternatives.isNotEmpty()) return CoachChatMessage(id=now, isUser=false,
+                    text="Alternatives for " + source.name + "\n" + alternatives.joinToString("\n") { "• " + it.name })
+            }
             if (coreLift != null) {
                 return buildLiftImprovementCoaching(coreLift, lower, ctx, now, ::sanitizeQuickReplies)
             }

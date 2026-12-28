@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { initial, day, start } from "../src/core.js";
-import { recommendations, applyRecommendation } from "../src/progression.js";
+import {
+  recommendations,
+  applyRecommendation,
+  repRange,
+} from "../src/progression.js";
 import { coachPlan } from "../src/native.js";
 const DAY = 86400000;
 const rows = readFileSync(
@@ -93,12 +97,48 @@ for (const line of rows) {
         "TEMPORARY",
       );
       d.history.shift();
-      assert.equal(
-        recommendations(d, new Map(), now).get(name).sets[0].w,
-        100,
-      );
+      assert.equal(recommendations(d, new Map(), now).get(name).sets[0].w, 100);
       d.history[0].ex[0].sets.forEach((s) => (s.t = 8));
       assert.equal(recommendations(d, new Map(), now).has(name), false);
     }
   });
 }
+
+test("top sets stay separate and changes to instructions protect the plan", () => {
+  assert.equal(repRange("RPE 7-9"), null);
+  assert.equal(repRange("rest 2-3 min"), null);
+  const d = initial([]);
+  d.history = [3, 2, 1].map((i) => ({
+    name: "Push",
+    start: i * DAY,
+    end: i * DAY + 1,
+    ex: [
+      {
+        name: "Bench",
+        notes: "5-8",
+        sets: [1, 2, 4].map((t) => ({
+          t,
+          w: t === 2 ? 100 : 70,
+          r: 8,
+          targetReps: 5,
+          done: true,
+        })),
+      },
+    ],
+  }));
+  const pick = () => recommendations(d, new Map(), 4 * DAY).get("Bench");
+  const t = pick();
+  assert.equal(t.status, "READY");
+  const w = start(d.history[0]),
+    x = w.ex[0];
+  x.notes = "8-12";
+  assert.equal(applyRecommendation(w, x, t), false);
+  x.notes = "5-8";
+  assert.ok(applyRecommendation(w, x, t));
+  assert.deepEqual(
+    x.sets.map((s) => s.w),
+    [70, 102.5, 70],
+  );
+  d.history[0].ex[0].sets[2].r = 2;
+  assert.equal(pick().canApply, false);
+});

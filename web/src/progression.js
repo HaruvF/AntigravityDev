@@ -7,6 +7,13 @@ export function repRange(notes = "") {
     /(?:^|[^\d.])(\d{1,2})\s*[-–—]\s*(\d{1,2})(?!\d|\s*(?:kg|lb|s\b|sec|min|%))/i.exec(
       notes,
     );
+  if (
+    m &&
+    /\b(rpe|rir|rest|tempo|pause|seconds?|minutes?)\s*[:=]?\s*$/i.test(
+      notes.slice(0, m.index + 1),
+    )
+  )
+    return null;
   return m && +m[1] >= 1 && +m[2] > +m[1] && +m[2] <= 30
     ? [+m[1], +m[2]]
     : null;
@@ -22,6 +29,7 @@ function sample(w, x, rows, order, body, volume, formula) {
       (s) =>
         !Number.isFinite(s.w) ||
         s.w < 0 ||
+        s.w > 500 ||
         s.r < 0 ||
         s.r > 100 ||
         s.w !== main[0].w ||
@@ -48,7 +56,9 @@ function sample(w, x, rows, order, body, volume, formula) {
     weight: main[0].w,
     spacing: gaps.length ? mean(gaps) : null,
     total: reps.reduce((a, b) => a + b),
-    miss: main.some(missed),
+    miss: main.some((s) => missed(s) || (range && s.r < range[0])),
+    roles: rows.map((s) => s.t & 6),
+    supportMiss: rows.some((s) => !main.includes(s) && (missed(s) || s.t & 32)),
     failure: main.some((s) => s.t & 32),
     effort: main.every((s) => s.rpe >= 5 && s.rpe <= 10)
       ? mean(main.map((s) => s.rpe))
@@ -64,7 +74,7 @@ function sample(w, x, rows, order, body, volume, formula) {
     ]),
   };
 }
-function load(name, w, d, kind) {
+function load(name, w, d, kind, h) {
   const step = d.step,
     assist = assisted(name);
   if (!(w > 0 && step > 0 && step <= Math.max(5, w * 0.15))) return null;
@@ -93,6 +103,13 @@ function load(name, w, d, kind) {
           reachable.add(start + i * Math.round(kg * 1000));
     }
     if (!reachable.has(goal)) return null;
+  } else {
+    const known = h
+      .map((x) => x.weight)
+      .filter((n) => (assist ? n < w : n > w))
+      .sort((x, y) => Math.abs(x - w) - Math.abs(y - w))[0];
+    if (known != null)
+      return Math.abs(known - w) <= Math.max(5, w * 0.15) ? known : null;
   }
   return next;
 }
@@ -116,9 +133,13 @@ function evaluate(name, h, d, kind, interrupted) {
     rising = c && easier(b, a) && easier(c, b);
   const late = a.reps.at(-1) + 2 <= b.reps.at(-1) && a.reps[0] >= b.reps[0];
   const context =
-    a.order > b.order + 1 ||
+    Math.abs(a.order - b.order) > 1 ||
     (a.spacing && b.spacing && a.spacing < b.spacing * 0.75);
-  const losing = a.body && last.body && a.body <= last.body * 0.99;
+  const losing =
+    a.time - last.time >= 7 * DAY &&
+    a.body &&
+    last.body &&
+    a.body <= last.body * 0.99;
   const gain =
     !falling &&
     (a.total > b.total ||
@@ -126,6 +147,16 @@ function evaluate(name, h, d, kind, interrupted) {
       easier(a, b) ||
       (a.weight !== b.weight && a.total >= b.total) ||
       (b.estimate > 0 && a.estimate > b.estimate * 1.015));
+  const gap = h.slice(1).some((y, i) => h[i].time - y.time > 21 * DAY);
+  const inconsistent = h
+    .slice(1, 3)
+    .some(
+      (y, i) =>
+        h[i].time - y.time > 21 * DAY ||
+        Math.abs(h[i].total - y.total) > Math.max(3, y.total * 0.5) ||
+        Math.abs(h[i].weight - y.weight) > Math.max(5, y.weight * 0.15),
+    );
+  const uncertain = interrupted || inconsistent || a.supportMiss;
   const steady = h.every(
     (x) =>
       x.weight === a.weight &&
@@ -145,6 +176,7 @@ function evaluate(name, h, d, kind, interrupted) {
     a.time - b.time <= 21 * DAY &&
     b.time - c.time <= 21 * DAY &&
     b.weight === a.weight &&
+    c.weight === a.weight &&
     !b.miss &&
     !c.miss &&
     b.reps.every((r) => r >= (a.range?.[0] || 1)) &&
@@ -162,20 +194,22 @@ function evaluate(name, h, d, kind, interrupted) {
     !falling &&
     !context &&
     !rising &&
-    !interrupted &&
+    !uncertain &&
     (!a.failure || repeated) &&
     (!cut || gain || b.reps.every((r) => r >= cap))
-      ? load(name, a.weight, d, kind)
+      ? load(name, a.weight, d, kind, h)
       : null;
   const plateau =
     h.length >= 4 &&
     a.time - last.time >= 14 * DAY &&
     steady &&
+    !gap &&
+    !a.fixed &&
     !gain &&
     !cut &&
     !losing &&
     !context &&
-    !interrupted &&
+    !uncertain &&
     h.every((x) => x.total >= a.total && x.reps.at(-1) >= a.reps.at(-1));
   const status =
     context && falling
@@ -202,7 +236,7 @@ function evaluate(name, h, d, kind, interrupted) {
       !a.fixed &&
       !a.failure &&
       !rising &&
-      !interrupted &&
+      !uncertain &&
       !context &&
       !success &&
       ["IMPROVING", "MAINTAINING"].includes(status) &&
@@ -236,9 +270,9 @@ function evaluate(name, h, d, kind, interrupted) {
         weight +
         " × " +
         sets[0].r +
-        " across " +
-        sets.length +
-        " sets.",
+        (sets.length === 1
+          ? " (one set)"
+          : " across " + sets.length + " sets."),
       PLATEAU: "Possible plateau across " + h.length + " comparable sessions.",
     }[status] ||
     (losing && steady
@@ -253,19 +287,21 @@ function evaluate(name, h, d, kind, interrupted) {
       cap +
       " reps." +
       (a.failure ? " Confirm after repeated successful failure sets." : "")
-    : context
-      ? "Order or time between sets changed."
-      : rising
-        ? "Effort rose across comparable sessions."
-        : a.miss
-          ? "The last session missed prescribed reps."
-          : a.failure
-            ? "Failure recorded. Keep load steady."
-            : losing && steady
-              ? "Relative strength improved at similar absolute load."
-              : gain
-                ? "Performance improved across comparable sets."
-                : "Based on " + h.length + " comparable sessions.";
+    : uncertain
+      ? "Confirm the target after another comparable session."
+      : context
+        ? "Order or time between sets changed."
+        : rising
+          ? "Effort rose across comparable sessions."
+          : a.miss
+            ? "The last session missed prescribed reps."
+            : a.failure
+              ? "Failure recorded. Keep load steady."
+              : losing && steady
+                ? "Relative strength improved at similar absolute load."
+                : gain
+                  ? "Performance improved across comparable sets."
+                  : "Based on " + h.length + " comparable sessions.";
   return {
     name,
     sets,
@@ -276,6 +312,9 @@ function evaluate(name, h, d, kind, interrupted) {
     variation: a.main[0].t & 24,
     top: !!(a.main[0].t & 2),
     prior: a.weight,
+    roles: a.roles,
+    range: a.range,
+    time: a.time,
     priority: ready || worse ? 90 : add ? 65 : 40,
   };
 }
@@ -316,7 +355,8 @@ export function recommendations(d, lookup = new Map(), now = Date.now()) {
           h,
           d,
           lookup.get(name)?.equipment,
-          !list[1] || now - list[0].time > 14 * DAY,
+          list[1]?.structure !== list[0].structure ||
+            now - list[0].time > 14 * DAY,
         ),
       );
   }
@@ -325,7 +365,15 @@ export function recommendations(d, lookup = new Map(), now = Date.now()) {
     2
   )
     for (const x of result)
-      if (x.status === "DECLINING") {
+      if (
+        x.status === "DECLINING" &&
+        result.some(
+          (y) =>
+            x !== y &&
+            ["DECLINING", "FATIGUE"].includes(y.status) &&
+            Math.abs(x.time - y.time) <= 7 * DAY,
+        )
+      ) {
         x.status = "FATIGUE";
         x.label = "Several lifts are down. Consider a lighter session.";
       }
@@ -344,7 +392,16 @@ export function targetFor(w, x, t) {
   const rows = x.sets.filter(
     (s) => !(s.t & 5) && (s.t & 24) === t.variation && !!(s.t & 2) === t.top,
   );
-  if (!rows.length) return null;
+  const roles = x.sets
+    .filter((s) => !(s.t & 1) && (s.t & 24) === t.variation)
+    .map((s) => s.t & 6);
+  if (
+    !rows.length ||
+    String(roles) !== String(t.roles) ||
+    (repRange(x.notes) && String(repRange(x.notes)) !== String(t.range)) ||
+    x.sets.some((s) => s.done && (missed(s) || s.t & 32))
+  )
+    return null;
   if (
     t.canApply &&
     (rows.length !== t.sets.length ||

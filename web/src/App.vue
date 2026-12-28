@@ -254,12 +254,50 @@ function cancel() {
 function ask() {
   const q = question.value.trim();
   if (!q) return;
-  const p = coachPlan(q, d.value.plans, d.value.history, targets.value);
+  const questionOnly =
+    /\b(next target|next session|next workout|target|progression|overload|next weight|next load)\b/i.test(
+      q,
+    ) && !/\bbuild\b/i.test(q);
+  const p = questionOnly
+    ? null
+    : coachPlan(q, d.value.plans, d.value.history, targets.value);
   d.value.chat ??= [];
-  const advice = p?.ex
-    .map((x) => targets.value.get(x.name))
-    .filter(Boolean)
-    .map((t) => t.name + " · " + t.label + " " + t.reason);
+  const requested = [...targets.value.values()].filter((t) =>
+    q.toLowerCase().includes(t.name.toLowerCase()),
+  );
+  const terms = q
+    .toLowerCase()
+    .split(/\W+/)
+    .filter(
+      (t) =>
+        t.length > 2 &&
+        ![
+          "what",
+          "the",
+          "for",
+          "next",
+          "target",
+          "session",
+          "workout",
+          "lift",
+          "load",
+          "weight",
+          "overload",
+          "progression",
+          "should",
+        ].includes(t),
+    );
+  const matching = requested.length
+    ? requested
+    : [...targets.value.values()].filter((t) =>
+        terms.every((term) => t.name.toLowerCase().includes(term)),
+      );
+  const rows = questionOnly
+    ? matching.slice(0, 4)
+    : p?.ex.map((x) => targets.value.get(x.name)).filter(Boolean) || [];
+  const advice = rows.map((t) => t.name + " · " + t.label + " " + t.reason);
+  if (questionOnly && !advice.length)
+    advice.push("Log comparable sessions to see next targets.");
   d.value.chat.push({ q, p, advice });
   question.value = "";
   nextTick(() => window.scrollTo(0, document.body.scrollHeight));
@@ -555,13 +593,18 @@ const proposed = computed(() => {
     h >= 0 &&
     h <= 5000
   ) {
-    const past = suggested.value;
-    const usePast = past.length && weight(past[0].w) === +top.value;
+    const slots = new Map();
+    const manual = weight(suggested.value[0]?.w || 0) !== +top.value;
     return focus.value.sets
       .filter((s) => !s.done)
-      .map((s, i) => {
-        const pick = usePast ? past[Math.min(i, past.length - 1)] : null;
-        return { w: pick?.w ?? h, r: pick?.r || s.r, t: pick?.t & ~32 || 0 };
+      .map((s) => {
+        const role = s.t & 31;
+        if (manual) return { w: role & 5 ? 0 : h, r: s.r, t: role };
+        const prior = replacementSets(d.value.history, chosen.value.name, role);
+        const index = slots.get(role) || 0;
+        slots.set(role, index + 1);
+        const pick = prior[index] || prior.at(-1);
+        return { w: pick?.w ?? 0, r: pick?.r ?? s.r, t: role };
       });
   }
   if (!Number.isFinite(h) || h < 0 || h > 5000 || top.value === "") return [];
@@ -605,6 +648,7 @@ function apply() {
       manualTarget:
         rebuild.value || warm.value || (suggested.value[0]?.w ?? 0) !== s.w,
     }));
+  const destination = rebuild.value ? focus.value : item;
   if (rebuild.value) focus.value.sets = item.sets;
   else if (swap.value) {
     if (!replacePending(workout.value, focus.value, item, active.value))
@@ -617,12 +661,7 @@ function apply() {
   tab.value = "Train";
   nextTick(() =>
     document
-      .getElementById(
-        "e" +
-          (rebuild.value
-            ? workout.value.ex.indexOf(focus.value)
-            : workout.value.ex.indexOf(workout.value.ex.at(-1))),
-      )
+      .getElementById("e" + workout.value.ex.indexOf(destination))
       ?.scrollIntoView({ block: "center" }),
   );
 }
@@ -649,6 +688,7 @@ function tag(s) {
 }
 function toggleTag(bit) {
   const s = currentSet.value;
+  s.manualTarget = true;
   if (s.t & bit) s.t ^= bit;
   else s.t = (bit < 8 ? s.t & ~7 : s.t) | bit;
   if (!s.done && bit === 2 && s.t & 2 && !s.r) s.r = 5;
@@ -2009,6 +2049,9 @@ watch(page, () => window.scrollTo(0, 0));
               </button>
             </div>
           </section>
+          <p v-else-if="item.advice?.length" v-for="line in item.advice">
+            {{ line }}
+          </p>
           <p v-else>Create a template or log a workout first.</p>
         </article>
         <form class="row" @submit.prevent="ask">

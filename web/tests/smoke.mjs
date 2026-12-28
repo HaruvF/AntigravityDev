@@ -1,4 +1,5 @@
 ﻿import { preview } from "vite";
+import { initial, start, set } from "../src/core.js";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
 import { zipSync, strToU8 } from "fflate";
@@ -261,6 +262,89 @@ try {
       await tap("Open menu");
       await tap("Achievements");
       await visible("100 kg Bench Club");
+      // Restore a separate ongoing session. Exercise the actual picker, not just its ranking helper.
+      const bench = "Barbell Bench Press - Medium Grip",
+        dumbbell = "Dumbbell Bench Press";
+      const exercise = (name, kg, reps) => ({
+        name,
+        notes: "3x5-8",
+        sets: reps.map((r) => set(kg, r)),
+      });
+      const data = initial([]);
+      data.history = [
+        [8, 8, 8],
+        [7, 6, 6],
+        [6, 5, 5],
+      ].map((reps, i) => {
+        const when = Date.now() - (1 + 3 * i) * 86400000;
+        const ex = [
+          exercise(bench, 100, reps),
+          exercise(dumbbell, 42.5, [8, 8, 8]),
+        ];
+        ex.forEach((x) =>
+          x.sets.forEach((s) =>
+            Object.assign(s, { done: true, targetReps: 5, rpe: 10 }),
+          ),
+        );
+        return {
+          id: String(i),
+          name: "Push",
+          start: when,
+          end: when + 10000,
+          ex,
+        };
+      });
+      data.active = start({
+        name: "Current",
+        ex: [
+          exercise("Barbell Squat", 140, [5]),
+          exercise(bench, 100, [5, 5, 5]),
+        ],
+      });
+      await tap("Open menu");
+      await tap("Settings");
+      const input = p.locator("input[type=file]");
+      await input.evaluate((el) => (el.click = () => {}));
+      await tap("Restore Android or web JSON");
+      await input.setInputFiles({
+        name: "session.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(data)),
+      });
+      await exerciseNames.nth(1).filter({ hasText: bench }).waitFor();
+      const slot = p.locator(".logger").nth(1);
+      await slot.getByRole("button", { name: "Apply", exact: true }).click();
+      assert.equal(
+        await slot.getByLabel("Weight 1", { exact: true }).inputValue(),
+        "102.5",
+      );
+      await slot.getByLabel("Complete set 1", { exact: true }).click();
+      await slot.getByLabel("Exercise options").click();
+      await tap("Replace exercise (today only)");
+      await p.getByText(dumbbell, { exact: true }).first().click();
+      await p.locator(".sheet .primary").click();
+      await p.waitForTimeout(300);
+      await p.reload();
+      await exerciseNames.nth(2).filter({ hasText: dumbbell }).waitFor();
+      assert.deepEqual(
+        (await exerciseNames.allTextContents()).map((n) =>
+          n.replace("⠿", "").trim(),
+        ),
+        ["Barbell Squat", bench, dumbbell],
+      );
+      const replaced = p.locator(".logger").nth(2);
+      assert.equal(
+        await replaced.getByLabel("Weight 1", { exact: true }).inputValue(),
+        "42.5",
+      );
+      assert.equal(
+        await replaced.getByLabel("Reps 1", { exact: true }).inputValue(),
+        "8",
+      );
+      assert.equal(
+        await replaced.getByText("RPE 10", { exact: true }).count(),
+        0,
+      );
       assert.deepEqual(errors, []);
       console.log(engine.name(), "passed");
     } finally {
