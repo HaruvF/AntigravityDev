@@ -1,17 +1,192 @@
-.identity{width:100%;gap:12px;text-align:left;margin-bottom:12px}.identity img{width:56px;height:56px;object-fit:cover;border:1px solid var(--a);border-radius:8px}.identity span{flex:1;overflow-wrap:anywhere}.identity strong{display:block;color:var(--a);font-size:14px}.identity svg{color:var(--a)}
-
-@media(prefers-reduced-motion:no-preference){
-.newBadge{animation:energy .85s ease-out}
-.newBadge[data-style="Pastel Pop"]{animation-name:springMedal}
-.newBadge[data-style="Forge"]{animation-name:reflectMedal}
-.newBadge[data-style="Abyssal Metal"]{animation-name:emberMedal}
-@keyframes energy{50%{filter:drop-shadow(0 0 6px cyan)}}
-@keyframes springMedal{0%{transform:scale(.78)}55%{transform:scale(1.1)}}
-@keyframes reflectMedal{45%{filter:brightness(1.45) drop-shadow(0 1px 4px #efb25d)}}
-@keyframes emberMedal{50%{filter:drop-shadow(0 -5px 8px #e53b15)}}
+.identity {
+  width: 100%;
+  gap: 12px;
+  text-align: left;
+  margin-bottom: 12px;
+}
+.identity img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border: 1px solid var(--a);
+  border-radius: 8px;
+}
+.identity span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.identity strong {
+  display: block;
+  color: var(--a);
+  font-size: 14px;
+}
+.identity svg {
+  color: var(--a);
 }
 
-.choices{display:flex;overflow-x:auto;gap:6px}
-.choices button,.sheet summary{min-height:44px;white-space:nowrap;cursor:pointer;padding:10px 6px}
-.choices [aria-pressed=true]{color:var(--a);border-bottom:2px solid}
-.sheet summary{white-space:normal}
+@media (prefers-reduced-motion: no-preference) {
+  .newBadge {
+    animation: energy 0.85s ease-out;
+  }
+  .newBadge[data-style="Pastel Pop"] {
+    animation-name: springMedal;
+  }
+  .newBadge[data-style="Forge"] {
+    animation-name: reflectMedal;
+  }
+  .newBadge[data-style="Abyssal Metal"] {
+    animation-name: emberMedal;
+  }
+  @keyframes energy {
+    50% {
+      filter: drop-shadow(0 0 6px cyan);
+    }
+  }
+  @keyframes springMedal {
+    0% {
+      transform: scale(0.78);
+    }
+    55% {
+      transform: scale(1.1);
+    }
+  }
+  @keyframes reflectMedal {
+    45% {
+      filter: brightness(1.45) drop-shadow(0 1px 4px #efb25d);
+    }
+  }
+  @keyframes emberMedal {
+    50% {
+      filter: drop-shadow(0 -5px 8px #e53b15);
+    }
+  }
+}
+
+.choices {
+  display: flex;
+  overflow-x: auto;
+  gap: 6px;
+}
+.choices button,
+.sheet summary {
+  min-height: 44px;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 10px 6px;
+}
+.choices [aria-pressed="true"] {
+  color: var(--a);
+  border-bottom: 2px solid;
+}
+.sheet summary {
+  white-space: normal;
+}
+
+.choices > button {
+  flex: 0 0 auto;
+  min-width: max-content;
+}
+.rotationForm .dayRow {
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+.rotationForm .dayRow label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.rotationForm .dayRow input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--a);
+}
+.rotationForm .dayRow button,
+.rotationForm .spread button,
+.comparison .spread button,
+.muscleInfo > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.rotationForm > div,
+.rotationForm > label,
+.compareLine {
+  padding: 6px 0;
+}
+.compareLine {
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.compareLine .spread span {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.compareLine .spread span:last-child {
+  text-align: right;
+}
+.compareLine .spread span:nth-child(2) {
+  text-align: center;
+}
+.muscleInfo summary,
+.muscleInfo .exercise {
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+}
+.musclePanel .anatomy {
+  cursor: pointer;
+}
+
+.medalMotion {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .medalMotion::after {
+    position: absolute;
+    content: "";
+    inset: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 35%,
+      var(--a),
+      transparent 58%
+    );
+    animation: sweep 0.8s both;
+  }
+  .medalMotion[data-effect="Pastel Pop"]::after,
+  .medalMotion[data-effect="Abyssal Metal"]::after {
+    background: radial-gradient(circle, var(--a) 1px, transparent 3px) 0 0 /
+      32px 41px;
+    animation: rise 0.82s both;
+  }
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+      opacity: 0;
+    }
+    45% {
+      opacity: 0.5;
+    }
+    to {
+      transform: translateX(100%);
+      opacity: 0;
+    }
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(50%);
+      opacity: 0;
+    }
+    50% {
+      opacity: 0.85;
+    }
+    to {
+      transform: translateY(-40%);
+      opacity: 0;
+    }
+  }
+}

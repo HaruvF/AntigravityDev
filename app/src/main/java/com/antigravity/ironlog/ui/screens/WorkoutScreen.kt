@@ -421,6 +421,10 @@ private fun WorkoutTemplatesDashboard(
         if(calendar) item(key="calendar") {
             RotationEditor(rotation,saveRotation,today,templates,scheduledWorkouts,history,onStartTemplate)
             WorkoutCalendarCard(
+                restoreRotation={ iso->
+                    if(scheduledWorkouts.any { it.dateIso==iso })onClearScheduledDate(iso)
+                    saveRotation(rotation.copy(skip=rotation.skip-LocalDate.parse(iso)))
+                },
                 rotation=rotation,
                 scheduledWorkouts = scheduledWorkouts,
                 templates = templates,

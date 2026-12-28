@@ -164,6 +164,8 @@ fun TodayScheduledWorkoutCard(
  */
 @Composable
 fun WorkoutCalendarCard(
+    modifier: Modifier = Modifier,
+    restoreRotation:(String)->Unit={},
     rotation:com.antigravity.ironlog.util.Rotation=com.antigravity.ironlog.util.Rotation(),
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
     templates: List<WorkoutTemplateWithExercises>,
@@ -172,7 +174,6 @@ fun WorkoutCalendarCard(
     onCopyCurrentWeekToNextWeek: () -> Unit,
     onCopyPreviousMonthInto: (YearMonth) -> Unit,
     onClearDate: (dateIso: String) -> Unit,
-    modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(true) }
     var visibleMonth by remember { mutableStateOf(YearMonth.now()) }
@@ -211,7 +212,10 @@ fun WorkoutCalendarCard(
                         fontWeight = FontWeight.Black,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    val scheduledCount = scheduledWorkouts.count { it.templateId in templateById }
+                    val scheduledCount = (1..visibleMonth.lengthOfMonth()).count { n ->
+                        val date=visibleMonth.atDay(n)
+                        (scheduledByDate[date.toString()]?.templateId ?: rotation.at(date)) in templateById
+                    }
                     Text(
                         text = if (scheduledCount == 0) "Tap to assign templates to dates"
                         else "$scheduledCount day${if (scheduledCount == 1) "" else "s"} scheduled • tap to plan",
@@ -380,6 +384,12 @@ fun WorkoutCalendarCard(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
+                    val generated=rotation.rule(pickedDate)?.at(pickedDate)
+                    if(generated!=null){
+                        Text("Rotation · "+(templateById[generated]?.template?.title ?: if(generated==0L)"Rest" else "Removed template"))
+                        if(pickedDate>=today && (pickedDate in rotation.skip || iso in scheduledByDate))
+                            TextButton({restoreRotation(iso);selectedDateForPicker=null}){Text("Use rotation")}
+                    }
                     if (currentAssigned != null) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),

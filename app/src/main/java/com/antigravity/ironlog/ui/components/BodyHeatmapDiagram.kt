@@ -80,12 +80,12 @@ private fun displaySets(value: Double) = java.math.BigDecimal.valueOf(value)
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun WeeklyBodyHeatmapCard(
+    modifier: Modifier = Modifier,
     history:List<com.antigravity.ironlog.data.local.WorkoutWithSets> = emptyList(),
     patterns:List<com.antigravity.ironlog.util.OverloadSuggestion> = emptyList(),
     weeklyRecords: List<WeeklyMuscleRecord>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     onInspectExercise: (ExerciseCatalogEntity) -> Unit,
-    modifier: Modifier = Modifier
 ) {
     var weekIndex by remember(weeklyRecords.size) { mutableIntStateOf(0) }
     val safeIndex = weekIndex.coerceIn(0, (weeklyRecords.size - 1).coerceAtLeast(0))
@@ -97,7 +97,7 @@ fun WeeklyBodyHeatmapCard(
     }
     val rotation=com.antigravity.ironlog.ui.screens.rotationState().first.closed(clock.first)
     val range=TrainingWindow.select(key,clock.first,weeklyRecords.getOrNull(safeIndex)?.weekStart,rotation)
-    val currentRecord=remember(history,exerciseCatalog,range,clock){muscleTotals(history,exerciseCatalog,range,clock.second)}
+    val currentRecord by com.antigravity.ironlog.ui.screens.rememberResult<Map<BodyHeatmapRegion,MuscleTotals>>(emptyMap(),history,exerciseCatalog,range,clock){muscleTotals(history,exerciseCatalog,range,clock.second)}
     val peak=currentRecord.values.maxOfOrNull { it.value(mode) }?.coerceAtLeast(.01) ?: 1.0
     val first=remember(history,clock){ history.minOfOrNull { Instant.ofEpochMilli(it.workout.startedAtEpochMs).atZone(clock.second).toLocalDate() } }
     var selectedRegion by remember { mutableStateOf<BodyHeatmapRegion?>(null) }
@@ -241,18 +241,19 @@ fun WeeklyBodyHeatmapCard(
         selectedRegion?.let { region ->
             val m=currentRecord[region] ?: MuscleTotals(emptyList(),1.0)
             val performedLower=m.work.map { it.set.exerciseName.lowercase() }.toSet()
-            val prior=remember(range,history,exerciseCatalog,clock,region) {
+            val prior by com.antigravity.ironlog.ui.screens.rememberResult<MuscleTotals?>(null,range,history,exerciseCatalog,clock,region,key) {
+                if(key=="ROTATION")null else
                 muscleTotals(history,exerciseCatalog,range?.previous(),clock.second)[region]
             }
             val suggestedExercises = remember(region, exerciseCatalog, performedLower) {
                 exerciseCatalog
                     .filter { ex ->
-                        val regions = BodyHeatmapRegion.classify(
+                        val regions = BodyHeatmapRegion.classifyWeighted(
                             exerciseName = ex.name,
                             primaryMuscle = ex.primaryMuscle,
                             muscleGroup = MuscleGroup.fromNameOrDefault(ex.muscleGroup)
                         )
-                        region in regions && ex.name.lowercase() !in performedLower
+                        regions.any { it.first==region && it.second>=.85 } && ex.name.lowercase() !in performedLower
                     }
                     .sortedByDescending { it.instructions.isNotEmpty() }
                     .take(6)
@@ -263,6 +264,7 @@ fun WeeklyBodyHeatmapCard(
                     verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(region.displayName,style=MaterialTheme.typography.titleLarge)
                     Text("${displaySets(m.total)} equivalent sets"+if(key=="ROTATION"||key=="28D AVG") " / week" else "",color=primaryAccent)
+                    if(key=="ROTATION" && range!=null) Text("${range.days} elapsed days")
                     Text("Recorded · ${m.work.size} working · ${m.direct} direct · ${m.indirect.size} indirect (${displaySets(m.indirect.sumOf { it.weight })} eq)")
                     Text("${m.sessions.size} sessions · ${m.days} days · ${m.failures} failure · ${m.rows.count { it.set.isWarmup }} warmups · ${m.rows.count { !it.working&&!it.set.isWarmup }} missed")
                     if(m.rpe.isFinite()) Text("Mean RPE ${displaySets(m.rpe)}")
@@ -270,9 +272,10 @@ fun WeeklyBodyHeatmapCard(
                         Text("Last trained ${(System.currentTimeMillis()-(last.finishedAtEpochMs ?: last.startedAtEpochMs))/3600000}h ago")
                         if(m.sessions.size>1) Text("Mean interval ${displaySets((last.startedAtEpochMs-m.sessions.first().startedAtEpochMs)/86400000.0/(m.sessions.size-1))} days")
                     }
-                    if(prior!=null && prior.total>0 && range!=null){
-                        val delta=(m.total/prior.total-1)*100
-                        Text("Previous ${displaySets(prior.total)} eq · ${displaySets(delta)}%")
+                    val previous=prior
+                    if(previous!=null && previous.total>0 && range!=null){
+                        val delta=(m.total/previous.total-1)*100
+                        Text("Previous ${displaySets(previous.total)} eq · ${displaySets(delta)}%")
                         val trend=patterns.filter { p -> p.exerciseName.lowercase() in performedLower &&
                             Instant.ofEpochMilli(p.observedAt).atZone(clock.second).toLocalDate() in range.start..range.end.minusDays(1)
                         }.distinctBy { it.exerciseName }.groupBy { it.status }.filterKeys { it in listOf(Performance.DECLINING,Performance.IMPROVING,Performance.MAINTAINING,Performance.FATIGUE) }.maxByOrNull { it.value.size }
@@ -283,6 +286,16 @@ fun WeeklyBodyHeatmapCard(
                         TextButton({show=!show}) {Text("$name · ${displaySets(rows.sumOf { it.weight }*m.factor)} eq  ▾")}
                         if(show) rows.groupBy { it.session }.forEach { (w,sets)->Text("${sets.first().date} · ${w.name} · ${displaySets(sets.sumOf { it.weight })} eq") }
                     }
+                    val (goal,setGoal)=viewPreference("target."+region.name)
+                    var editing by remember(region) { mutableStateOf(false) }
+                    var input by remember(goal,region) { mutableStateOf(goal) }
+                    if(editing){
+                        OutlinedTextField(input,{input=it},label={Text("Weekly equivalent sets")},singleLine=true)
+                        TextButton({setGoal(input.trim());editing=false},enabled=input.isBlank() || input.trim().toDoubleOrNull()?.let { it.isFinite()&&it>0 }==true){ Text(if(input.isBlank()) "Clear target" else "Save target") }
+                    }else TextButton({editing=true}) { Text(if(goal.isBlank())"Set weekly target" else "Weekly target · $goal eq") }
+                    var explain by remember { mutableStateOf(false) }
+                    TextButton({explain=!explain}){Text("How sets count")}
+                    if(explain) Text("Direct counts primary movers (credit ≥ 0.85). Equivalents use the exercise weights for all trained muscles, including core bracing. Frequency counts distinct sessions.")
                     Text("Explore exercises",style=MaterialTheme.typography.titleSmall)
                     suggestedExercises.forEach { ex -> TextButton({selectedRegion=null;onInspectExercise(ex)}) {Text(ex.name)} }
                 }

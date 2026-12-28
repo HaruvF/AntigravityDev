@@ -66,7 +66,8 @@ import {
   useGhost,
   references,
   key,
-  trophies,equippedTitle,
+  trophies,
+  equippedTitle,
   unlock,
   clearEx,
   templateEx,
@@ -80,7 +81,7 @@ import { energy, coachPlan, phases, replacementSets } from "./native";
 import { importCsv, liftTrend } from "./history";
 import { phaseWeeks, streak } from "./core";
 import RotationEditor from "./RotationEditor.vue";
-import {at,planned,nextPlan} from "./rotation.js";
+import { at, planned, nextPlan } from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
 import Anatomy from "./Anatomy.vue";
@@ -345,23 +346,47 @@ const earned = computed(() =>
   achieved.value.filter(([n]) => d.value.unlocks[n]),
 );
 
-const avatar=ref()
-async function chooseAvatar(e){
- const file=e.target.files[0];if(!file)return
- try{
- const img=await createImageBitmap(file)
- const size=Math.min(img.width,img.height)
- const canvas=document.createElement("canvas")
- canvas.width=canvas.height=Math.min(size,512)
- canvas.getContext("2d").drawImage(img,(img.width-size)/2,(img.height-size)/2,size,size,0,0,canvas.width,canvas.height)
- img.close();d.value.photo=canvas.toDataURL("image/jpeg",.92)
- }catch{message("Couldn’t open that photo.")}
- e.target.value=""
+const avatar = ref();
+async function chooseAvatar(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const img = await createImageBitmap(file);
+    const size = Math.min(img.width, img.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = Math.min(size, 512);
+    canvas
+      .getContext("2d")
+      .drawImage(
+        img,
+        (img.width - size) / 2,
+        (img.height - size) / 2,
+        size,
+        size,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+    img.close();
+    d.value.photo = canvas.toDataURL("image/jpeg", 0.92);
+  } catch {
+    message("Couldn’t open that photo.");
+  }
+  e.target.value = "";
 }
-const artFiles=import.meta.glob("../../app/src/main/assets/emblems/*.png",{eager:true,query:"?url",import:"default"})
-function artwork(t,i=0){
-  const key=theme.value.toLowerCase().replaceAll(" ","-")
-  return (t[2]==="Platinum" && artFiles[`../../app/src/main/assets/emblems/${key}-${t[4]}.png`]) || baseUrl+"medal_"+t[2].toLowerCase()+"_"+(i%3)+".svg"
+const artFiles = import.meta.glob("../../app/src/main/assets/emblems/*.png", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+function artwork(t, i = 0) {
+  const key = theme.value.toLowerCase().replaceAll(" ", "-");
+  return (
+    (t[2] === "Platinum" &&
+      artFiles[`../../app/src/main/assets/emblems/${key}-${t[4]}.png`]) ||
+    baseUrl + "medal_" + t[2].toLowerCase() + "_" + (i % 3) + ".svg"
+  );
 }
 const medal = ref(null),
   showcase = computed(() => {
@@ -583,7 +608,7 @@ function schedule(dateKey) {
   modal.value = "schedule";
 }
 function scheduled(k) {
-  return planned(d.value,k);
+  return planned(d.value, k);
 }
 function pick(replacing = false) {
   swap.value = replacing;
@@ -1253,12 +1278,28 @@ function dismissRest() {
       .catch(() => {});
 }
 const targets = computed(() => recommendations(d.value, lookup.value));
-const upcoming=computed(()=>nextPlan(d.value,today.value))
+const rotationDone = computed(
+  () =>
+    !d.value.schedule[today.value] &&
+    !!scheduled(today.value) &&
+    d.value.history.some(
+      (w) =>
+        w.source === scheduled(today.value).id && day(w.start) === today.value,
+    ),
+);
+const upcoming = computed(() => nextPlan(d.value, today.value));
 const plannedDays = computed(
   () =>
-    [...new Set([...Object.keys(d.value.schedule),...Array.from({length:28},(_,i)=>new Date(Date.parse(today.value)+86400000*i).toISOString().slice(0,10))])].filter(
-      (k) => k >= today.value && scheduled(k),
-    ).length,
+    [
+      ...new Set([
+        ...Object.keys(d.value.schedule),
+        ...Array.from({ length: 28 }, (_, i) =>
+          new Date(Date.parse(today.value) + 86400000 * i)
+            .toISOString()
+            .slice(0, 10),
+        ),
+      ]),
+    ].filter((k) => k >= today.value && scheduled(k)).length,
 );
 const pendingCount = computed(() =>
   d.value.suggestions === false
@@ -2033,8 +2074,14 @@ watch(page, () => window.scrollTo(0, 0));
               <Ellipsis />
             </button>
           </div>
-          <template v-if="!scheduled(today)&&at(d.rotation,today)===null"><h2>REST DAY</h2><small>{{upcoming}}</small></template>
-          <template v-if="scheduled(today)"
+          <small v-if="rotationDone"
+            >Completed · {{ scheduled(today).name }}</small
+          >
+          <template v-if="!scheduled(today) && at(d.rotation, today) === null"
+            ><h2>REST DAY</h2>
+            <small>{{ upcoming }}</small></template
+          >
+          <template v-if="scheduled(today) && !rotationDone"
             ><h1>{{ scheduled(today).name }}</h1>
             <p>
               {{
@@ -2049,7 +2096,9 @@ watch(page, () => window.scrollTo(0, 0));
           >
           <div class="row">
             <button
-              :class="scheduled(today) ? 'secondary' : 'primary'"
+              :class="
+                scheduled(today) && !rotationDone ? 'secondary' : 'primary'
+              "
               @click="
                 draft = '';
                 modal = 'quick';
@@ -2099,7 +2148,7 @@ watch(page, () => window.scrollTo(0, 0));
           </button>
         </div>
         <section v-if="calendar" class="box">
-          <RotationEditor :d="d" :today="today" @launch="launch"/>
+          <RotationEditor :d="d" :today="today" @launch="launch" />
           <template v-if="calendar"
             ><div class="spread">
               <button
@@ -2272,7 +2321,7 @@ watch(page, () => window.scrollTo(0, 0));
       >
 
       <template v-else-if="tab === 'History'">
-<ComparePeriods :d="d" :today="today" :lookup="lookup" :show="show"/>
+        <ComparePeriods :d="d" :today="today" :lookup="lookup" :show="show" />
         <button class="sub accent" @click="chooseFile('csv')">
           <Upload />CSV Import
         </button>
@@ -2379,7 +2428,13 @@ watch(page, () => window.scrollTo(0, 0));
           </button>
         </template> </template
       ><template v-else-if="tab === 'Body'">
-<MusclePanel :d="d" :lookup="lookup" :today="today" :targets="targets" @details="details"/>
+        <MusclePanel
+          :d="d"
+          :lookup="lookup"
+          :today="today"
+          :targets="targets"
+          @details="details"
+        />
         <section class="box">
           <b>WEEKLY WORKOUT GOAL</b>
           <h2>{{ weekCount }} / {{ d.goal }} workouts</h2>
@@ -2451,10 +2506,27 @@ watch(page, () => window.scrollTo(0, 0));
         </button>
       </template>
       <template v-else-if="tab === 'Profile'">
-<button class="identity" aria-label="Edit athlete" @click="modal='account'">
-<img :src="d.photo||logo" alt="Athlete" @error="$event.target.src=logo"/>
-<span><b>{{d.name||'Athlete'}}</b><strong v-if="equippedTitle(d)">{{equippedTitle(d)}}</strong>
-<small>{{d.history.length}} workouts · {{earned.length}}/{{trophies.length}} achievements</small></span><SquarePen/></button>
+        <button
+          class="identity"
+          aria-label="Edit athlete"
+          @click="modal = 'account'"
+        >
+          <img
+            :src="d.photo || logo"
+            alt="Athlete"
+            @error="$event.target.src = logo"
+          />
+          <span
+            ><b>{{ d.name || "Athlete" }}</b
+            ><strong v-if="equippedTitle(d)">{{ equippedTitle(d) }}</strong>
+            <small
+              >{{ d.history.length }} workout{{
+                d.history.length === 1 ? "" : "s"
+              }}
+              · {{ earned.length }}/{{ trophies.length }} achievements</small
+            ></span
+          ><SquarePen />
+        </button>
         <section class="box panel3">
           <button
             class="spread heading"
@@ -2547,12 +2619,9 @@ watch(page, () => window.scrollTo(0, 0));
                 modal = 'medal';
               "
             >
-              <img
-                :src="
-                  artwork(t,i)
-                "
-                :alt="t[2]"
-              />{{ t[0].replace(/\s*\([^)]*\)$/, "") }}
+              <img :src="artwork(t, i)" :alt="t[2]" />{{
+                t[0].replace(/\s*\([^)]*\)$/, "")
+              }}
             </button>
           </div>
           <button
@@ -2572,17 +2641,28 @@ watch(page, () => window.scrollTo(0, 0));
           </select>
         </div>
         <div
-          v-for="([title, desc, rank],i) in achieved" role="button" tabindex="0" @keydown.enter="$event.target.click()" @click="medal=achieved[i];modal='medal'"
+          v-for="([title, desc, rank], i) in achieved"
+          role="button"
+          tabindex="0"
+          @keydown.enter="$event.target.click()"
+          @click="
+            medal = achieved[i];
+            modal = 'medal';
+          "
           class="routine"
           :class="{ locked: !d.unlocks[title] }"
         >
-          <img :src="artwork(achieved[i],i)" width="48" alt="" />
+          <img :src="artwork(achieved[i], i)" width="48" alt="" />
           <div>
             <b>{{ title }}</b><small>{{ desc }}</small>
           </div>
           <small
             >{{ rank }}<br />{{
-              d.unlocks[title] ? date(d.unlocks[title]) : "Locked"
+              Number.isFinite(d.unlocks[title])
+                ? date(d.unlocks[title])
+                : d.unlocks[title]
+                  ? "Earned"
+                  : "Locked"
             }}</small
           >
         </div>
@@ -2733,6 +2813,29 @@ watch(page, () => window.scrollTo(0, 0));
         </template>
         <template v-if="modal === 'schedule'">
           <h2>{{ selection }}</h2>
+          <small v-if="at(d.rotation, selection) !== undefined"
+            >{{ d.schedule[selection] ? "Manual override · " : "" }}Rotation ·
+            {{
+              d.plans.find((p) => p.id === at(d.rotation, selection))?.name ||
+              (at(d.rotation, selection) === null ? "Rest" : "Removed template")
+            }}</small
+          >
+          <button
+            class="secondary"
+            v-if="
+              d.rotation &&
+              (d.rotation.skip.includes(selection) ||
+                (d.schedule[selection] &&
+                  at(d.rotation, selection) !== undefined))
+            "
+            @click="
+              delete d.schedule[selection];
+              d.rotation.skip = d.rotation.skip.filter((k) => k !== selection);
+              modal = '';
+            "
+          >
+            Use rotation
+          </button>
           <button
             v-for="w in d.history.filter((w) => day(w.start) === selection)"
             class="secondary"
@@ -2748,7 +2851,11 @@ watch(page, () => window.scrollTo(0, 0));
             v-for="p in d.plans"
             class="exercise spread"
             @click="
-              d.schedule[selection] = p.id; if(d.rotation)d.rotation.skip=d.rotation.skip.filter(k=>k!==selection);
+              d.schedule[selection] = p.id;
+              if (d.rotation)
+                d.rotation.skip = d.rotation.skip.filter(
+                  (k) => k !== selection,
+                );
               modal = '';
             "
           >
@@ -2758,7 +2865,8 @@ watch(page, () => window.scrollTo(0, 0));
             class="danger"
             @click="
               delete d.schedule[selection];
-              if(selection>=today&&at(d.rotation,selection)!==undefined)d.rotation.skip.push(selection);
+              if (selection >= today && at(d.rotation, selection) !== undefined)
+                d.rotation.skip.push(selection);
               modal = '';
             "
           >
@@ -3086,8 +3194,8 @@ watch(page, () => window.scrollTo(0, 0));
           <button class="primary">Save goals</button>
         </form>
         <template v-if="modal === 'medals'"
-          ><label v-for="([n],i) in earned"
-            ><img :src="artwork(earned[i],i)" width="38" alt="" /><input
+          ><label v-for="([n], i) in earned"
+            ><img :src="artwork(earned[i], i)" width="38" alt="" /><input
               type="checkbox"
               v-model="d.medals"
               :value="n"
@@ -3099,8 +3207,19 @@ watch(page, () => window.scrollTo(0, 0));
         >
         <template v-if="modal === 'medal'"
           ><img :src="artwork(medal)" width="112" alt="" /><b>{{ medal[2] }}</b>
-          <button v-if="d.unlocks[medal[0]]" @click="d.titleId=d.titleId===medal[4]?'':medal[4];modal=''">{{d.titleId===medal[4]?'Remove title':'Equip title'}}</button>
+          <button
+            v-if="d.unlocks[medal[0]]"
+            @click="
+              d.titleId = d.titleId === medal[4] ? '' : medal[4];
+              modal = '';
+            "
+          >
+            {{ d.titleId === medal[4] ? "Remove title" : "Equip title" }}
+          </button>
           <p>{{ medal[1] }}</p>
+          <small v-if="medal[5]"
+            >Progress · {{ medal[5](d, stats).toLocaleString() }}</small
+          >
           <small>{{
             Number.isFinite(d.unlocks[medal[0]])
               ? new Date(d.unlocks[medal[0]]).toLocaleDateString()
@@ -3132,10 +3251,26 @@ watch(page, () => window.scrollTo(0, 0));
               9.5–10</small
             >
           </section>
-          <label>Display name<input v-model.trim="d.name" maxlength="40"/></label>
-<input ref="avatar" type="file" hidden accept="image/*" @change="chooseAvatar"/>
-<button class="secondary" @click="avatar.click()">Choose photo</button><button class="sub" v-if="d.photo" @click="delete d.photo">Remove photo</button>
-<label>Athlete title<select v-model="d.titleId"><option value="">None</option><option v-for="t in earned" :value="t[4]">{{t[0]}}</option></select></label>
+          <label
+            >Display name<input v-model.trim="d.name" maxlength="40"
+          /></label>
+          <input
+            ref="avatar"
+            type="file"
+            hidden
+            accept="image/*"
+            @change="chooseAvatar"
+          />
+          <button class="secondary" @click="avatar.click()">Choose photo</button
+          ><button class="sub" v-if="d.photo" @click="delete d.photo">
+            Remove photo
+          </button>
+          <label
+            >Athlete title<select v-model="d.titleId">
+              <option value="">None</option>
+              <option v-for="t in earned" :value="t[4]">{{ t[0] }}</option>
+            </select></label
+          >
           <section class="box stats">
             <div>
               <strong>{{ d.history.length }}</strong><small>Workouts</small>
@@ -3219,8 +3354,18 @@ watch(page, () => window.scrollTo(0, 0));
     </div>
     <div class="shade" v-if="fresh.length">
       <section class="sheet recap">
-        <Trophy /><small>Achievement unlocked</small>
-        <img v-if="trophies.some(t=>t[0]===fresh[0])" :src="artwork(trophies.find(t=>t[0]===fresh[0]))" class="newBadge" :data-style="theme" width="112" alt="" /><h1>{{ fresh[0] }}</h1>
+        <small>Achievement unlocked</small>
+        <span :key="fresh[0]" :data-effect="theme" class="medalMotion"
+          ><img
+            v-if="trophies.some((t) => t[0] === fresh[0])"
+            :src="artwork(trophies.find((t) => t[0] === fresh[0]))"
+            :key="fresh[0]"
+            class="newBadge"
+            :data-style="theme"
+            width="112"
+            alt=""
+        /></span>
+        <h1>{{ fresh[0] }}</h1>
         <button class="primary" @click="fresh.shift()">Continue</button>
       </section>
     </div>

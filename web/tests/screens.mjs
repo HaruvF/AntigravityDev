@@ -12,7 +12,14 @@ const server = await preview({
 const browser = await chromium.launch();
 try {
   for (const scene of [
-    "abyss","achievements","heatmap","detail","comparison","rotation","calendar","rest",
+    "abyss",
+    "achievements",
+    "heatmap",
+    "detail",
+    "comparison",
+    "rotation",
+    "calendar",
+    "rest",
     "profile",
     "no-goals",
     "scheduled",
@@ -71,10 +78,12 @@ try {
         : scene === "alternate"
           ? "Cyberpunk"
           : "Forge";
-    if(scene==="abyss")d.theme="Abyssal Metal"
-    d.name="Demo Athlete"
-    d.titleId="cnt_250"
-    d.medals=["wk_streak_12","cnt_250","vol_1m"].map(id=>trophies.find(t=>t[4]===id)[0])
+    if (scene === "abyss") d.theme = "Abyssal Metal";
+    d.name = "Demo Athlete";
+    d.titleId = "cnt_250";
+    d.medals = ["wk_streak_12", "cnt_250", "vol_1m"].map(
+      (id) => trophies.find((t) => t[4] === id)[0],
+    );
     d.folders = ["Heavy", "Default", "Hypertrophy"];
     d.pinned = names;
     d.logs = [
@@ -102,13 +111,26 @@ try {
       },
     };
     for (const [t] of trophies
-      .filter((t) => ["wk_streak_12","cnt_250","vol_1m"].includes(t[4]))
+      .filter((t) => ["wk_streak_12", "cnt_250", "vol_1m"].includes(t[4]))
       .concat(trophies)
       .slice(0, 3))
       d.unlocks[t] = now;
-    if(["calendar","rest","rotation"].includes(scene)){
-      d.rotation={rules:[{from:day(now),pos:2,repeat:true,paused:false,holds:[],days:["1","2",null,"0","1",null,"2","0",null]}],skip:[],preference:""}
-    }else if (scene !== "unscheduled") d.schedule[day(now)] = "1";
+    if (["calendar", "rest", "rotation"].includes(scene)) {
+      d.rotation = {
+        rules: [
+          {
+            from: day(now),
+            pos: 2,
+            repeat: true,
+            paused: false,
+            holds: [],
+            days: ["1", "2", null, "0", "1", null, "2", "0", null],
+          },
+        ],
+        skip: [],
+        preference: "",
+      };
+    } else if (scene !== "unscheduled") d.schedule[day(now)] = "1";
     if (
       [
         "active",
@@ -141,18 +163,34 @@ try {
     const tap = (name) =>
       p.getByRole("button", { name, exact: true }).first().click();
     await p.getByLabel("Open menu").first().waitFor();
-    if(["rotation","calendar"].includes(scene)){
-      await tap("Workout Calendar")
-      if(scene==="rotation")await tap("Manage rotation")
+    if (["rotation", "calendar"].includes(scene)) {
+      await tap("Workout Calendar");
+      if (scene === "rotation") await tap("Manage rotation");
     }
-    if(scene==="rest")await p.getByText("REST DAY").waitFor()
-    if(["heatmap","detail","comparison","achievements"].includes(scene)){
-      await tap("Open menu")
-      await p.getByRole("button",{name:scene==="comparison"?/^History/:scene==="achievements"?/^Achievements/:/^Body Overview/}).first().click()
-      if(scene==="comparison")await tap("Compare periods")
-      if(scene==="detail")await p.getByRole("button",{name:/^Triceps/}).first().click()
+    if (scene === "rest") await p.getByText("REST DAY").waitFor();
+    if (["heatmap", "detail", "comparison", "achievements"].includes(scene)) {
+      await tap("Open menu");
+      await p
+        .getByRole("button", {
+          name:
+            scene === "comparison"
+              ? /^History/
+              : scene === "achievements"
+                ? /^Achievements/
+                : /^Body Overview/,
+        })
+        .first()
+        .click();
+      if (scene === "comparison") await tap("Compare periods");
+      if (scene === "detail")
+        await p
+          .getByRole("button", { name: /^Triceps/ })
+          .first()
+          .click();
     }
-    if (["profile","abyss", "no-goals", "alternate", "light"].includes(scene)) {
+    if (
+      ["profile", "abyss", "no-goals", "alternate", "light"].includes(scene)
+    ) {
       await tap("Open menu");
       await tap("Profile");
     }
@@ -167,7 +205,14 @@ try {
     await p.waitForTimeout(360);
     await p.screenshot({
       path: directory + "/" + scene + ".png",
-      fullPage: ["profile","abyss","alternate","light","achievements","calendar"].includes(scene),
+      fullPage: [
+        "profile",
+        "abyss",
+        "alternate",
+        "light",
+        "achievements",
+        "calendar",
+      ].includes(scene),
     });
     console.log(
       scene,
@@ -178,13 +223,100 @@ try {
       await p.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       0,
     );
-    assert.deepEqual(errors,[])
-    if(["profile","abyss","alternate","light"].includes(scene)){
-      const urls=await p.locator(".medals img").evaluateAll(els=>els.map(i=>i.naturalWidth===350&&i.src))
-      assert.equal(urls.length,3)
-      assert.ok(urls.every(url=>url&&url.includes(d.theme.toLowerCase().replaceAll(" ","-")+"-")))
+    assert.deepEqual(errors, []);
+    if (scene === "heatmap")
+      assert.ok(
+        await p
+          .locator(".choices")
+          .evaluateAll((rows) =>
+            rows.every((row) =>
+              [...row.children].every(
+                (b) => b.clientWidth + 1 >= b.scrollWidth,
+              ),
+            ),
+          ),
+      );
+    if (scene === "rotation") {
+      await tap("+ Rest");
+      await tap("Save rotation");
+      await tap("Manage rotation");
+      assert.equal(await p.locator(".dayRow").count(), 10);
+      await tap("Pause");
+      await tap("Manage rotation");
+      await tap("Resume");
+    }
+    if (["profile", "abyss", "alternate", "light"].includes(scene)) {
+      const urls = await p
+        .locator(".medals img")
+        .evaluateAll((els) => els.map((i) => i.naturalWidth === 350 && i.src));
+      assert.equal(urls.length, 3);
+      assert.ok(
+        urls.every(
+          (url) =>
+            url &&
+            url.includes(d.theme.toLowerCase().replaceAll(" ", "-") + "-"),
+        ),
+      );
     }
     const first = p.locator(".logger").first();
+    if (scene === "abyss") {
+      await tap("Edit athlete");
+      await p
+        .locator(".sheet input[type=file]")
+        .setInputFiles("../app/src/main/assets/emblems/forge-cnt_250.png");
+      await p.getByText("Remove photo").waitFor();
+      await tap("Close");
+      const original = await p.locator(".identity img").getAttribute("src");
+      assert.ok(original.startsWith("data:image/jpeg;"));
+      await tap("Open menu");
+      await tap("Settings");
+      await tap("Pastel Pop");
+      await tap("Open menu");
+      await tap("Profile");
+      assert.equal(
+        await p.locator(".identity img").getAttribute("src"),
+        original,
+      );
+      assert.ok(
+        (await p.locator(".medals img").first().getAttribute("src")).includes(
+          "pastel-pop-",
+        ),
+      );
+      await p.locator(".medals button").first().click();
+      await tap("Equip title");
+      assert.equal(
+        await p.locator(".identity strong").textContent(),
+        "Unbreakable Discipline",
+      );
+      await p.locator(".medals button").first().click();
+      await tap("Remove title");
+      assert.equal(await p.locator(".identity strong").count(), 0);
+    }
+    if (scene === "comparison") {
+      await tap("28D");
+      await p.getByText(/previous equal period/i).waitFor();
+    }
+    if (scene === "calendar") {
+      await p.locator(".days button.today").click();
+      await p.getByText(/Rotation · Rest/).waitFor();
+    }
+    if (scene === "detail") {
+      await p.locator("summary").first().click();
+      await p
+        .locator(".muscleInfo p")
+        .filter({ hasText: "Heavy Legs" })
+        .waitFor();
+      await tap("Set weekly target");
+      await p.locator(".muscleInfo input").fill("12");
+      await tap("Save target");
+      await tap("Close");
+      await tap("28D AVG");
+      await tap("Frequency");
+      await p
+        .getByText(/partial history/)
+        .first()
+        .waitFor();
+    }
     if (scene === "profile") {
       assert.equal(await p.locator(".record3 progress").count(), 3);
       assert.equal(await p.locator(".medals img").count(), 3);

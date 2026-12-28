@@ -178,7 +178,7 @@ fun ProfileScreen(
                     Text(athleteName.ifBlank { "RPE 11 ATHLETE" },fontWeight=FontWeight.Black,
                         fontFamily=tokens.headerFontFamily,maxLines=2,overflow=TextOverflow.Ellipsis)
                     equipped?.let { Text(it.title.substringBefore(" ("),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodyMedium) }
-                    Text("$totalWorkouts workouts · ${achievements.unlockedCount}/${achievements.totalCount} achievements",style=MaterialTheme.typography.bodySmall)
+                    Text("$totalWorkouts workout${if(totalWorkouts==1)"" else "s"} · ${achievements.unlockedCount}/${achievements.totalCount} achievements",style=MaterialTheme.typography.bodySmall)
                 }
                 IconButton({account=true}) { Icon(Icons.Rounded.Edit,"Edit athlete",tint=MaterialTheme.colorScheme.primary) }
             }

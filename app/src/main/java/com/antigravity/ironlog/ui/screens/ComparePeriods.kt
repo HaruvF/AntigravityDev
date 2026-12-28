@@ -41,6 +41,7 @@ internal fun ComparePeriods(history:List<WorkoutWithSets>,catalog:List<ExerciseC
                 Row { listOf(7,28).forEach { TextButton({count=it;end=LocalDate.now()}){Text("${it}D")} };TextButton({picker=true}){Text("Custom")} }
                 Text("${range.start} – $end vs preceding $count days")
                 Text("Previous  /  Current  /  Change · ${unit.symbol}",style=MaterialTheme.typography.labelMedium)
+                Text("Relative = best ÷ median body weight. Scores use weigh-ins at or before each lift.",style=MaterialTheme.typography.bodySmall)
             }
             if(result.size==2){
                 val (a,b)=result
@@ -60,7 +61,10 @@ internal fun ComparePeriods(history:List<WorkoutWithSets>,catalog:List<ExerciseC
                     }
                     Text(k,style=MaterialTheme.typography.labelLarge)
                     Row {listOf(fmt(x),fmt(y),if(x!=null&&x>0&&y!=null)"%+.1f%%".format((y/x-1)*100) else "—").forEach { Text(it,Modifier.weight(1f)) }}
-                    b.records[k]?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+                    b.records[k]?.let { stamp->
+                        val old=b.prior[k]
+                        Text(stamp+if(old!=null)" · earlier best ${unit.format(old)}" else "",style=MaterialTheme.typography.bodySmall)
+                    }
                     HorizontalDivider()
                 }
             }

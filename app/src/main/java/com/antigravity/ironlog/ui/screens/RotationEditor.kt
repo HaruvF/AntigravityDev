@@ -21,7 +21,7 @@ import java.time.*
 @Composable internal fun RotationEditor(rotation:Rotation,save:(Rotation)->Unit,today:LocalDate,
     templates:List<WorkoutTemplateWithExercises>,manual:List<ScheduledWorkoutEntity>,
     history:List<WorkoutWithSets>,start:(WorkoutTemplateWithExercises)->Unit){
-    val last=rotation.rules.lastOrNull()?.takeIf { it.days.isNotEmpty() }
+    val last=rotation.rules.lastOrNull()?.takeIf { it.days.isNotEmpty() } ?: rotation.rule(today)?.takeIf { it.days.isNotEmpty() }
     val names=remember(templates){templates.associateBy { it.template.id }}
     fun name(id:Long?)=when(id){null->"—";0L->"Rest";else->names[id]?.template?.title ?: "Removed template"}
     var open by remember { mutableStateOf(false) }
@@ -64,6 +64,7 @@ import java.time.*
                     }){Text(action)}
                 }
             }
+            if(last!=null && !last.paused && last.days.any { it!=0L && it !in names }) Text("A template was removed. Replace or remove that day.")
             if(last!=null){
                 Row {
                     TextButton({commit(rotation.change(Cycle(from,last.days,last.index(from) ?: 0,last.repeat,!last.paused)))}){Text(if(last.paused)"Resume" else "Pause")}

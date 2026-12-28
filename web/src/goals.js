@@ -69,11 +69,11 @@ export function summary(d, stats, today) {
   const female =
     d.android?.equipment?.female ??
     (["Male", "Female"].includes(d.sex) ? d.sex === "Female" : null);
-  const dots=scoreDots(e,w,female)
+  const dots = scoreDots(e, w, female);
   return { w, delta: old ? w - old.w : null, total, target, dots };
 }
 
-export function scoreDots(e,w,female){
+export function scoreDots(e, w, female) {
   let dots = null;
   if (e && w && female != null) {
     const b = Math.max(40, Math.min(w, female ? 150 : 210));
@@ -82,5 +82,5 @@ export function scoreDots(e,w,female){
       : [-0.000001093, 0.0007391293, -0.1918759221, 24.0900756, -307.75076];
     dots = Math.round((500 * e) / coefficients.reduce((a, c) => a * b + c));
   }
- return dots
+  return dots;
 }
