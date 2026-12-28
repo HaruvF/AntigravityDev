@@ -325,6 +325,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 },
                                 onDeleteTemplate = { viewModel.deleteTemplate(it) },
                                 onDeleteTemplateExercise = { viewModel.deleteTemplateExercise(it) },
+                                openSettings = { currentTab=SidebarTab.SETTINGS },
                                 onRenameWorkout = { viewModel.renameActiveWorkout(it) },
                                 onFinishWorkout = { viewModel.finishActiveWorkout() },
                                 onDiscardWorkout = { viewModel.discardActiveWorkout() },

@@ -110,6 +110,9 @@ interface WorkoutDao {
     @Query("UPDATE workouts SET name = :name WHERE id = :id")
     suspend fun renameWorkout(id: Long, name: String)
 
+    @Query("UPDATE workouts SET notes = :notes WHERE id = :id AND finishedAtEpochMs IS NULL")
+    suspend fun saveSessionNotes(id: Long, notes: String)
+
     @Query("UPDATE workouts SET restEndsAt=NULL, restPaused=0, restAnchor=NULL, restTotal=0, finishedAtEpochMs = :now, durationSeconds = :duration WHERE id = :id")
     suspend fun markFinished(id: Long, now: Long, duration: Long)
 

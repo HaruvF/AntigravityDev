@@ -346,6 +346,8 @@ class IronLogViewModel(
         }
         viewModelScope.launch {
             activeWorkout.map { it?.workout }.distinctUntilChanged().collectLatest { w ->
+                if (w != null && setRest.getLong("session",-1L) != w.id)
+                    setRest.edit().clear().putLong("session",w.id).apply()
                 restTimerController.restore(w?.restEndsAt, w?.restTotal ?: 0, w?.restPaused ?: 0, w?.restAnchor)
                 if (w?.restEndsAt != null) RestActions.schedule(getApplication(), w.id, w.restEndsAt)
             }
@@ -1024,7 +1026,10 @@ class IronLogViewModel(
         }
     }
 
-    private fun restFor(set: ExerciseSetEntity) = com.antigravity.ironlog.util.LiftingMath.restSeconds(
+    private val setRest = application.getSharedPreferences("session_rest", 0)
+    private fun restFor(set: ExerciseSetEntity) =
+        setRest.getInt("${set.workoutId}:${set.id}",0).takeIf { it in 5..600 }
+        ?: com.antigravity.ironlog.util.LiftingMath.restSeconds(
         set, activeWorkout.value?.sets.orEmpty(), preferences.value.restSecondsForExercise(set.exerciseName)
     )
 

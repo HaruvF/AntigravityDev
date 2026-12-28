@@ -60,7 +60,7 @@ internal fun ExerciseTools(
 }
 
 @Composable
-internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>, canBackoff: Boolean, rest: () -> Unit, delete: () -> Unit) {
+internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>, canBackoff: Boolean, rest: () -> Unit, delete: () -> Unit, seconds:Int, setSeconds:(Int)->Unit) {
     val gym = LocalGym.current
     var open by dialog
     if (open) {
@@ -76,6 +76,14 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
         val kg = kotlin.math.round(raw / equipment.incrementKg) * equipment.incrementKg
         AlertDialog(onDismissRequest = { open = false }, title = { Text("Set ${set.setNumber} · effort") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                var duration by remember { mutableStateOf(if(seconds>0) seconds.toString() else "") }
+                OutlinedTextField(duration,{ value ->
+                    duration=value.filter { it.isDigit() }.take(3)
+                    if(duration.isEmpty()) setSeconds(0)
+                    else duration.toIntOrNull()?.takeIf { it in 5..600 }?.let(setSeconds)
+                },label={Text("Set rest · seconds (default if blank)")},singleLine=true,
+                    isError=duration.isNotEmpty() && duration.toIntOrNull() !in 5..600,
+                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
                 if (set.isCompleted && set.prMask != 0) Text(com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps).joinToString(" · "))
                 Row {
                     TextButton({ open=false; rest() }) { Text("Rest timer") }

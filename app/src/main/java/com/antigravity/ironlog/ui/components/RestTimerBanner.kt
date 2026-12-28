@@ -9,7 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -223,128 +223,24 @@ fun InlineRestTimerBar(
     onSkip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tokens = com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current
-    val isDone = state.remainingSeconds == 0 && !state.isRunning
-    val progress = state.progress.coerceIn(0f, 1f)
-    var showTimeDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-
-    val white = tokens.isLight && tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK
+    var showTimeDialog by androidx.compose.runtime.remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    val trackBg = when {
-        white -> scheme.surfaceContainerHigh
-        tokens.isLight -> Color(0xFFE7DDFC)
-        tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> scheme.surfaceContainerHigh
-        else -> InlineRestTrack
+    Row(modifier.fillMaxWidth().background(scheme.surfaceContainerHigh).padding(6.dp),
+        horizontalArrangement=Arrangement.spacedBy(5.dp), verticalAlignment=Alignment.CenterVertically) {
+        @Composable fun adjust(label:String, action:()->Unit) {
+            CyberOutlinedButton(onClick=action, modifier=Modifier.heightIn(min=48.dp),
+                contentPadding=PaddingValues(horizontal=8.dp)) { Text(label) }
+        }
+        adjust("−30s") { onAdjust(-30) }
+        Text(formatShortRest(state.remainingSeconds), Modifier.weight(1f).clickable { showTimeDialog=true }.padding(vertical=10.dp),
+            textAlign=androidx.compose.ui.text.style.TextAlign.Center, color=scheme.primary, fontWeight=FontWeight.Bold,
+            fontFamily=com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.numberFontFamily,
+            fontSize=with(androidx.compose.ui.platform.LocalDensity.current) { 23.dp.toSp() })
+        adjust("+30s") { onAdjust(30) }
+        adjust("Skip", onSkip)
     }
-    val doneBg = if (white) scheme.surfaceVariant else if (tokens.isLight) Color(0xFFE8DCE4) else InlineRestDoneBg
-    val doneText = if (white) scheme.onSurfaceVariant else if (tokens.isLight) Color(0xFF7A4463) else InlineRestDoneText
-    val activeFill = when (tokens.mode) {
-        com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP -> Color(0xFF8B6CE8)
-        com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL -> Color(0xFFFF4D00)
-        com.antigravity.ironlog.data.model.ThemeMode.FORGE -> Color(0xFFFFB45C)
-        com.antigravity.ironlog.data.model.ThemeMode.CYBERPUNK -> if (white) Color(0xFF9DCEED) else inlineRestAccent
-    }
-    val barFg = if (white) scheme.onSurface else if (tokens.isLight && !isDone && progress < 0.35f) Color(0xFF4A1936) else Color.White
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .height(34.dp)
-            .clip(CyberChipShape)
-            .background(if (isDone) doneBg else trackBg)
-    ) {
-        if (!isDone) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .height(34.dp)
-                    .background(
-                        if (state.isRunning) activeFill else activeFill.copy(alpha = 0.60f)
-                    )
-            )
-        }
-
-        // Compact -15s on left (hidden when DONE)
-        if (!isDone) {
-            Text(
-                text = "-15s",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = barFg.copy(alpha = 0.9f),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .clickable { onAdjust(-15) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
-            )
-        }
-
-        if (isDone) {
-            // Cross off the finished rest timer across the pill
-            androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
-                val y = size.height * 0.5f
-                drawLine(
-                    color = doneText.copy(alpha = 0.55f),
-                    start = androidx.compose.ui.geometry.Offset(14.dp.toPx(), y),
-                    end = androidx.compose.ui.geometry.Offset(size.width - 34.dp.toPx(), y),
-                    strokeWidth = 2.dp.toPx()
-                )
-            }
-        }
-
-        // Centered countdown time — tap to type custom time (or restart when DONE)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .clickable {
-                    if (isDone) {
-                        onTogglePause()
-                    } else {
-                        showTimeDialog = true
-                    }
-                }
-                .padding(horizontal = 18.dp, vertical = 4.dp)
-        ) {
-            Text(
-                text = if (isDone) "REST DONE" else formatShortRest(state.remainingSeconds),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                textDecoration = if (isDone) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None,
-                color = if (isDone) doneText else barFg
-            )
-        }
-
-        // Right controls: +15s and dismiss (only dismiss when DONE)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.align(Alignment.CenterEnd)
-        ) {
-            if (!isDone) {
-                Text(
-                    text = "+15s",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = barFg.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .clickable { onAdjust(15) }
-                        .padding(horizontal = 8.dp, vertical = 7.dp)
-                )
-            }
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Dismiss rest timer",
-                tint = if (isDone) doneText else barFg.copy(alpha = 0.9f),
-                modifier = Modifier
-                    .size(28.dp)
-                    .clickable(onClick = onSkip)
-                    .padding(6.dp)
-            )
-        }
-    }
-
     if (showTimeDialog) {
-        var timeInput by androidx.compose.runtime.remember(state.remainingSeconds) {
+        var timeInput by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf(formatShortRest(state.remainingSeconds))
         }
         androidx.compose.material3.AlertDialog(

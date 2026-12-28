@@ -187,6 +187,7 @@ fun WorkoutScreen(
     onMoveTemplateToFolder: (Long, String) -> Unit,
     onDeleteTemplate: (Long) -> Unit,
     onDeleteTemplateExercise: (Long) -> Unit,
+    openSettings: () -> Unit,
     onRenameWorkout: (String) -> Unit,
     onFinishWorkout: () -> Unit,
     onDiscardWorkout: () -> Unit,
@@ -246,6 +247,7 @@ fun WorkoutScreen(
             overloadSuggestions = overloadSuggestions,
             preferences = preferences,
             restTimerStateFlow = restTimerStateFlow,
+            openSettings = openSettings,
             onRenameWorkout = onRenameWorkout,
             onFinishWorkout = onFinishWorkout,
             onDiscardWorkout = onDiscardWorkout,
@@ -1866,6 +1868,7 @@ private fun ActiveWorkoutContent(
     overloadSuggestions: List<OverloadSuggestion>,
     preferences: UserPreferences,
     restTimerStateFlow: StateFlow<RestTimerState>,
+    openSettings: () -> Unit,
     onRenameWorkout: (String) -> Unit,
     onFinishWorkout: () -> Unit,
     onDiscardWorkout: () -> Unit,
@@ -1895,6 +1898,7 @@ private fun ActiveWorkoutContent(
     var swapSet by remember { mutableStateOf<ExerciseSetEntity?>(null) }
     var showExerciseSheet by remember { mutableStateOf(false) }
     var inspectedExercise by remember { mutableStateOf<ExerciseCatalogEntity?>(null) }
+    var sessionNotes by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showFinishDialog by remember { mutableStateOf(false) }
@@ -1979,29 +1983,9 @@ private fun ActiveWorkoutContent(
         }
     }
 
-    // Only react to timer visibility & anchor changes (NOT every 1-second tick!)
-    val restAnchorInfo by remember(restTimerStateFlow) {
-        restTimerStateFlow
-            .map { it.isVisible to it.anchorSetId }
-            .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = false to null)
-    val isRestTimerVisible = restAnchorInfo.first
-    val restAnchorSetId = restAnchorInfo.second
-
-    val effectiveRestAnchorSetId = remember(isRestTimerVisible, restAnchorSetId, activeWorkout.sets) {
-        if (!isRestTimerVisible) {
-            null
-        } else {
-            val anchor = restAnchorSetId
-            if (anchor != null && activeWorkout.sets.any { it.id == anchor }) {
-                anchor
-            } else {
-                activeWorkout.sets.lastOrNull { it.isCompleted }?.id
-                    ?: activeWorkout.sets.firstOrNull()?.id
-            }
-        }
-    }
-
+    val isRestTimerVisible by remember(restTimerStateFlow) {
+        restTimerStateFlow.map { it.isVisible && it.remainingSeconds > 0 }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue=false)
     val sessionId = activeWorkout.workout.id
     val context = androidx.compose.ui.platform.LocalContext.current
     activeWorkout.workout.sourceTemplateId?.let { templateId ->
@@ -2019,23 +2003,27 @@ private fun ActiveWorkoutContent(
         }
     }
     var completedLift by remember(sessionId) { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
     ExerciseOrderArea(
         names = groupedExercises.map { it.first },
         completed = groupedExercises.filter { it.third.all { row -> row.isCompleted } }.map { it.first }.toSet(),
         headerCount = 1,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxWidth().weight(1f),
         onMove = { from, to -> onMoveExercise(groupedExercises[from].first, to - from) }
     ) { drag, list ->
         var extraSpace by remember(sessionId) { mutableStateOf(0.dp) }
         val density = androidx.compose.ui.platform.LocalDensity.current
-        LaunchedEffect(completedLift, groupedExercises) {
+        LaunchedEffect(completedLift, groupedExercises,showFinishDialog,showExerciseSheet) {
             val name = completedLift ?: return@LaunchedEffect
             val index = groupedExercises.indexOfFirst { it.first == name }
             if (index < 0 || groupedExercises[index].third.any { !it.isCompleted }) return@LaunchedEffect
             val next = (index + 1 until groupedExercises.size).firstOrNull { i ->
                 groupedExercises[i].third.any { !it.isCompleted }
             }
-            if (next != null) {
+            delay(390)
+            if (next != null && !list.isScrollInProgress && !showFinishDialog && !showExerciseSheet &&
+                list.layoutInfo.visibleItemsInfo.any { it.index == index+1 } &&
+                list.layoutInfo.visibleItemsInfo.none { it.index == next+1 && it.offset+180 < list.layoutInfo.viewportEndOffset }) {
                 val target = next + 1 // The workout header occupies item zero.
                 extraSpace = 0.dp
                 androidx.compose.runtime.withFrameNanos { }
@@ -2063,7 +2051,9 @@ private fun ActiveWorkoutContent(
                             style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
                         OverflowActions("Workout options",listOf(
                             "Rename workout" to {showRenameDialog=true},
+                            "Workout notes" to { sessionNotes=true },
                             "Start rest timer" to onShowRestTimer,
+                            "Workout settings" to openSettings,
                             "Discard workout" to {showDiscardDialog=true}))
                         CyberButton(onClick={showFinishDialog=true},contentPadding=PaddingValues(9.dp)) {
                             Icon(Icons.Rounded.Check,null,Modifier.size(18.dp));Text("FINISH")
@@ -2147,9 +2137,7 @@ private fun ActiveWorkoutContent(
                         weightUnit = weightUnit,
                         defaultRestSeconds = exerciseRestSec,
                         hasCustomRestSeconds = hasCustomRest,
-                        restTimerStateFlow = restTimerStateFlow,
-                        isRestTimerVisible = isRestTimerVisible,
-                        activeRestAnchorSetId = effectiveRestAnchorSetId,
+                        blockCollapse = sessionNotes || showRenameDialog || showDiscardDialog || showFinishDialog || showExerciseSheet || inspectedExercise != null,
                         suggestion = suggestion,
                         showNewLiftHint = coachSuggestionsEnabled && coachSuggestionFrequency == CoachSuggestionFrequency.HIGH && personalRecords.none { it.exerciseName == exerciseName },
                         canMoveUp = index > 0,
@@ -2183,11 +2171,7 @@ private fun ActiveWorkoutContent(
                         onToggleCompleted = onToggleSetCompleted,
                         onDeleteSet = onDeleteSet,
                         onRemoveExercise = { onRemoveExercise(exerciseName) },
-                        onStartRestAtSet = onStartRestAtSet,
-                        onSetCustomRestSeconds = onSetCustomRestSeconds,
-                        onToggleRestPause = onToggleRestPause,
-                        onAdjustRest = onAdjustRest,
-                        onSkipRest = onSkipRest
+                        onStartRestAtSet = onStartRestAtSet
                     )
                 }
             }
@@ -2208,6 +2192,8 @@ private fun ActiveWorkoutContent(
         }
     }
 
+    if (isRestTimerVisible) LiveInlineRestTimerBar(restTimerStateFlow, onToggleRestPause, onAdjustRest, onSetCustomRestSeconds, onSkipRest)
+    }
     inspectedExercise?.let { ex ->
         val matchedPr = StatsCalculator.findPersonalRecordFor(ex.name, personalRecords)
         ExerciseDetailBottomSheet(
@@ -2239,7 +2225,7 @@ private fun ActiveWorkoutContent(
                 if (completion.exerciseDone) triggerSetCompleteAnimation(set.exerciseName)
                 return@collect
             }
-            if (!latestPreferences.completionAnimationsEnabled) return@collect
+            if (!latestPreferences.completionAnimationsEnabled || !completion.exerciseDone) return@collect
             val labels = com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps)
             val estimate = com.antigravity.ironlog.util.LiftingMath.estimate(set, gymActions.equipment.value.formula)
             fullScreenFx.triggerPrBlast(PrCelebrationEvent(exerciseName = set.exerciseName, exerciseDone = completion.exerciseDone,
@@ -2273,6 +2259,13 @@ private fun ActiveWorkoutContent(
         )
     }
 
+    if(sessionNotes) {
+        var notes by rememberSaveable(sessionId) { mutableStateOf(activeWorkout.workout.notes) }
+        AlertDialog(onDismissRequest={sessionNotes=false},title={Text("Workout notes")},
+            text={OutlinedTextField(notes,{notes=it},minLines=3)},
+            confirmButton={TextButton({gymActions.saveNotes(sessionId,notes);sessionNotes=false}) {Text("Save")}},
+            dismissButton={TextButton({sessionNotes=false}) {Text("Cancel")}})
+    }
     if (showRenameDialog) {
         var nameInput by remember { mutableStateOf(activeWorkout.workout.name) }
         AlertDialog(
@@ -2423,9 +2416,7 @@ private fun ExerciseCard(
     weightUnit: WeightUnit,
     defaultRestSeconds: Int,
     hasCustomRestSeconds: Boolean,
-    restTimerStateFlow: StateFlow<RestTimerState>,
-    isRestTimerVisible: Boolean,
-    activeRestAnchorSetId: Long?,
+    blockCollapse: Boolean,
     suggestion: OverloadSuggestion?,
     showNewLiftHint: Boolean,
     canMoveUp: Boolean,
@@ -2444,20 +2435,19 @@ private fun ExerciseCard(
     onToggleCompleted: (ExerciseSetEntity) -> Unit,
     onDeleteSet: (ExerciseSetEntity) -> Unit,
     onRemoveExercise: () -> Unit,
-    onStartRestAtSet: (Long) -> Unit,
-    onSetCustomRestSeconds: (Int) -> Unit,
-    onToggleRestPause: () -> Unit,
-    onAdjustRest: (Int) -> Unit,
-    onSkipRest: () -> Unit
+    onStartRestAtSet: (Long) -> Unit
 ) {
     val badgeColor = com.antigravity.ironlog.ui.theme.liftAccent(Color(muscleGroup.accentHex))
     val currentNote = remember(sets) {
         sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
     }
     val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
-    var expandedAt by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(-1) }
-    val collapsed = allCompleted && expandedAt != drag.generation
-    fun toggleExpanded() { expandedAt = if (collapsed) drag.generation else -1 }
+    var manual by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(false) }
+    var ready by remember(allCompleted) { mutableStateOf(false) }
+    var detailsId by remember { mutableStateOf<Long?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    val collapsed = allCompleted && ready && !manual
+    fun toggleExpanded() { manual = collapsed; ready = true }
     val context = androidx.compose.ui.platform.LocalContext.current
     val workoutId = sets.first().workoutId
     val coach = remember(context) { context.getSharedPreferences("workout_coach", 0) }
@@ -2474,14 +2464,18 @@ private fun ExerciseCard(
     var showNoteDialog by remember { mutableStateOf(false) }
     var showExerciseRestDialog by remember { mutableStateOf(false) }
 
+    val busy=blockCollapse || focused || showNoteDialog || showExerciseRestDialog || detailsId!=null || drag.source>=0
+    LaunchedEffect(allCompleted,busy) {
+        if(allCompleted && !busy) { delay(320); ready=true }
+    }
     ExerciseFinishAnimatedContainer(
         isAllCompleted = allCompleted,
         activeEvent = activeAnimEvent
     ) {
         val linkColor = MaterialTheme.colorScheme.primary
-        CyberCard(modifier = if (sets.first().supersetGroupId == null) Modifier else Modifier.drawBehind {
+        CyberCard(modifier = Modifier.onFocusChanged { focused=it.hasFocus }.then(if (sets.first().supersetGroupId == null) Modifier else Modifier.drawBehind {
             drawLine(linkColor, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(0f, size.height), 6.dp.toPx())
-        }.padding(start = 7.dp), accentColor = if (allCompleted) MaterialTheme.colorScheme.primary else badgeColor) {
+        }.padding(start = 7.dp)), accentColor = if (allCompleted) MaterialTheme.colorScheme.primary else badgeColor) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2576,10 +2570,10 @@ private fun ExerciseCard(
             }
 
             if (collapsed) {
-                Text("✓ ${sets.size} sets complete", style = MaterialTheme.typography.labelSmall)
-                if (isRestTimerVisible && sets.any { it.id == activeRestAnchorSetId }) {
-                    LiveInlineRestTimerBar(restTimerStateFlow, onToggleRestPause, onAdjustRest, onSetCustomRestSeconds, onSkipRest)
-                }
+                val best=sets.filter { !it.isWarmup && it.reps>0 }.maxWithOrNull(compareBy<ExerciseSetEntity>{it.weightKg}.thenBy { it.reps })
+                val volume=weightUnit.format(sets.sumOf { it.weightKg*it.reps })
+                Text("✓ ${sets.size}/${sets.size} sets" + (best?.let { " · Best "+weightUnit.format(it.weightKg)+" × "+it.reps } ?: "")+" · "+volume,
+                    Modifier.fillMaxWidth().clickable { toggleExpanded() }.padding(vertical=5.dp),style=MaterialTheme.typography.bodySmall)
                 return@CyberCard
             }
             if (currentNote.isNotBlank()) {
@@ -2643,9 +2637,16 @@ private fun ExerciseCard(
                 key(set.id) {
                     val isPr = set.id in prSetIds
                     val dialog = remember { mutableStateOf(false) }
+                    androidx.compose.runtime.DisposableEffect(dialog.value) {
+                        if (dialog.value) detailsId=set.id
+                        onDispose { if(detailsId==set.id) detailsId=null }
+                    }
+                    val overrides = remember { context.getSharedPreferences("session_rest",0) }
+                    val restKey = "$workoutId:${set.id}"
+                    var seconds by remember(restKey) { mutableStateOf(overrides.getInt(restKey,0)) }
                     val previous = refs[set.id]
                     SwipeableSetEditorRow(
-                        previous=previous, compact=compact, highlight=nextId==set.id,
+                        overrideRest=seconds, previous=previous, compact=compact, highlight=nextId==set.id,
                         copyPrevious={ if(previous!=null) gym.accept(set,previous) },
                         onTags = { dialog.value = true },
                         set = set,
@@ -2655,21 +2656,9 @@ private fun ExerciseCard(
                         onToggleCompleted = { onToggleCompleted(set) },
                         onDelete = { onDeleteSet(set) }
                     )
-                    SetTools(set, weightUnit, dialog, set.id == sourceId, {onStartRestAtSet(set.id)}, {onDeleteSet(set)})
-                    // Show rest timer bar or divider after EVERY set (including the last set of the exercise)
-                    if (isRestTimerVisible && activeRestAnchorSetId == set.id) {
-                        LiveInlineRestTimerBar(
-                            restTimerStateFlow = restTimerStateFlow,
-                            onTogglePause = onToggleRestPause,
-                            onAdjust = onAdjustRest,
-                            onSetCustomSeconds = onSetCustomRestSeconds,
-                            onSkip = onSkipRest
-                        )
-                    } else {
-                        InlineRestDivider(
-                            defaultRestSeconds = com.antigravity.ironlog.util.LiftingMath.restSeconds(set, sets, defaultRestSeconds),
-                            onClick = { onStartRestAtSet(set.id) }
-                        )
+                    SetTools(set, weightUnit, dialog, set.id == sourceId, {onStartRestAtSet(set.id)}, {onDeleteSet(set)}, seconds) {
+                        seconds=it
+                        overrides.edit().putInt(restKey,it).apply()
                     }
                 }
             }
@@ -2790,7 +2779,7 @@ private fun ExerciseCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableSetEditorRow(
-    previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
+    overrideRest:Int, previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
     onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
@@ -2851,7 +2840,7 @@ private fun SwipeableSetEditorRow(
             }
         }
     ) {
-        SetEditorRow(previous,compact,highlight,copyPrevious,
+        SetEditorRow(overrideRest,previous,compact,highlight,copyPrevious,
             onTags = onTags,
             set = set,
             isPr = isPr,
@@ -2865,7 +2854,7 @@ private fun SwipeableSetEditorRow(
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun SetEditorRow(
-    previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
+    overrideRest:Int, previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
     onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
@@ -2907,6 +2896,7 @@ private fun SetEditorRow(
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                 Text(label,fontWeight=FontWeight.Bold,color=if(label.first().isLetter() || highlight) accent else MaterialTheme.colorScheme.onSurface)
                 val badge=when { isPr -> "PR"; set.tags and 32 != 0 -> "F"; set.rpe!=null -> "@${set.rpe}"; else -> null }
+                if(overrideRest>0) Text("${overrideRest}s",style=MaterialTheme.typography.labelSmall)
                 if(badge!=null) Text(badge,style=MaterialTheme.typography.labelSmall,color=accent)
             }
             if(!compact) Text(prior,Modifier.weight(1.12f).clickable(enabled=copyable,onClick=copyPrevious).padding(vertical=13.dp),

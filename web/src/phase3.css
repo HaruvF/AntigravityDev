@@ -43,3 +43,8 @@
 .logger details{font-size:13px;color:var(--a);flex:1}
 .logger .addset{width:100%;margin-top:6px;min-height:44px}
 @media(max-width:355px){.logger .setrow:not(.editing){grid-template-columns:37px .9fr 1.1fr .8fr 41px;gap:2px}.logger .prior3{font-size:11px}.logger .setrow.labels{font-size:9px}}
+
+.rest strong{font:800 24px monospace;color:var(--a)}
+footer .rest{padding:7px;gap:4px;border-top:1px solid var(--line)}
+.rest button{min-height:46px;min-width:40px;border:1px solid var(--line);border-radius:6px;padding:6px}
+.recap3{display:block;text-align:left;font-size:13px;min-height:40px}

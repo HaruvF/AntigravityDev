@@ -70,6 +70,10 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
             dao.updateSet(WorkoutPlans.accept(s, ghost).copy(manualTarget = true))
     }
 
+    fun saveNotes(id: Long, notes: String) {
+        scope.launch { dao.saveSessionNotes(id, notes) }
+    }
+
     fun rate(set: ExerciseSetEntity, rpe: Double?) = edit(set) { _, s -> saveRated(s.copy(rpe = rpe)) }
 
     fun tag(set: ExerciseSetEntity, bit: Int) = edit(set) { _, s ->

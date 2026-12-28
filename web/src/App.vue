@@ -715,6 +715,12 @@ function rest(seconds) {
   w.until = seconds > 0 ? Date.now() + seconds * 1000 : 0;
   w.pause = 0;
 }
+function adjustRest(delta) {
+const w=d.value.active
+const next=Math.max(0,remaining.value+delta)
+if(w.pause&&next)w.pause=next
+else rest(next)
+}
 function pause() {
   const w = d.value.active;
   if (w.pause) rest(w.pause);
@@ -812,7 +818,15 @@ onMounted(() => {
 });
 function complete(x, s, i) {
   dismissRest();
-  x.expanded = false;
+  if(!s.done && x.sets.every(t=>t===s||t.done)){
+    x.expanded=true
+    const collapse=()=>{
+      if(!d.value.active?.ex.includes(x)||!finished(x)||!x.expanded||x.manualOpen)return
+      if(modal.value||document.activeElement?.matches('input,textarea,select')){setTimeout(collapse,350);return}
+      x.expanded=false
+    }
+    setTimeout(collapse,350)
+  }else if(s.done){x.expanded=false; x.manualOpen=false}
   if (s.done) {
     s.done = false;
     delete s.completedAt;
@@ -828,9 +842,7 @@ function complete(x, s, i) {
   s.pr = [];
   refreshRecords(d.value);
   cue(s.pr.length ? "pr" : x.sets.every((v) => v.done) ? "complete" : "set");
-  if (s.pr.length) {
-    message("Personal record · " + s.pr.join(" + "));
-  }
+
   if (
     !x.link ||
     workout.value.ex
@@ -839,7 +851,7 @@ function complete(x, s, i) {
   ) {
     s.timerId = id();
     workout.value.timerId = s.timerId;
-    rest(x.rest ?? d.value.rest);
+    rest(s.restOverride>=5&&s.restOverride<=600?s.restOverride:(x.rest ?? d.value.rest));
   } else rest(0);
 }
 function finish() {
@@ -1091,6 +1103,11 @@ const drops = [10, 12, 15, 20, 25],
   recovery = ref(false);
 const balance = computed(() => effort(d.value.history));
 const finished = (x) => x.sets.length > 0 && x.sets.every((s) => s.done);
+const toggleCard=x=>{x.expanded=!x.expanded;x.manualOpen=x.expanded}
+function recap(x){
+const best=working({ex:[x]}).sort((a,b)=>b.w-a.w||b.r-a.r)[0]
+return '✓ '+x.sets.length+'/'+x.sets.length+' sets · '+(best?'Best '+show(best.w)+' × '+best.r+' · ':'')+show(volume({ex:[x]}))
+}
 const collapsed = (x) => active.value && finished(x) && !x.expanded;
 const {
   drag,
@@ -1130,7 +1147,7 @@ const loadAfterDrop = computed(
 );
 function inspect(x) {
   if (ignoreClick() || modal.value) return;
-  if (active.value && finished(x)) x.expanded = !x.expanded;
+  if (active.value && finished(x)) toggleCard(x);
   else details(x.name);
 }
 let restGeneration = 0;
@@ -1663,7 +1680,7 @@ watch(page, () => window.scrollTo(0, 0));
               :aria-label="
                 collapsed(x) ? 'Expand exercise' : 'Collapse exercise'
               "
-              @click="x.expanded = !x.expanded"
+              @click="toggleCard(x)"
             >
               <component :is="collapsed(x) ? ChevronDown : ChevronUp" />
             </button>
@@ -1682,7 +1699,7 @@ watch(page, () => window.scrollTo(0, 0));
             </button>
           </div>
 <small class="muscle3" v-if="!collapsed(x)&&lookup.get(x.name)?.group">{{lookup.get(x.name).group}}</small>
-          <small v-if="collapsed(x)">✓ {{ x.sets.length }} sets complete</small>
+          <button v-if="collapsed(x)" class="recap3" @click="toggleCard(x)">{{recap(x)}}</button>
           <template v-else>
             <div
               v-if="
@@ -1734,7 +1751,7 @@ watch(page, () => window.scrollTo(0, 0));
                   :aria-label="'Set ' + (i + 1) + ' details'"
                 >
                   {{ s.t & 1 ? "W" : s.t & 2 ? "T" : s.t & 4 ? "B" : i + 1 }}
-<small v-if="s.pr?.length">PR</small><small v-else-if="s.t&32">F</small><small v-else-if="s.rpe">@{{s.rpe}}</small>
+<small v-if="s.restOverride>=5&&s.restOverride<=600">{{s.restOverride}}s</small><small v-if="s.pr?.length">PR</small><small v-else-if="s.t&32">F</small><small v-else-if="s.rpe">@{{s.rpe}}</small>
                 </button>
 <button v-if="active" class="prior3" :disabled="s.done||s.manualTarget!==false||!prior(x,i)" @click="useGhost(s,prior(x,i))">{{prior(x,i)?weight(prior(x,i).w)+' × '+prior(x,i).r:'—'}}</button>
                 <input
@@ -2176,10 +2193,10 @@ watch(page, () => window.scrollTo(0, 0));
     </main>
     <footer>
       <div class="rest" v-if="remaining">
-        <Timer /><strong>{{ fmtTime(remaining) }}</strong
-        ><button @click="pause">
+        <button @click="adjustRest(-30)">−30s</button><strong>{{ fmtTime(remaining) }}</strong
+        ><button :aria-label="d.active.pause?'Resume timer':'Pause timer'" @click="pause">
           <component :is="d.active.pause ? Play : Pause" /></button
-        ><button @click="rest(remaining + 30)">+30s</button
+        ><button @click="adjustRest(30)">+30s</button
         ><button @click="rest(0)">Skip</button>
       </div>
     </footer>
@@ -2466,6 +2483,8 @@ watch(page, () => window.scrollTo(0, 0));
           </button></template
         >
         <template v-if="modal === 'tags'">
+<label v-if="active" class="spread">Set rest (s)<input type="number" inputmode="numeric" placeholder="Default" min="5" max="600" v-model.number="currentSet.restOverride"/></label>
+<small v-if="currentSet.pr?.length">{{currentSet.pr.join(' · ')}} PR</small>
           <div class="wrap">
             <button
               v-for="(n, i) in names"
@@ -2482,7 +2501,7 @@ watch(page, () => window.scrollTo(0, 0));
             >
               <option :value="null">None</option>
               <option v-for="i in 11" :value="4.5 + i / 2">
-                {{ 4.5 + i / 2 }}
+                {{ 4.5 + i / 2 }} · {{ 10-(4.5+i/2) }} RIR
               </option>
             </select></label
           >
