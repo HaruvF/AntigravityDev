@@ -331,6 +331,8 @@ const earned = computed(() =>
   achieved.value.filter(([n]) => d.value.unlocks[n]),
 );
 
+const medal=ref(null), showcase=computed(()=>{const pins=(d.value.medals||[]).map(n=>earned.value.find(t=>t[0]===n)).filter(Boolean);return (pins.length?pins:earned.value).slice(0,3)})
+const baseUrl=import.meta.env.BASE_URL
 const big = ["Bench press", "Deadlift", "Squat"];
 const data = computed(() => [...d.value.custom, ...catalog]),
   lookup = computed(() => new Map(data.value.map((x) => [x.name, x])));
@@ -1069,7 +1071,7 @@ const modalTitle = computed(
       custom: "Custom exercise",
       exercise: "Exercise options",
       schedule: "Training calendar",
-      pin: "Featured lifts", lift: selectedLift.value?.best?.name || selectedLift.value?.name, account:"Profile",
+      medals:"Choose up to three trophies",medal:medal.value?.[0], pin: "Featured lifts", lift: selectedLift.value?.best?.name || selectedLift.value?.name, account:"Profile",
       goals: "Lift goals",
     })[modal.value],
 );
@@ -2258,16 +2260,9 @@ watch(page, () => window.scrollTo(0, 0));
 <small>Best: {{g.best?show(g.best.w)+' × '+g.best.r:'—'}}</small>
 <span class="progress3" v-if="g.target&&g.best"><progress :value="g.best.w" :max="g.target"/>{{g.best.w>=g.target?'✓ 100':Math.min(99,Math.round(100*g.best.w/g.target))}}%</span>
 </button></section>
-        <h2>Trophy showcase (3)</h2>
-        <button
-          v-for="[n, desc, tier] in earned.slice(0, 3)"
-          class="routine"
-          @click="go('Achievements')"
-        >
-          <Trophy />{{ n }} · {{ tier }}</button
-        ><button class="secondary" @click="go('Achievements')">
-          Achievements ({{ earned.length }}/{{ trophies.length }})
-        </button></template
+<section class="box panel3"><button class="row heading" aria-label="Edit trophies" @click="d.medals=showcase.map(t=>t[0]);modal='medals'"><Trophy/>Trophy showcase<SquarePen style="margin-left:auto"/></button>
+<div class="medals"><button v-for="(t,i) in showcase" @click="medal=t;modal='medal'"><img :src="baseUrl+'medal_'+t[2].toLowerCase()+'_'+i+'.svg'" :alt="t[2]"/>{{t[0]}}</button></div>
+<button v-if="!showcase.length" class="sub" @click="go('Achievements')">Achievements</button></section></template
       ><template v-else
         ><div class="spread">
           <h2>Achievements</h2>
@@ -2706,6 +2701,8 @@ watch(page, () => window.scrollTo(0, 0));
           </div>
           <button class="primary">Save goals</button>
         </form>
+<template v-if="modal==='medals'"><label v-for="[n] in earned"><input type="checkbox" v-model="d.medals" :value="n" :disabled="d.medals.length>=3&&!d.medals.includes(n)"/>{{n}}</label><button class="secondary" @click="go('Achievements')">Achievements</button></template>
+<template v-if="modal==='medal'"><b>{{medal[2]}}</b><p>{{medal[1]}}</p><small>{{new Date(d.unlocks[medal[0]]).toLocaleDateString()}}</small><button class="secondary" @click="go('Achievements')">Achievements</button></template>
 <template v-if="modal==='account'"><section class="box">
           <b>PRODUCTIVE EFFORT · RPE 7.5–9</b>
           <h2>

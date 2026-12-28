@@ -1,5 +1,6 @@
 package com.antigravity.ironlog.ui.screens
 
+import com.antigravity.ironlog.R
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.*
@@ -136,6 +137,7 @@ fun ProfileScreen(
     val formula = equipment.formula
     val maxes by rememberResult<Map<String,Double>>(emptyMap(), history, formula) { StrengthAnalytics.currentMaxes(history, formula) }
     val dots = currentWeightKg?.takeIf { maxes.size == 3 }?.let { StrengthAnalytics.dots(maxes.values.sum(), it, equipment.female).roundToInt() }
+    var medal by remember { mutableStateOf<AchievementItem?>(null) }
     var account by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Int?>(null) }
     var manage by remember { mutableStateOf(false) }
@@ -146,12 +148,12 @@ fun ProfileScreen(
 
     // Resolve 3 featured achievements (user-chosen or auto top 3 unlocked by trophy rank)
     val showcasedTrophies = remember(pinnedAchievementIds, achievements.items) {
-        val byId = achievements.items.associateBy { it.id }
+        val byId = achievements.items.filter { it.isUnlocked }.associateBy { it.id }
         val chosen = pinnedAchievementIds.mapNotNull { byId[it] }.take(3)
         if (chosen.isNotEmpty()) {
             chosen
         } else {
-            achievements.items
+            achievements.items.filter { it.isUnlocked }
                 .sortedWith(
                     compareByDescending<AchievementItem> { it.isUnlocked }
                         .thenByDescending { it.tier.rank }
@@ -286,129 +288,32 @@ fun ProfileScreen(
             }
         }
 
-        // 4. Featured 3 Achievements Showcase (customizable!)
         item {
-            CyberCard(accentColor = MaterialTheme.colorScheme.tertiary) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "TROPHY SHOWCASE (3)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        onClick = { showEditTrophiesDialog = true },
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit displayed trophies",
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
+            CyberCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.EmojiEvents, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("TROPHY SHOWCASE", Modifier.weight(1f).padding(start=8.dp), fontWeight=FontWeight.Bold)
+                    IconButton({ showEditTrophiesDialog = true }) { Icon(Icons.Rounded.Edit, "Edit trophies") }
                 }
-
-                Spacer(Modifier.height(8.dp))
-
-                showcasedTrophies.forEachIndexed { idx, trophy ->
-                    if (idx > 0) {
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    val tierColor = accentInk(Color(trophy.tier.accentHex))
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                1.dp,
-                                if (trophy.isUnlocked) tierColor.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(10.dp)
-                            )
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = if (trophy.isUnlocked) Icons.Rounded.EmojiEvents else Icons.Rounded.Lock,
-                                        contentDescription = null,
-                                        tint = if (trophy.isUnlocked) tierColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Column {
-                                        Text(
-                                            text = trophy.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = trophy.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = tierColor.copy(alpha = 0.18f)
-                                ) {
-                                    Text(
-                                        text = trophy.tier.label.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tierColor,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = { trophy.progress },
-                                color = tierColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                            )
+                HorizontalDivider()
+                if (showcasedTrophies.isEmpty()) Text("No unlocked trophies yet", Modifier.padding(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    showcasedTrophies.forEachIndexed { i, t ->
+                        Column(Modifier.weight(1f).widthIn(max=110.dp).clickable { medal = t }, horizontalAlignment=Alignment.CenterHorizontally) {
+                            Image(painterResource(medalAsset(t,i)), t.tier.label, Modifier.fillMaxWidth().aspectRatio(1f))
+                            Text(t.title, fontWeight=FontWeight.Bold, textAlign=androidx.compose.ui.text.style.TextAlign.Center, style=MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             }
         }
-
     }
-
+    medal?.let { t ->
+        AlertDialog(onDismissRequest={medal=null}, title={ Text(t.title) },
+            text={ Text(listOfNotNull(t.tier.label, t.description, t.currentValueLabel + " / " + t.targetValueLabel,
+                t.acquiredAt?.let { java.text.DateFormat.getDateInstance().format(java.util.Date(it)) }).joinToString("\n")) },
+            confirmButton={TextButton({medal=null}) { Text("Close") }})
+    }
     if (account) ModalBottomSheet(onDismissRequest = { account = false }) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -517,7 +422,7 @@ fun ProfileScreen(
     if (showEditTrophiesDialog) {
         SelectThreeAchievementsDialog(
             initialIds = showcasedTrophies.map { it.id },
-            allItems = achievements.items,
+            allItems = achievements.items.filter { it.isUnlocked },
             onDismiss = { showEditTrophiesDialog = false },
             onConfirm = { chosen ->
                 onUpdatePinnedAchievements(chosen)
@@ -790,4 +695,11 @@ internal fun ProgressLine(fraction: Float) {
         LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f).height(4.dp))
         Text(if (fraction >= 1f) "✓ 100%" else "${(fraction*100).roundToInt().coerceAtMost(99)}%", Modifier.padding(start=10.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
     }
+}
+
+private fun medalAsset(t: AchievementItem, slot: Int): Int = when (t.tier.label) {
+    "Bronze" -> intArrayOf(R.drawable.medal_bronze_0, R.drawable.medal_bronze_1, R.drawable.medal_bronze_2)[slot]
+    "Silver" -> intArrayOf(R.drawable.medal_silver_0, R.drawable.medal_silver_1, R.drawable.medal_silver_2)[slot]
+    "Gold" -> intArrayOf(R.drawable.medal_gold_0, R.drawable.medal_gold_1, R.drawable.medal_gold_2)[slot]
+    else -> intArrayOf(R.drawable.medal_platinum_0, R.drawable.medal_platinum_1, R.drawable.medal_platinum_2)[slot]
 }
