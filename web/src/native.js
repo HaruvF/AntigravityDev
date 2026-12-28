@@ -1,4 +1,4 @@
-import { day, clearEx, id, working, missed, assisted } from "./core.js";
+import { day, clearEx, id, working } from "./core.js";
 export const phases = {
   "Hard Cut": -500,
   Cut: -300,
@@ -86,28 +86,7 @@ export function replacementSets(history, name) {
   }
   return [];
 }
-export function progression(exposures, name) {
-  const recent = exposures
-    .slice(0, 2)
-    .map((x) => x.sets.filter((s) => s.done && !(s.t & 1)));
-  const [work = [], prior = []] = recent;
-  const blocked =
-    assisted(name) ||
-    !work.length ||
-    work.some((s) => missed(s) || s.t & 56) ||
-    prior.some(
-      (p, i) =>
-        !work[i] || work[i].w < p.w || (work[i].w === p.w && work[i].r < p.r),
-    );
-  return {
-    up:
-      !blocked &&
-      work.length >= 3 &&
-      work.every((s) => s.rpe >= 5 && s.rpe <= 8),
-    add: !blocked && work.length <= 2 && !work.some((s) => s.t & 4),
-  };
-}
-export function coachPlan(query, plans, history, step) {
+export function coachPlan(query, plans, history, targets = new Map()) {
   const terms = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -139,22 +118,17 @@ export function coachPlan(query, plans, history, step) {
   const source = best && rank(best) ? best : history[0] || best;
   if (!source) return null;
   const ex = clearEx(source.ex);
-  for (const x of ex) {
-    const previous = history
-      .find((w) => w.ex.some((y) => y.name === x.name))
-      ?.ex.find((y) => y.name === x.name);
-    const increase = progression(
-      history.flatMap((w) => w.ex.filter((y) => y.name === x.name)),
-      x.name,
-    ).up;
-    x.sets.forEach((s, i) => {
-      const prev = previous?.sets[i];
-      if (prev && !(s.t & 1) && !(prev.t & 1)) {
-        s.w = prev.w + (increase && prev.w ? step : 0);
-        s.r = prev.r;
-        delete s.rpe;
-      }
-    });
-  }
+  // A named program stays intact. Only a draft from history can offer a new load.
+  if (source !== best && !source.source && targets instanceof Map)
+    for (const x of ex) {
+      const t = targets.get(x.name);
+      if (!t?.canApply) continue;
+      const rows = x.sets.filter(
+        (s) =>
+          !(s.t & 5) && (s.t & 24) === t.variation && !!(s.t & 2) === t.top,
+      );
+      if (rows.length === t.sets.length)
+        rows.forEach((s, i) => Object.assign(s, t.sets[i]));
+    }
   return { id: id(), name: source.name, folder: "Coach", ex };
 }

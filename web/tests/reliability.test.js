@@ -13,7 +13,7 @@ import {
   missed,
 } from "../src/core.js";
 import { backup, restore } from "../src/backup.js";
-import { replacementSets, progression, coachPlan } from "../src/native.js";
+import { replacementSets, coachPlan } from "../src/native.js";
 import { importCsv, liftTrend } from "../src/history.js";
 
 const sample = (w, r = 5, t = 0, rpe = 8) => ({
@@ -80,25 +80,33 @@ test("ghost, repeat, template and coach never import observed effort", () => {
 
 test("failure, missed reps and comparable decline block automatic increases", () => {
   const easy = exercise(sample(100), sample(100), sample(100));
-  assert.ok(progression([easy], "Bench").up);
+  const review = (...xs) =>
+    recommendations(
+      {
+        history: xs.map((x, i) => workout(10 - i, ...x.sets)),
+        step: 2.5,
+        unit: "kg",
+      },
+      new Map(),
+      11,
+    ).get("Bench");
+  assert.equal(review(easy), undefined);
   for (const s of [
     sample(100, 5, 32),
     { ...sample(100), targetReps: 6 },
     sample(100, 0),
   ]) {
-    assert.equal(progression([exercise(s, s, s)], "Bench").up, false);
+    assert.equal(review(exercise(s, s, s), easy).canApply, false);
   }
   assert.equal(missed({ ...sample(100, 5, 32, 10), targetReps: 5 }), false);
   assert.equal(missed({ ...sample(100, 5, 0, 10), targetReps: 6 }), true);
   assert.equal(
-    progression(
-      [easy, exercise(sample(100, 6), sample(100), sample(100))],
-      "Bench",
-    ).up,
-    false,
+    review(easy, exercise(sample(100, 6), sample(100), sample(100))).status,
+    "TEMPORARY",
   );
 });
 
+import { recommendations } from "../src/progression.js";
 test("replacement skips invalid and different variations", () => {
   const history = [
     workout(3, sample(90, 0), sample(100, 6, 8)),

@@ -503,11 +503,11 @@ object CoachChatEngine {
         }
 
         // 12. Specific logged lift lookup & next-session targets
-        val matchedSuggestion = ctx.suggestions.firstOrNull { sug ->
-            lower.contains(sug.exerciseName.lowercase(Locale.US)) ||
-                ProgressiveOverloadEngine.normalizeExerciseTokens(sug.exerciseName)
-                    .filter { it.length >= 4 }
-                    .any { token -> lower.contains(token) }
+        val terms = ProgressiveOverloadEngine.normalizeExerciseTokens(lower)
+        val matchedSuggestion = ctx.suggestions.filter { sug ->
+            terms.containsAll(ProgressiveOverloadEngine.normalizeExerciseTokens(sug.exerciseName))
+        }.maxByOrNull { it.exerciseName.length } ?: ctx.suggestions.singleOrNull { sug ->
+            ProgressiveOverloadEngine.normalizeExerciseTokens(sug.exerciseName).any { it.length >= 4 && it in terms }
         }
         if (matchedSuggestion != null) {
             val pr = StatsCalculator.findPersonalRecordFor(matchedSuggestion.exerciseName, ctx.stats.personalRecords)
@@ -517,7 +517,8 @@ object CoachChatEngine {
                 text = buildString {
                     appendLine("${matchedSuggestion.exerciseName} // ${matchedSuggestion.actionType.badge}")
                     appendLine("• ${matchedSuggestion.lastSummary}")
-                    appendLine("• Next target: ${matchedSuggestion.headline}")
+                    appendLine(matchedSuggestion.headline)
+                    appendLine(matchedSuggestion.rationale)
                     if (pr != null && pr.maxWeightKg > 0.0) {
                         appendLine("• Est. 1RM: ${unit.format(pr.lastEstimatedOneRepMaxKg)} (Best: ${unit.format(pr.maxWeightKg)}×${pr.repsAtMaxWeight})")
                     }
@@ -535,7 +536,7 @@ object CoachChatEngine {
                 return CoachChatMessage(
                     id = now,
                     isUser = false,
-                    text = "I’ll suggest a target when the same lift stalls for two sessions.",
+                    text = "Log comparable sessions to see next targets.",
                     quickReplies = sanitizeQuickReplies(listOf("Build a 1RM peaking workout", "How do I improve my squat?", "Check my RPE % targets"))
                 )
             }
@@ -701,7 +702,7 @@ object CoachChatEngine {
                 ?: pr?.estimatedOneRepMaxKg?.takeIf { it > 0.0 }
             if (e1Rm != null) return roundPlate(e1Rm * pctOf1Rm)
             val sug = ProgressiveOverloadEngine.findSuggestionFor(name, ctx.suggestions)
-            return sug?.suggestedWeightKg?.takeIf { it > 0.0 }
+            return sug?.takeIf { it.canApply && it.variation == 0 }?.suggestedWeightKg?.takeIf { it > 0.0 }
                 ?: StatsCalculator.findPersonalRecordFor(name, ctx.stats.personalRecords)?.lastWeightKg
                 ?: fallbackKg
         }
@@ -783,7 +784,7 @@ object CoachChatEngine {
     ): CoachWorkoutBlueprint {
         fun lastWeightFor(name: String, fallbackKg: Double): Double {
             val sug = ProgressiveOverloadEngine.findSuggestionFor(name, ctx.suggestions)
-            return sug?.suggestedWeightKg?.takeIf { it > 0.0 }
+            return sug?.takeIf { it.canApply && it.variation == 0 }?.suggestedWeightKg?.takeIf { it > 0.0 }
                 ?: StatsCalculator.findPersonalRecordFor(name, ctx.stats.personalRecords)?.lastWeightKg
                 ?: fallbackKg
         }

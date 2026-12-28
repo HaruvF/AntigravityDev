@@ -38,7 +38,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     }
 
     suspend fun editValues(id: Long, weight: Double, reps: Int) = db.withTransaction {
-        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps)) }
+        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps, manualTarget = true)) }
     }
 
     suspend fun rateFinished(id: Long, rpe: Double) = db.withTransaction {
@@ -66,7 +66,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     }
 
     fun accept(set: ExerciseSetEntity, ghost: ExerciseSetEntity) = edit(set) { _, s ->
-        if (!s.isCompleted) dao.updateSet(WorkoutPlans.accept(s, ghost))
+        if (!s.isCompleted) dao.updateSet(WorkoutPlans.accept(s, ghost).copy(manualTarget = true))
     }
 
     fun rate(set: ExerciseSetEntity, rpe: Double?) = edit(set) { _, s -> saveRated(s.copy(rpe = rpe)) }
@@ -87,7 +87,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
             }
             rows.forEach { dao.deleteSetById(it.id) }
             dao.insertSets(plan.mapIndexed { i, p ->
-                s.copy(id = 0, setNumber = i + 1, weightKg = p.weightKg, reps = p.reps, targetReps = p.reps, tags = p.tags,
+                s.copy(id = 0, manualTarget = true, setNumber = i + 1, weightKg = p.weightKg, reps = p.reps, targetReps = p.reps, tags = p.tags,
                     rpe = null, isPr = false, prMask = 0, prDelta = 0.0)
             })
         }
@@ -101,7 +101,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
             val old = remaining.getOrNull(i)
             val row = old ?: s.copy(id = 0, setNumber = rows.last().setNumber + i - remaining.size + 1,
                 isCompleted = false, completedAtEpochMs = null, isPr = false, prMask = 0, prDelta = 0.0)
-            val new = row.copy(weightKg = kg, reps = reps ?: row.reps, targetReps = reps ?: row.reps, rpe = null, tags = ((old?.tags ?: 0) and 7.inv()) or LiftingMath.BACKOFF)
+            val new = row.copy(manualTarget = true, weightKg = kg, reps = reps ?: row.reps, targetReps = reps ?: row.reps, rpe = null, tags = ((old?.tags ?: 0) and 7.inv()) or LiftingMath.BACKOFF)
             if (old == null) dao.insertSet(new) else dao.updateSet(new)
         }
     }

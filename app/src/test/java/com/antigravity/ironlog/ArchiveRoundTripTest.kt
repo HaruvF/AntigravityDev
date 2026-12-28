@@ -110,10 +110,10 @@ class ArchiveRoundTripTest {
                     buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
                 }
                 val columns = it.rawQuery("SELECT * FROM exercise_sets LIMIT 0", null).use { cursor ->
-                    cursor.columnNames.filterNot { name -> name == "targetReps" }.joinToString()
+                    cursor.columnNames.filterNot { name -> name == "targetReps" || name == "manualTarget" }.joinToString()
                 }
                 it.execSQL("ALTER TABLE exercise_sets RENAME TO source_sets")
-                it.execSQL(schema.first().replace(", `targetReps` INTEGER", ""))
+                it.execSQL(schema.first().replace(", `targetReps` INTEGER", "").replace(", `manualTarget` INTEGER", ""))
                 it.execSQL("INSERT INTO exercise_sets ($columns) SELECT $columns FROM source_sets")
                 it.execSQL("DROP TABLE source_sets")
                 schema.drop(1).forEach { sql -> it.execSQL(sql) }
@@ -123,15 +123,22 @@ class ArchiveRoundTripTest {
             assertNull(dao.findSet(second)!!.targetReps)
             assertEquals(2,dao.getAllWorkoutsOnce().size)
             val migrated = Room.databaseBuilder(context, IronLogDatabase::class.java, "upgrade-test")
-                .createFromFile(file).addMigrations(IronLogDatabase.MIGRATION_12_13)
+                .createFromFile(file).addMigrations(IronLogDatabase.MIGRATION_12_13, IronLogDatabase.MIGRATION_13_14)
                 .allowMainThreadQueries().build()
             try {
                 assertNull(migrated.workoutDao().findSet(second)!!.targetReps)
+                assertNull(migrated.workoutDao().findSet(second)!!.manualTarget)
                 assertEquals(32,migrated.workoutDao().getWorkout(old).sets.single().tags)
             } finally {
                 migrated.close()
                 context.deleteDatabase("upgrade-test")
             }
+            val v13 = JSONObject(json).put("schema",13)
+            val v13Sets = v13.getJSONArray("exercise_sets")
+            for (i in 0 until v13Sets.length()) v13Sets.getJSONObject(i).remove("manualTarget")
+            archive.restore(v13)
+            assertEquals(5,dao.findSet(second)!!.targetReps)
+            assertNull(dao.findSet(second)!!.manualTarget)
             val legacy = JSONObject(json).put("schema",12)
             legacy.remove("personal")
             legacy.remove("archiveVersion")

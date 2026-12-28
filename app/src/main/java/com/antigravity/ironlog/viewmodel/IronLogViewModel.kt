@@ -225,17 +225,15 @@ class IronLogViewModel(
             AchievementsEngine.evaluate(emptyList(), weeklyGoal = 4)
         )
 
+    private val weighIns = combine(bodyMeasurements, weightLogs) { measurements, logs ->
+        measurements.map { it.recordedAtEpochMs to it.weightKg } + logs.map { it.recordedAtEpochMs to it.weightKg }
+    }
     val overloadSuggestions: StateFlow<List<OverloadSuggestion>> = combine(
-        completedWorkouts,
-        catalogLookup,
-        preferences.map { it.weightUnit }.distinctUntilChanged()
-    ) { workouts, lookup, unit ->
-        ProgressiveOverloadEngine.generateSuggestions(
-            completedWorkouts = workouts,
-            catalogLookup = lookup,
-            weightUnit = unit,
-            limit = Int.MAX_VALUE
-        )
+        completedWorkouts, catalogLookup, gym.equipment, weighIns,
+        preferences.map { it.weightUnit to it.calorieGoalMode }.distinctUntilChanged()
+    ) { workouts, lookup, equipment, weights, settings ->
+        ProgressiveOverloadEngine.generateSuggestions(workouts, lookup, settings.first,
+            equipment = equipment, weights = weights, cutting = settings.second.deltaKcal < 0)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -1005,20 +1003,9 @@ class IronLogViewModel(
     fun applyOverloadSuggestion(suggestion: OverloadSuggestion) {
         val workoutId = activeWorkout.value?.workout?.id ?: return
         viewModelScope.launch {
-            repository.applyOverloadSuggestionToActive(
-                workoutId = workoutId,
-                suggestion = suggestion
-            )
-            val msg = when (suggestion.actionType) {
-                SuggestionActionType.TOP_SET_BACKOFF ->
-                    "Applied top set + back-offs for ${suggestion.exerciseName}"
-                SuggestionActionType.AMRAP_FINISHER ->
-                    "Applied straight sets + final AMRAP for ${suggestion.exerciseName}"
-                SuggestionActionType.ADD_SET ->
-                    "Applied target & added working set for ${suggestion.exerciseName}"
-                else ->
-                    "Locked in target for ${suggestion.exerciseName}"
-            }
+            val applied = suggestion in overloadSuggestions.value &&
+                repository.applyOverloadSuggestionToActive(workoutId, suggestion)
+            val msg = if (applied) "Applied target for " + suggestion.exerciseName else "Kept current targets"
             _snackbarMessages.emit(msg)
         }
     }

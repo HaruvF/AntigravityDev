@@ -17,6 +17,20 @@ interface WorkoutDao {
     }
 
     @Transaction
+    suspend fun applyRecommendation(id: Long, suggestion: com.antigravity.ironlog.util.OverloadSuggestion): Boolean {
+        val workout = activeById(id) ?: return false
+        val engine = com.antigravity.ironlog.util.ProgressiveOverloadEngine
+        if (engine.special.containsMatchIn(workout.name)) return false
+        val rows = engine.applicable(suggestion, getSetsForExercise(id, suggestion.exerciseName),
+            workout.sourceTemplateId != null)
+        rows.forEachIndexed { i, row ->
+            updateSet(row.copy(weightKg = suggestion.suggestedWeightKg, reps = suggestion.targets[i],
+                targetReps = suggestion.targets[i], manualTarget = true))
+        }
+        return rows.isNotEmpty()
+    }
+
+    @Transaction
     suspend fun applySetCount(workoutId: Long, name: String, kg: Double, reps: Int, count: Int) {
         if (activeById(workoutId) == null) return
         val rows = getSetsForExercise(workoutId, name)

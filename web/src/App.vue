@@ -1,4 +1,9 @@
 ﻿<script setup>
+import {
+  recommendations,
+  targetFor,
+  applyRecommendation,
+} from "./progression.js";
 import { readGoals, saveGoals } from "./goals.js";
 import { useExerciseOrder } from "./order.js";
 import { colors, cyberPalette } from "./palette.js";
@@ -69,13 +74,7 @@ import { backup, restore, csv } from "./backup";
 import catalog from "./catalog.json";
 import presets from "./presets.json";
 import cues from "./cues.json";
-import {
-  energy,
-  coachPlan,
-  phases,
-  progression,
-  replacementSets,
-} from "./native";
+import { energy, coachPlan, phases, replacementSets } from "./native";
 import { importCsv, liftTrend } from "./history";
 import { phaseWeeks, streak } from "./core";
 import Anatomy from "./Anatomy.vue";
@@ -255,9 +254,13 @@ function cancel() {
 function ask() {
   const q = question.value.trim();
   if (!q) return;
-  const p = coachPlan(q, d.value.plans, d.value.history, d.value.step);
+  const p = coachPlan(q, d.value.plans, d.value.history, targets.value);
   d.value.chat ??= [];
-  d.value.chat.push({ q, p });
+  const advice = p?.ex
+    .map((x) => targets.value.get(x.name))
+    .filter(Boolean)
+    .map((t) => t.name + " · " + t.label + " " + t.reason);
+  d.value.chat.push({ q, p, advice });
   question.value = "";
   nextTick(() => window.scrollTo(0, document.body.scrollHeight));
 }
@@ -596,7 +599,12 @@ function setup(x, existing = false) {
 }
 function apply() {
   const item = { name: chosen.value.name, sets: copy(proposed.value) };
-  if (active.value) item.sets = item.sets.map(prescribe);
+  if (active.value)
+    item.sets = item.sets.map((s) => ({
+      ...prescribe(s),
+      manualTarget:
+        rebuild.value || warm.value || (suggested.value[0]?.w ?? 0) !== s.w,
+    }));
   if (rebuild.value) focus.value.sets = item.sets;
   else if (swap.value) {
     if (!replacePending(workout.value, focus.value, item, active.value))
@@ -647,6 +655,7 @@ function toggleTag(bit) {
   if (s.done) refreshRecords(d.value);
 }
 function update(s, k, v) {
+  s.manualTarget = true;
   if (!Number.isFinite(+v) || +v < 0) {
     s[k] = 0;
     return;
@@ -765,7 +774,7 @@ function complete(x, s, i) {
     rest(0);
     return;
   }
-  if (!s.r || s.r < 1 || s.w < 0)
+  if (!Number.isInteger(s.r) || s.r < 0 || (!s.r && !(s.t & 32)) || s.w < 0)
     return message("Enter the reps you completed.");
   unlockSound();
   s.done = true;
@@ -797,7 +806,16 @@ function commit(mode) {
   const w = d.value.active;
   if (target.value && mode !== "keep") {
     const exercises = templateEx(
-      mode === "trim" ? { ...w, ex: completed(w) } : w,
+      mode === "trim"
+        ? {
+            ...w,
+            ex: w.ex
+              .filter((x) => x.original || x.sets.some((s) => s.done))
+              .map((x) =>
+                x.original ? x : { ...x, sets: x.sets.filter((s) => s.done) },
+              ),
+          }
+        : w,
     );
     target.value.ex = exercises;
     target.value.name = w.name;
@@ -1020,7 +1038,6 @@ const modalTitle = computed(
 import {
   source,
   fill,
-  applyCount,
   effort,
   replacements,
   replacePending,
@@ -1082,59 +1099,15 @@ function dismissRest() {
       .then((items) => items.forEach((n) => n.close()))
       .catch(() => {});
 }
-const targets = computed(() => {
-  const result = new Map();
-  const recent = new Map();
-  for (const w of d.value.history)
-    for (const x of w.ex) {
-      if (!recent.has(x.name)) recent.set(x.name, []);
-      if (recent.get(x.name).length < 2) recent.get(x.name).push(x);
-    }
-  for (const [name, x] of last.value) {
-    const work = x.sets.filter((s) => s.done && !(s.t & 1));
-    if (!work.length) continue;
-    const { up, add } = progression(recent.get(name), name);
-    const sets = work.map((s) => ({
-      w: s.w + (up && s.w ? d.value.step : 0),
-      r: s.r,
-    }));
-    if (add) {
-      const best = work.reduce((a, b) => (a.w >= b.w ? a : b));
-      sets[0] = { w: best.w, r: best.r };
-    }
-    result.set(name, {
-      name,
-      sets,
-      add,
-      label:
-        (add
-          ? "Add set · " + (work.length + 1) + " sets"
-          : up
-            ? "Load up"
-            : "Repeat") +
-        " · " +
-        show(sets[0].w) +
-        " × " +
-        sets[0].r,
-    });
-  }
-  return result;
-});
+const targets = computed(() => recommendations(d.value, lookup.value));
+function currentTarget(x) {
+  return targetFor(workout.value, x, targets.value.get(x.name));
+}
 function applyTarget(x) {
-  x.hideCoach = true;
-  const target = targets.value.get(x.name);
-  const targetsForLift = target.sets;
-  if (target.add) {
-    applyCount(x, target.sets[0], target.sets.length + 1);
-    return message("Working set target applied");
+  if (applyRecommendation(workout.value, x, targets.value.get(x.name))) {
+    x.hideCoach = true;
+    message("Target applied. Edit any set to adjust.");
   }
-  x.sets
-    .filter((s) => !(s.t & 1))
-    .forEach((s, i) => {
-      if (!s.done && targetsForLift[i])
-        Object.assign(s, prescribe(targetsForLift[i]));
-    });
-  message("Updated remaining working sets");
 }
 function deleteSession() {
   if (confirm("Delete this workout?")) {
@@ -1677,14 +1650,19 @@ watch(page, () => window.scrollTo(0, 0));
           <small v-if="collapsed(x)">✓ {{ x.sets.length }} sets complete</small>
           <template v-else>
             <div
-              v-if="active && d.suggestions !== false && !x.hideCoach"
+              v-if="
+                active &&
+                d.suggestions !== false &&
+                !x.hideCoach &&
+                (currentTarget(x) || !last.has(x.name))
+              "
               class="spread"
             >
               <small>{{
-                targets.get(x.name)?.label ||
+                currentTarget(x)?.label ||
                 "NEW LIFT // Log sets to unlock coach targets"
               }}</small><button
-                v-if="targets.has(x.name)"
+                v-if="currentTarget(x)?.canApply"
                 class="sub accent"
                 @click="applyTarget(x)"
               >
@@ -1740,7 +1718,7 @@ watch(page, () => window.scrollTo(0, 0));
                   :aria-label="'Reps ' + (i + 1)"
                   type="number"
                   inputmode="numeric"
-                  min="1"
+                  :min="s.t & 32 ? 0 : 1"
                   :value="s.r"
                   :disabled="s.done"
                   @focus="$event.target.select()"
@@ -1901,7 +1879,11 @@ watch(page, () => window.scrollTo(0, 0));
                 ? []
                 : [...targets.values()].slice(0, 4)"
             >
-              <b>{{ t.name }}</b><small>{{ t.label }}</small>
+              <b>{{ t.name }}</b>
+              <details>
+                <summary>{{ t.label }}</summary>
+                <small>{{ t.reason }}</small>
+              </details>
             </div>
             <button class="secondary" @click="go('Coach')">
               Open Coach Chat
@@ -2004,15 +1986,15 @@ watch(page, () => window.scrollTo(0, 0));
           <h2>RPE 11 Coach</h2>
           <p>
             Ask for a session, such as “heavy bench” or “legs”. This offline
-            coach matches your routines and training log. It adds one increment
-            after three or more working sets all rated RPE 8 or lower without
-            failure. Check example weights before starting.
+            coach uses your routines and comparable sessions. Review targets
+            before starting.
           </p>
         </section>
         <article v-for="item in d.chat">
           <b>{{ item.q }}</b>
           <section class="box" v-if="item.p">
             <h2>{{ item.p.name }}</h2>
+            <small v-for="line in item.advice">{{ line }}</small>
             <div class="line" v-for="x in item.p.ex">
               {{ x.name
               }}<small>{{

@@ -58,7 +58,7 @@ class CalculationReliabilityTest {
 
     @Test fun effortAndDeclinesGuardLoadChanges() {
         fun suggestions(s: ExerciseSetEntity) = ProgressiveOverloadEngine.generateSuggestions(
-            listOf(session(2,s,s,s),session(1,row,row,row)),nowEpochMs=3)
+            listOf(session(2,s,s,s),session(1,row.copy(targetReps=s.targetReps),row.copy(targetReps=s.targetReps),row.copy(targetReps=s.targetReps))),nowEpochMs=3)
         fun allows(s: ExerciseSetEntity) = StatsCalculator.calculate(
             listOf(session(2,s),session(1,row))).personalRecords.single().allowIncrease
         assertFalse(allows(row.copy(tags=32)))
@@ -67,10 +67,10 @@ class CalculationReliabilityTest {
         assertTrue(allows(row.copy(rpe=10.0)))
         assertTrue(ProgressiveOverloadEngine.generateSuggestions(listOf(
             session(2,row,row,row.copy(weightKg=95.0)),session(1,row,row,row)),nowEpochMs=3).isEmpty())
-        assertTrue(suggestions(row.copy(reps=4)).isEmpty())
-        assertTrue(suggestions(row.copy(targetReps=6)).isEmpty())
-        assertTrue(suggestions(row.copy(tags=32)).isEmpty())
-        assertTrue(suggestions(row.copy(reps=0)).isEmpty())
+        assertFalse(suggestions(row.copy(reps=4)).single().canApply)
+        assertFalse(suggestions(row.copy(targetReps=6)).single().canApply)
+        assertFalse(suggestions(row.copy(tags=32)).single().canApply)
+        assertFalse(suggestions(row.copy(reps=0)).single().canApply)
         assertFalse(row.copy(rpe=10.0,targetReps=5,tags=32).missedTarget)
         assertTrue(row.copy(rpe=10.0,targetReps=6).missedTarget)
         assertFalse(suggestions(row.copy(rpe=10.0,targetReps=5)).isEmpty())

@@ -58,7 +58,9 @@ data class ExerciseSetEntity(
     val prMask: Int = 0,
     val prDelta: Double = 0.0,
     // Original prescription, never inferred retroactively from a mutable template.
-    val targetReps: Int? = null
+    val targetReps: Int? = null,
+    // Null means a legacy row whose edit history is unknown. Never overwrite it.
+    val manualTarget: Boolean? = false
 ) {
     val missedTarget: Boolean get() = reps <= 0 || (targetReps != null && reps < targetReps)
     val isWarmup: Boolean get() = tags and 1 != 0

@@ -1,0 +1,28 @@
+case,name,notes,repsOldestFirst,effort,tags,target,dayGap,load,status,next,distribution
+beginner,Bench,5-8,655,0,0,5,3,100,INSUFFICIENT,0,-
+improving,Bench,5-8,655;766,0,0,5,3,100,IMPROVING,100,767
+upper,Bench,3x5-8,655;766;888,0,0,5,3,100,READY,102.5,555
+maximal,Bench,5–8,777;888;888,10,0,5,6,100,READY,102.5,555
+failure,Bench,5-8,777;788;888,10,32,5,5,100,READY,102.5,555
+flat failure,Bench,5-8,888;888;888,10,32,5,5,100,MAINTAINING,100,888
+miss,Bench,5-8,766;744,9,0,5,3,100,TEMPORARY,100,744
+failed single,Bench,1-3,2;0,10,32,1,3,100,TEMPORARY,100,0
+bad day,Bench,5-8,777;777;655,9,0,5,4,100,TEMPORARY,100,655
+decline,Bench,5-8,888;777;666,9,0,5,4,100,DECLINING,100,666
+repeated misses,Bench,5-8,777;644;533,10,0,5,4,100,FATIGUE,100,533
+plateau,Bench,5-8,777;777;777;777,9,0,5,5,100,PLATEAU,100,777
+short rotation,Bench,5-8,777;777;777;777,9,0,5,3,100,MAINTAINING,100,778
+deload,Bench,deload 5-8,777;777;777;777,8,0,5,7,100,INSUFFICIENT,0,-
+fixed,Bench,3x5,555;555;555,8,0,5,7,100,INSUFFICIENT,0,-
+percent,Bench,80%,555;555;555,8,0,5,7,100,INSUFFICIENT,0,-
+AMRAP,Bench,AMRAP,555;555;555,8,0,5,7,100,INSUFFICIENT,0,-
+drop,Bench,drop set,555;555;555,8,0,5,7,100,INSUFFICIENT,0,-
+cut,Bench,5-8,777;777;777;777,9,0,5,7,100,MAINTAINING,100,777
+missing,Bench,5-8,777;788;888,0,0,5,7,100,READY,102.5,555
+assisted,Assisted Chin-up,5-8,666;777;888,8,0,5,5,30,READY,27.5,555
+weighted,Weighted Pull-up,5-8,666;777;888,9,0,5,5,15,READY,17.5,555
+limited,Bench,5-8,666;777;888,9,0,5,5,100,IMPROVING,100,888
+micro,Bench,5-8,666;777;888,9,0,5,5,100,READY,101,555
+variation,Bench,5-8,666;777;888,9,8,5,5,100,READY,102.5,555
+different sets,Bench,5-8,777;88,9,0,5,5,100,INSUFFICIENT,0,-
+later set,Bench,5-8,875;876,9,0,5,4,100,IMPROVING,100,877

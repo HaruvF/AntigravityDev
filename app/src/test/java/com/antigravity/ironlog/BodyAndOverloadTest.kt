@@ -161,7 +161,7 @@ class BodyAndOverloadTest {
     }
 
     @Test
-    fun overloadEngine_waitsForStagnationAndResetsOnProgress() {
+    fun overloadEngineRecognizesProgressWithoutForcingLoad() {
         val session = WorkoutWithSets(
             workout = WorkoutEntity(1, "Push", startedAtEpochMs = 1_700_000_000_000L, finishedAtEpochMs = 1_700_003_600_000L, durationSeconds = 3600),
             sets = listOf(
@@ -174,19 +174,20 @@ class BodyAndOverloadTest {
         fun repeatSession(day: Long, sets: List<ExerciseSetEntity> = session.sets) =
             session.copy(workout = session.workout.copy(id = day, startedAtEpochMs = session.workout.startedAtEpochMs + day),
                 sets = sets.map { it.copy(workoutId = day, id = it.id + 10 * day) })
-        fun targets(vararg history: WorkoutWithSets) = ProgressiveOverloadEngine.generateSuggestions(history.toList())
+        fun targets(vararg history: WorkoutWithSets) = ProgressiveOverloadEngine.generateSuggestions(history.toList(),nowEpochMs=session.workout.startedAtEpochMs+5)
         assertTrue(targets(session).isEmpty())
         val repeat = repeatSession(2)
-        assertTrue(targets(session, repeat, repeatSession(3, session.sets.map { it.copy(weightKg = 82.5) })).isEmpty())
-        assertTrue(targets(session, repeat, repeatSession(3, session.sets.map { if (it.setNumber == 3) it.copy(reps = 11) else it })).isEmpty())
-        assertTrue(targets(session, repeatSession(2, session.sets.take(2))).isEmpty())
-        assertTrue(targets(session, repeat, repeatSession(3)).isNotEmpty())
-        val suggestions = targets(session, repeat)
-        val bench = suggestions.first { it.exerciseName == "Barbell Bench Press" }
-        assertEquals(SuggestionActionType.INCREASE_WEIGHT, bench.actionType)
-        assertEquals(82.5, bench.suggestedWeightKg, 0.001)
-        assertTrue(bench.headline.contains("82.5 kg", ignoreCase = true))
-        assertTrue(bench.lastSummary.contains("80 kg", ignoreCase = true))
+        for (rows in listOf(session.sets.map { it.copy(weightKg=82.5) },
+            session.sets.map { if (it.setNumber==3) it.copy(reps=11) else it })) {
+            val improved = targets(session,repeat,repeatSession(3,rows)).single()
+            assertEquals("IMPROVING",improved.status.name)
+            assertFalse(improved.canApply)
+        }
+        assertTrue(targets(session,repeatSession(2,session.sets.take(2))).isEmpty())
+        val bench=targets(session,repeat).single()
+        assertEquals("MAINTAINING",bench.status.name)
+        assertEquals(80.0,bench.suggestedWeightKg,.001)
+        assertTrue(bench.lastSummary.contains("80 kg"))
     }
 
     @Test
@@ -316,24 +317,20 @@ class BodyAndOverloadTest {
     }
 
     @Test
-    fun overloadCoach_hasMultipleVariationsAndFuzzyTokenMatching() {
+    fun overloadCoachKeepsExerciseIdentitiesAndAvoidsArbitraryStrategies() {
         val ts = 1_720_000_000_000L
         val workout = WorkoutWithSets(
             workout = WorkoutEntity(10, "Full Push/Pull", startedAtEpochMs = ts, finishedAtEpochMs = ts + 3600_000, durationSeconds = 3600),
             sets = listOf(
-                // Compound at rep cap -> INCREASE_WEIGHT
                 ExerciseSetEntity(1, 10, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 1, 10, 80.0, isCompleted = true),
                 ExerciseSetEntity(2, 10, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 2, 10, 80.0, isCompleted = true),
                 ExerciseSetEntity(3, 10, "Bench Press (Barbell)", MuscleGroup.CHEST.name, 3, 10, 80.0, isCompleted = true),
-                // Isolation with 4 sets at 9 reps -> AMRAP_FINISHER
                 ExerciseSetEntity(4, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 1, 9, 12.0, isCompleted = true),
                 ExerciseSetEntity(5, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 2, 9, 12.0, isCompleted = true),
                 ExerciseSetEntity(6, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 3, 9, 12.0, isCompleted = true),
                 ExerciseSetEntity(7, 10, "Lateral Raise (Dumbbell)", MuscleGroup.SHOULDERS.name, 4, 9, 12.0, isCompleted = true),
-                // Low volume (2 sets) -> ADD_SET
                 ExerciseSetEntity(8, 10, "Hammer Curl (Dumbbell)", MuscleGroup.ARMS.name, 1, 8, 16.0, isCompleted = true),
                 ExerciseSetEntity(9, 10, "Hammer Curl (Dumbbell)", MuscleGroup.ARMS.name, 2, 8, 16.0, isCompleted = true),
-                // Mid reps compound (6 reps x 3) -> ADD_REPS
                 ExerciseSetEntity(10, 10, "Squat (Barbell)", MuscleGroup.LEGS.name, 1, 6, 110.0, isCompleted = true),
                 ExerciseSetEntity(11, 10, "Squat (Barbell)", MuscleGroup.LEGS.name, 2, 6, 110.0, isCompleted = true),
                 ExerciseSetEntity(12, 10, "Squat (Barbell)", MuscleGroup.LEGS.name, 3, 6, 110.0, isCompleted = true)
@@ -343,19 +340,18 @@ class BodyAndOverloadTest {
         val previous = workout.copy(workout = workout.workout.copy(id = 9, startedAtEpochMs = ts - 86_400_000),
             sets = workout.sets.map { it.copy(workoutId = 9, id = it.id + 100) })
         val suggestions = ProgressiveOverloadEngine.generateSuggestions(listOf(workout, previous), nowEpochMs = ts + 3600_000)
-        val types = suggestions.map { it.actionType }.toSet()
-        assertTrue("Coach should produce multiple strategy variations, got $types", types.size >= 4)
-        assertTrue(SuggestionActionType.AMRAP_FINISHER in types)
+        assertEquals(4,suggestions.size)
+        assertTrue(suggestions.all { !it.canApply && it.status.name=="MAINTAINING" })
         assertTrue(suggestions.all { it.lastSummary.startsWith("Last:") })
 
         // Fuzzy token matcher: template name "Barbell Bench Press" matches history "Bench Press (Barbell)"
         val matchedBench = ProgressiveOverloadEngine.findSuggestionFor("Barbell Bench Press", suggestions)
         assertNotNull(matchedBench)
-        assertEquals(82.5, matchedBench!!.suggestedWeightKg, 0.001)
+        assertEquals(80.0, matchedBench!!.suggestedWeightKg, 0.001)
 
         val matchedLat = ProgressiveOverloadEngine.findSuggestionFor("Dumbbell Lateral Raise", suggestions)
         assertNotNull(matchedLat)
-        assertEquals(SuggestionActionType.AMRAP_FINISHER, matchedLat!!.actionType)
+        assertEquals(12.0, matchedLat!!.suggestedWeightKg,.001)
     }
 
     @Test
@@ -572,10 +568,9 @@ class BodyAndOverloadTest {
     }
 
     @Test
-    fun smartOverloadCoach_detectsStallsAndActivatesRpe11Mode() {
+    fun twoFlatSessionsDoNotForceFailureOrEstablishAPlateau() {
         val now = 1_760_000_000_000L
         val dayMs = 86_400_000L
-        // Two consecutive flat sessions at 100kg x 5 -> plateau breaker TOP_SET_BACKOFF
         val s1 = WorkoutWithSets(
             workout = WorkoutEntity(1, "Squat A", startedAtEpochMs = now - 6 * dayMs, finishedAtEpochMs = now - 6 * dayMs + 3600_000, durationSeconds = 3600),
             sets = listOf(
@@ -598,20 +593,15 @@ class BodyAndOverloadTest {
             nowEpochMs = now
         )
         val squatSmart = smart.first { it.exerciseName == "Barbell Squat" }
-        assertEquals(SuggestionActionType.TOP_SET_BACKOFF, squatSmart.actionType)
-        assertTrue(squatSmart.headline.contains("Plateau breaker", ignoreCase = true))
-
-        // RPE 11 Mode pushes every set to failure with aggressive +5kg heavy lower jump
+        assertEquals("MAINTAINING",squatSmart.status.name)
         val rpe11 = ProgressiveOverloadEngine.generateSuggestions(
             completedWorkouts = listOf(s1, s2),
             rpe11Mode = true,
             nowEpochMs = now
         )
         val squatRpe11 = rpe11.first { it.exerciseName == "Barbell Squat" }
-        assertEquals(SuggestionActionType.RPE11_FAILURE, squatRpe11.actionType)
-        assertTrue(squatRpe11.isRpe11Mode)
-        assertEquals(105.0, squatRpe11.suggestedWeightKg, 0.001)
-        assertTrue(squatRpe11.headline.contains("failure", ignoreCase = true))
+        assertEquals(squatSmart,squatRpe11)
+        assertFalse(squatRpe11.canApply)
     }
 
     @Test

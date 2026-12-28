@@ -90,9 +90,14 @@ export function clearEx(list) {
 export function templateEx(w) {
   return clearEx(w.ex.filter((x) => !x.splitPart).map((x) => x.original || x));
 }
-export const prescribe = (s) => ({ ...s, targetReps: s.r });
+export const prescribe = (s) => ({
+  ...s,
+  targetReps: s.r,
+  manualTarget: false,
+});
 export function useGhost(s, g) {
-  if (!s.done) Object.assign(s, { w: g.w, r: g.r, targetReps: g.r });
+  if (!s.done)
+    Object.assign(s, { w: g.w, r: g.r, targetReps: g.r, manualTarget: true });
 }
 export function start(p) {
   return {

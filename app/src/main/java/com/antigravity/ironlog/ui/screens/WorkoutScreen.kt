@@ -463,7 +463,7 @@ private fun WorkoutTemplatesDashboard(
                     } else if (overloadSuggestions.isEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Coach suggests targets after two sessions without progress on the same lift.",
+                            text = "Log comparable sessions to see next targets.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2026,6 +2026,7 @@ private fun ActiveWorkoutContent(
     // Select which exercises receive Coach suggestions based on Settings toggle & frequency
     val activeSuggestionsByExercise = remember(
         groupedExercises,
+        activeWorkout.workout,
         overloadSuggestions,
         coachSuggestionsEnabled,
         coachSuggestionFrequency
@@ -2034,9 +2035,15 @@ private fun ActiveWorkoutContent(
             emptyMap()
         } else {
             val matched = groupedExercises.mapIndexedNotNull { idx, (name, _, _) ->
-                val sug = ProgressiveOverloadEngine.findSuggestionFor(name, overloadSuggestions)
-                if (sug == null || (sug.actionType == com.antigravity.ironlog.util.SuggestionActionType.TOP_SET_BACKOFF &&
-                    groupedExercises[idx].third.any { it.tags and 4 != 0 })) null else Triple(name, sug, idx)
+                val rows = groupedExercises[idx].third
+                val sug = overloadSuggestions.firstOrNull { it.exerciseName == name } ?: return@mapIndexedNotNull null
+                val template = activeWorkout.workout.sourceTemplateId != null
+                val engine = ProgressiveOverloadEngine
+                if (engine.special.containsMatchIn(activeWorkout.workout.name) ||
+                    rows.none { !it.isWarmup && it.tags and 24 == sug.variation } ||
+                    (template && rows.none { engine.range(it.notes)!=null }) ||
+                    (sug.canApply && engine.applicable(sug,rows,template).isEmpty())) null
+                else Triple(name,sug,idx)
             }
             val maxAllowed = when (coachSuggestionFrequency) {
                 CoachSuggestionFrequency.LOW -> 1
@@ -2265,7 +2272,7 @@ private fun ActiveWorkoutContent(
                         isRestTimerVisible = isRestTimerVisible,
                         activeRestAnchorSetId = effectiveRestAnchorSetId,
                         suggestion = suggestion,
-                        showNewLiftHint = coachSuggestionsEnabled && coachSuggestionFrequency == CoachSuggestionFrequency.HIGH,
+                        showNewLiftHint = coachSuggestionsEnabled && coachSuggestionFrequency == CoachSuggestionFrequency.HIGH && personalRecords.none { it.exerciseName == exerciseName },
                         canMoveUp = index > 0,
                         canMoveDown = index < groupedExercises.lastIndex,
                         activeAnimEvent = activeAnimEvent,
@@ -2787,7 +2794,7 @@ private fun ExerciseCard(
                             IconButton(onClick = { dismissCoach() }, modifier = Modifier.size(34.dp)) {
                                 Icon(Icons.Rounded.Close, "Hide suggestion", Modifier.size(17.dp))
                             }
-                            Surface(
+                            if (suggestion.canApply) Surface(
                                 onClick = { dismissCoach(); onApplySuggestion() },
                                 shape = CyberChipShape,
                                 color = sugColor.copy(alpha = 0.24f),

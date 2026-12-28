@@ -57,9 +57,13 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
     private fun upgrade(data: JSONObject): JSONObject {
         val schema = data.getInt("schema")
         require(schema in 12..db.version) { "Unsupported database schema" }
-        if (schema == 12) {
+        if (schema < 14) {
             val sets = data.getJSONArray("exercise_sets")
-            for (i in 0 until sets.length()) sets.getJSONObject(i).put("targetReps", JSONObject.NULL)
+            for (i in 0 until sets.length()) {
+                val row = sets.getJSONObject(i)
+                if (schema == 12) row.put("targetReps", JSONObject.NULL)
+                row.put("manualTarget", JSONObject.NULL)
+            }
             data.put("schema", db.version)
         }
         if (data.has("archiveVersion")) {
@@ -128,8 +132,9 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
                     val col = info.getJSONObject(it)
                     listOf("name", "type", "notnull", "pk").map { key -> col.getString(key) }
                 }.sortedBy { it.first() }
-                val columns = signature(expected).filterNot { source.version == 12 &&
-                    table == "exercise_sets" && it.first() == "targetReps" }
+                val columns = signature(expected).filterNot { table == "exercise_sets" &&
+                    ((source.version == 12 && it.first() == "targetReps") ||
+                        (source.version < 14 && it.first() == "manualTarget")) }
                 require(signature(actual) == columns) { "Incompatible $table" }
                 result.put(table, rows(source.rawQuery("SELECT * FROM $table", null)))
             }

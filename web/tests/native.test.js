@@ -26,7 +26,7 @@ test("exercise targets use the last performance without mutating it", () => {
   const x = history[0].ex[0];
   x.sets.push({ ...x.sets[0] }, { ...x.sets[0] });
   const p = coachPlan("Bench", [], history, 2.5);
-  assert.equal(p.ex[0].sets[0].w, 102.29);
+  assert.equal(p.ex[0].sets[0].w, 99.79);
   assert.equal(x.sets[0].w, 99.79);
 });
 test("phase, streak and energy calculations", () => {

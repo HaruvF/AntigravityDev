@@ -90,7 +90,7 @@ export function restore(raw) {
   if (raw.version === 1) return validate({ ...raw, notify: false });
   valid(
     raw.schema >= 10 &&
-      raw.schema <= 13 &&
+      raw.schema <= 14 &&
       Array.isArray(raw.workouts) &&
       Array.isArray(raw.exercise_sets) &&
       Array.isArray(raw.workout_templates),
@@ -210,6 +210,7 @@ export function restore(raw) {
         ...set(s.weightKg, s.reps, s.tags || 0),
         rpe: s.rpe,
         targetReps: s.targetReps,
+        manualTarget: s.manualTarget == null ? null : !!s.manualTarget,
         completedAt: s.completedAtEpochMs,
         done: !!s.isCompleted,
         pr: ["e1RM", s.reps + "RM", "Volume"].filter(
