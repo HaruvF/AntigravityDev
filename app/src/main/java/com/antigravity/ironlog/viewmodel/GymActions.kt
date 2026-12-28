@@ -13,10 +13,8 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     private val notify: (String) -> Unit) {
     private val dao = db.workoutDao()
     val equipment = dao.equipment().map { it ?: Equipment() }.stateIn(scope, SharingStarted.Eagerly, Equipment())
-    val ghosts = combine(active, history, dao.observeTemplates()) { current, previous, templates ->
-        val names = templates.firstOrNull { it.template.id == current?.workout?.sourceTemplateId }
-            ?.exercises?.map { it.exerciseName.lowercase() }?.toSet()
-        current?.let { LiftingMath.ghosts(it, previous, names) }.orEmpty()
+    val ghosts = combine(active, history) { current, previous ->
+        current?.let { LiftingMath.references(it, previous) }.orEmpty()
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     data class Completion(val set: ExerciseSetEntity, val exerciseDone: Boolean, val workoutDone: Boolean)
@@ -66,7 +64,10 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     }
 
     fun accept(set: ExerciseSetEntity, ghost: ExerciseSetEntity) = edit(set) { _, s ->
-        if (!s.isCompleted) dao.updateSet(WorkoutPlans.accept(s, ghost).copy(manualTarget = true))
+        if (!s.isCompleted && s.manualTarget == false && s == set && ghost.isCompleted &&
+            ghost.exerciseName.equals(s.exerciseName,true) && ((ghost.tags xor s.tags) and 31) == 0 &&
+            ghost.reps > 0 && ghost.weightKg.isFinite() && ghost.weightKg >= 0)
+            dao.updateSet(WorkoutPlans.accept(s, ghost).copy(manualTarget = true))
     }
 
     fun rate(set: ExerciseSetEntity, rpe: Double?) = edit(set) { _, s -> saveRated(s.copy(rpe = rpe)) }

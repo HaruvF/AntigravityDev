@@ -60,36 +60,9 @@ internal fun ExerciseTools(
 }
 
 @Composable
-internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>, canBackoff: Boolean) {
+internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>, canBackoff: Boolean, rest: () -> Unit, delete: () -> Unit) {
     val gym = LocalGym.current
-    val ghosts by gym.ghosts.collectAsState()
-    val ghost = ghosts[set.id]
     var open by dialog
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        val tags = LiftingMath.tagNames.filterIndexed { index, _ -> set.tags and (1 shl index) != 0 }
-        val labels = tags + listOfNotNull(set.rpe?.let { "RPE $it" })
-        if (labels.isNotEmpty()) Text(labels.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
-        if (!set.isCompleted) {
-            if (ghost != null) {
-                TextButton(onClick = { gym.accept(set, ghost) }) {
-                    Text("Use last · ${unit.format(ghost.weightKg)} × ${ghost.reps}" + (ghost.rpe?.let { " @ $it" } ?: ""))
-                }
-            }
-        }
-        if (canBackoff) TextButton(onClick = { open = true }) { Text("Backoff") }
-    }
-    if (set.isCompleted && set.prMask != 0) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps).forEach { badge ->
-                Surface(shape = com.antigravity.ironlog.ui.components.CyberChipShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-                    Text(badge, Modifier.padding(6.dp), style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-    }
     if (open) {
         val equipment by gym.equipment.collectAsState()
         var rir by remember { mutableStateOf(false) }
@@ -103,6 +76,11 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
         val kg = kotlin.math.round(raw / equipment.incrementKg) * equipment.incrementKg
         AlertDialog(onDismissRequest = { open = false }, title = { Text("Set ${set.setNumber} · effort") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (set.isCompleted && set.prMask != 0) Text(com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps).joinToString(" · "))
+                Row {
+                    TextButton({ open=false; rest() }) { Text("Rest timer") }
+                    TextButton({ open=false; delete() }) { Text("Delete set") }
+                }
                 Row {
                     FilterChip(!rir, { rir = false }, { Text("RPE") })
                     FilterChip(rir, { rir = true }, { Text("RIR") })

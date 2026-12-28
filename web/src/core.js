@@ -95,8 +95,27 @@ export const prescribe = (s) => ({
   targetReps: s.r,
   manualTarget: false,
 });
+export function references(history,x){
+ const byRole=new Map(),slots=new Map()
+ for(const w of history) for(const prev of w.ex){
+   if(prev.name.trim().toLowerCase()!==x.name.trim().toLowerCase())continue
+   const roles=new Map()
+   for(const s of prev.sets.filter(s=>s.done)){
+     const role=s.t&31
+     if(!roles.has(role))roles.set(role,[])
+     roles.get(role).push(s)
+   }
+   for(const [role,sets] of roles)if(!byRole.has(role))byRole.set(role,sets)
+ }
+ return x.sets.map(s=>{
+   const k=s.t&31,i=slots.get(k)||0
+   slots.set(k,i+1)
+   const old=byRole.get(k)?.[i]
+   return old?.r>0&&Number.isFinite(old.w)&&old.w>=0?old:null
+ })
+}
 export function useGhost(s, g) {
-  if (!s.done)
+  if (!s.done && !s.manualTarget && g?.r>0 && Number.isFinite(g.w) && g.w>=0 && ((s.t^g.t)&31)===0)
     Object.assign(s, { w: g.w, r: g.r, targetReps: g.r, manualTarget: true });
 }
 export function start(p) {

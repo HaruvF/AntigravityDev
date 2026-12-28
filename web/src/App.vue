@@ -62,7 +62,7 @@ import {
   profile,
   refreshRecords,
   prescribe,
-  useGhost,
+  useGhost,references,
   key,
   trophies,
   unlock,
@@ -354,14 +354,10 @@ const last = computed(() => {
     for (const x of w.ex) if (!m.has(x.name)) m.set(x.name, x);
   return m;
 });
-const ghost = computed(
-  () =>
-    new Map(
-      d.value.history
-        .find((w) => w.source && w.source === d.value.active?.source)
-        ?.ex.map((x) => [x.name, x.sets]) || [],
-    ),
-);
+const comparisons=computed(()=>new Map((workout.value?.ex||[]).map(x=>[x,references(d.value.history,x)])))
+const prior=(x,i)=>comparisons.value.get(x)?.[i]
+const sessionSets=computed(()=>workout.value?.ex.flatMap(x=>x.sets)||[])
+const logged=computed(()=>sessionSets.value.filter(s=>s.done).length)
 function lastWork(name) {
   return last.value
     .get(name)
@@ -1067,7 +1063,7 @@ const modalTitle = computed(
   () =>
     ({
       manageFolder:folder.value, routineActions:planView.value?.name,backoffs: "Fill backoffs",
-      rest: "Exercise rest",
+      workoutMenu:"Workout options",rest: "Exercise rest",
       quick: "Start workout",
       folder: "Create folder",
       move: "Move routine",
@@ -1628,31 +1624,19 @@ watch(page, () => window.scrollTo(0, 0));
         <button class="danger" @click="deleteSession">Delete workout</button>
       </template>
       <template v-else-if="tab === 'Train' && workout">
-        <div class="spread">
-          <span class="eyebrow">{{
-            active ? "Live workout · " + elapsed : "Routine editor"
-          }}</span>
-          <button class="mini" @click="active ? finish() : savePlan()">
-            {{ active ? "Finish" : "Save" }}
-          </button>
-        </div>
-        <input
-          class="title"
-          v-model="workout.name"
-          placeholder="Workout title"
-          maxlength="80"
-        />
+<section v-if="active" class="box panel3 session3">
+<div class="row"><b>{{workout.name}}</b><button class="circle" aria-label="Workout options" @click="modal='workoutMenu'"><Ellipsis/></button><button class="mini" @click="finish"><Check/>Finish</button></div>
+<div class="triplet"><span><strong>{{elapsed}}</strong>Elapsed</span><span><strong>{{logged}}/{{sessionSets.length}}</strong>Sets</span><span><strong>{{show(volume(workout))}}</strong>Volume</span></div>
+<div class="progress3"><progress :value="logged" :max="sessionSets.length||1"/>{{Math.floor(100*logged/(sessionSets.length||1))}}%</div>
+</section>
+<template v-else><div class="spread">Routine editor<button class="mini" @click="savePlan()">Save</button></div>
+<input class="title" v-model="workout.name" placeholder="Workout title" maxlength="80"/></template>
         <label v-if="editing" class="spread"
           >Folder<input
             v-model="editing.folder"
             placeholder="My plans"
             maxlength="32"
         /></label>
-        <div class="stats" v-else>
-          <span>{{ working(workout).length }} sets</span
-          ><span>{{ show(volume(workout)) }}</span
-          ><span>{{ workout.ex.length }} exercises</span>
-        </div>
         <section
           v-for="(x, j) in workout.ex"
           :key="j + x.name"
@@ -1697,6 +1681,7 @@ watch(page, () => window.scrollTo(0, 0));
               <Ellipsis />
             </button>
           </div>
+<small class="muscle3" v-if="!collapsed(x)&&lookup.get(x.name)?.group">{{lookup.get(x.name).group}}</small>
           <small v-if="collapsed(x)">✓ {{ x.sets.length }} sets complete</small>
           <template v-else>
             <div
@@ -1704,14 +1689,11 @@ watch(page, () => window.scrollTo(0, 0));
                 active &&
                 d.suggestions !== false &&
                 !x.hideCoach &&
-                (currentTarget(x) || !last.has(x.name))
+                currentTarget(x)
               "
               class="spread"
             >
-              <small>{{
-                currentTarget(x)?.label ||
-                "NEW LIFT // Log sets to unlock coach targets"
-              }}</small><button
+<details><summary>{{currentTarget(x)?.label}}</summary><small>{{currentTarget(x)?.reason}}</small></details><button
                 v-if="currentTarget(x)?.canApply"
                 class="sub accent"
                 @click="applyTarget(x)"
@@ -1736,12 +1718,12 @@ watch(page, () => window.scrollTo(0, 0));
             >
             <p v-if="x.notes">{{ x.notes }}</p>
             <div :class="['setrow', 'labels', { editing }]">
-              <span>#</span><span>Weight ({{ d.unit }})</span><span>Reps</span
+              <span>Set</span><span v-if="active">Previous</span><span>{{ d.unit }}</span><span>Reps</span
               ><Check v-if="active" />
             </div>
             <template v-for="(s, i) in x.sets" :key="i">
               <div
-                :class="['setrow', { done: s.done, editing }]"
+                :class="['setrow', { done: s.done, editing, next3:active&&s===x.sets.find(y=>!y.done) }]"
                 @touchstart.passive="swipe = $event.touches[0]"
                 @touchend.passive="swipeEnd($event, s)"
               >
@@ -1752,7 +1734,9 @@ watch(page, () => window.scrollTo(0, 0));
                   :aria-label="'Set ' + (i + 1) + ' details'"
                 >
                   {{ s.t & 1 ? "W" : s.t & 2 ? "T" : s.t & 4 ? "B" : i + 1 }}
+<small v-if="s.pr?.length">PR</small><small v-else-if="s.t&32">F</small><small v-else-if="s.rpe">@{{s.rpe}}</small>
                 </button>
+<button v-if="active" class="prior3" :disabled="s.done||s.manualTarget!==false||!prior(x,i)" @click="useGhost(s,prior(x,i))">{{prior(x,i)?weight(prior(x,i).w)+' × '+prior(x,i).r:'—'}}</button>
                 <input
                   :aria-label="'Weight ' + (i + 1)"
                   type="number"
@@ -1791,41 +1775,12 @@ watch(page, () => window.scrollTo(0, 0));
                 v-if="active && source(x) === s"
                 @click="chooseBackoff(x)"
               >
-                Backoff</button
-              ><small v-if="s.t || s.rpe || s.pr?.length" class="tags"
-                >{{ names.filter((_, n) => s.t & (2 ** n)).join(" · ") }}
-                <span v-if="s.rpe"> RPE {{ s.rpe }} </span
-                ><em v-if="s.pr?.length">{{ s.pr.join(" + ") }} PR</em></small
-              >
-              <small
-                v-if="active && s.done && s.timerId"
-                class="inlineRest"
-                :class="{ running: remaining && workout.timerId === s.timerId }"
-                ><Timer />{{
-                  remaining && workout.timerId === s.timerId
-                    ? fmtTime(remaining)
-                    : fmtTime(x.rest ?? d.rest)
-                }}</small
-              >
-              <button
-                v-if="
-                  active &&
-                  !s.done &&
-                  ghost.get(x.name)?.[i] &&
-                  !(s.t & 1) &&
-                  !(ghost.get(x.name)[i].t & 1)
-                "
-                class="sub ghost"
-                @click="useGhost(s, ghost.get(x.name)[i])"
-              >
-                Use last · {{ show(ghost.get(x.name)[i].w) }} ×
-                {{ ghost.get(x.name)[i].r }}
-              </button>
+                Backoff</button>
             </template>
             <button
               class="addset"
               @click="
-                x.sets.push(set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5))
+                x.sets.push(active?prescribe(set(x.sets.at(-1)?.w||0,x.sets.at(-1)?.r||5)):set(x.sets.at(-1)?.w||0,x.sets.at(-1)?.r||5))
               "
             >
               <Plus />Add set
@@ -1833,17 +1788,7 @@ watch(page, () => window.scrollTo(0, 0));
           >
         </section>
         <button class="primary" @click="pick()"><Plus />Add exercise</button>
-        <textarea
-          v-model="workout.notes"
-          placeholder="Workout notes"
-          rows="2"
-        ></textarea>
-        <button v-if="active" class="secondary" @click="finish()">
-          Finish workout
-        </button>
-        <button class="danger" @click="active ? discard() : go('Train')">
-          {{ active ? "Discard workout" : "Cancel edit" }}
-        </button>
+<template v-if="editing"><textarea v-model="workout.notes" placeholder="Workout notes" rows="2"></textarea><button class="danger" @click="go('Train')">Cancel edit</button></template>
       </template>
       <template v-else-if="tab === 'Train'">
 <section class="box panel3 today3">
@@ -2292,7 +2237,8 @@ watch(page, () => window.scrollTo(0, 0));
           >
             {{ f }}
           </button></template
-        ><template v-if="modal==='manageFolder'">
+        ><template v-if="modal==='workoutMenu'&&active"><label>Workout title<input v-model="workout.name" maxlength="80"/></label><label>Workout notes<textarea v-model="workout.notes"/></label><button class="secondary" @click="rest(d.rest);modal=''">Start rest timer</button><button class="secondary" @click="go('Settings')">Settings</button><button class="danger" @click="discard">Discard workout</button></template>
+<template v-if="modal==='manageFolder'">
 <button class="secondary" @click="edit()">+ Template</button>
 <button class="secondary" @click="reorderFolder(folder,-1)">Move up</button><button class="secondary" @click="reorderFolder(folder,1)">Move down</button>
 <button class="secondary" v-if="folder!=='Uncategorized'" @click="renameFolder(folder);modal=''">Rename</button>

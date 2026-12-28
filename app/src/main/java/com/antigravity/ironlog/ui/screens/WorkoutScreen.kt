@@ -1,5 +1,10 @@
 package com.antigravity.ironlog.ui.screens
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -2052,41 +2057,18 @@ private fun ActiveWorkoutContent(
             modifier = Modifier.fillMaxSize()
         ) {
             item(key = "active_workout_header") {
-                CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { showRenameDialog = true }
-                        ) {
-                            Text(
-                                text = activeWorkout.workout.name,
-                                style = MaterialTheme.typography.headlineSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Rename",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(onClick = onShowRestTimer) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = "Start rest timer",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                CyberCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(activeWorkout.workout.name,Modifier.weight(1f).clickable { showRenameDialog=true },
+                            style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        OverflowActions("Workout options",listOf(
+                            "Rename workout" to {showRenameDialog=true},
+                            "Start rest timer" to onShowRestTimer,
+                            "Discard workout" to {showDiscardDialog=true}))
+                        CyberButton(onClick={showFinishDialog=true},contentPadding=PaddingValues(9.dp)) {
+                            Icon(Icons.Rounded.Check,null,Modifier.size(18.dp));Text("FINISH")
                         }
                     }
-
                     Spacer(Modifier.height(8.dp))
 
                     Row(
@@ -2110,28 +2092,8 @@ private fun ActiveWorkoutContent(
                         )
                     }
 
-                    Spacer(Modifier.height(10.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        CyberOutlinedButton(
-                            onClick = { showDiscardDialog = true },
-                            accentColor = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("DISCARD", maxLines = 1)
-                        }
-                        CyberButton(
-                            onClick = { showFinishDialog = true },
-                            modifier = Modifier.weight(1.4f)
-                        ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("FINISH", maxLines = 1)
-                        }
-                    }
+                    Spacer(Modifier.height(6.dp))
+                    ProgressLine(activeWorkout.performedSetCount.toFloat()/activeWorkout.sets.size.coerceAtLeast(1))
                 }
             }
 
@@ -2650,156 +2612,41 @@ private fun ExerciseCard(
                 }
             }
 
-            // Inline per-exercise last-session Coach suggestion strip
             if (!hideCoach && suggestion != null) {
-                Spacer(Modifier.height(8.dp))
-                val sugColor = when (suggestion.actionType) {
-                    SuggestionActionType.INCREASE_WEIGHT -> LocalRpeThemeTokens.current.positiveAccent
-                    SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
-                    SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
-                    SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
-                    SuggestionActionType.TEMPO_PAUSE -> accentInk(Color(0xFFA855F7))
-                    SuggestionActionType.AMRAP_FINISHER -> accentInk(Color(0xFFFF5E3A))
-                    SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
-                    SuggestionActionType.RPE11_FAILURE -> accentInk(Color(0xFFFF1E3C))
+                var reason by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(suggestion.headline,Modifier.weight(1f).clickable { reason=!reason }.padding(vertical=8.dp),
+                        style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
+                    if(suggestion.canApply) TextButton({dismissCoach();onApplySuggestion()}) { Text("Apply") }
+                    IconButton({dismissCoach()}) { Icon(Icons.Rounded.Close,"Hide suggestion",Modifier.size(17.dp)) }
                 }
-                Surface(
-                    shape = CyberChipShape,
-                    color = sugColor.copy(alpha = 0.12f),
-                    border = if (suggestion.isRpe11Mode) BorderStroke(1.dp, sugColor.copy(alpha = 0.65f)) else null,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
-                                    contentDescription = null,
-                                    tint = sugColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Surface(
-                                    shape = CyberChipShape,
-                                    color = sugColor.copy(alpha = 0.22f)
-                                ) {
-                                    Text(
-                                        text = suggestion.actionType.badge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = sugColor,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = suggestion.lastSummary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(onClick = { dismissCoach() }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Rounded.Close, "Hide suggestion", Modifier.size(17.dp))
-                            }
-                            if (suggestion.canApply) Surface(
-                                onClick = { dismissCoach(); onApplySuggestion() },
-                                shape = CyberChipShape,
-                                color = sugColor.copy(alpha = 0.24f),
-                                border = BorderStroke(1.dp, sugColor.copy(alpha = 0.6f))
-                            ) {
-                                Text(
-                                    text = "APPLY",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = sugColor,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = suggestion.headline,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = sugColor
-                        )
-                    }
-                }
-            } else if (showNewLiftHint && !hideCoach) {
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    shape = CyberChipShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onInspectExercise)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Keep logging sets to track progress • Tap for cues",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                        IconButton(onClick = { dismissCoach() }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.Close, "Hide suggestion", Modifier.size(17.dp))
-                        }
-                    }
-                }
+                if(reason) Text(suggestion.rationale,style=MaterialTheme.typography.bodySmall)
             }
 
             sets.first().supersetGroupId?.let {
                 Text("Superset · ${it.take(4).uppercase()}", color = MaterialTheme.colorScheme.primary)
             }
             sets.first().originalExercise?.let { Text("Today only · replaces $it") }
-            Spacer(Modifier.height(10.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
-            ) {
-                Text(
-                    text = "#",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(30.dp)
-                )
-                Text(
-                    text = "WEIGHT (${weightUnit.symbol.uppercase()})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "REPS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(0.75f)
-                )
-                Spacer(Modifier.width(46.dp))
+            val gym = LocalGym.current
+            val refs by gym.ghosts.collectAsStateWithLifecycle()
+            val nextId = sets.firstOrNull { !it.isCompleted }?.id
+            val compact = LocalDensity.current.fontScale > 1.2f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 355
+            Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                @Composable fun heading(s:String,m:Modifier) = Text(s,m,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
+                heading("SET",Modifier.width(46.dp))
+                if(!compact) heading("PREVIOUS",Modifier.weight(1.12f))
+                heading(weightUnit.symbol.uppercase(),Modifier.weight(1f))
+                heading("REPS",Modifier.weight(.78f))
+                Spacer(Modifier.width(48.dp))
             }
-
-            Spacer(Modifier.height(6.dp))
-
             sets.forEach { set ->
                 key(set.id) {
                     val isPr = set.id in prSetIds
                     val dialog = remember { mutableStateOf(false) }
+                    val previous = refs[set.id]
                     SwipeableSetEditorRow(
+                        previous=previous, compact=compact, highlight=nextId==set.id,
+                        copyPrevious={ if(previous!=null) gym.accept(set,previous) },
                         onTags = { dialog.value = true },
                         set = set,
                         isPr = isPr,
@@ -2808,7 +2655,7 @@ private fun ExerciseCard(
                         onToggleCompleted = { onToggleCompleted(set) },
                         onDelete = { onDeleteSet(set) }
                     )
-                    SetTools(set, weightUnit, dialog, set.id == sourceId)
+                    SetTools(set, weightUnit, dialog, set.id == sourceId, {onStartRestAtSet(set.id)}, {onDeleteSet(set)})
                     // Show rest timer bar or divider after EVERY set (including the last set of the exercise)
                     if (isRestTimerVisible && activeRestAnchorSetId == set.id) {
                         LiveInlineRestTimerBar(
@@ -2943,6 +2790,7 @@ private fun ExerciseCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableSetEditorRow(
+    previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
     onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
@@ -3003,7 +2851,7 @@ private fun SwipeableSetEditorRow(
             }
         }
     ) {
-        SetEditorRow(
+        SetEditorRow(previous,compact,highlight,copyPrevious,
             onTags = onTags,
             set = set,
             isPr = isPr,
@@ -3017,6 +2865,7 @@ private fun SwipeableSetEditorRow(
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun SetEditorRow(
+    previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
     onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
@@ -3024,227 +2873,64 @@ private fun SetEditorRow(
     onUpdate: (Double, Int) -> Unit,
     onToggleCompleted: () -> Unit
 ) {
-    var weightText by remember(set.id, set.weightKg, weightUnit) {
-        mutableStateOf(weightUnit.formatInput(set.weightKg))
+    var weightText by remember(set.id, weightUnit) { mutableStateOf(weightUnit.formatInput(set.weightKg)) }
+    var repsText by remember(set.id) { mutableStateOf(set.reps.toString()) }
+    var focus by remember { mutableStateOf("") }
+    LaunchedEffect(set.weightKg, set.reps, focus) {
+        if (focus != "Weight") weightText = weightUnit.formatInput(set.weightKg)
+        if (focus != "Reps") repsText = set.reps.toString()
     }
-    var repsText by remember(set.id, set.reps) {
-        mutableStateOf(if (set.reps == 0) "" else set.reps.toString())
+    val accent=MaterialTheme.colorScheme.primary
+    val tokens=LocalRpeThemeTokens.current
+    val label = when {
+        set.isWarmup -> "W"
+        set.tags and 2 != 0 -> "T"
+        set.tags and 4 != 0 -> "B"
+        else -> set.setNumber.toString()
     }
-    var expandedForEdit by remember(set.id) { mutableStateOf(false) }
-
-    LaunchedEffect(set.isCompleted) {
-        if (set.isCompleted) {
-            expandedForEdit = false
-        }
+    val prior=previous?.let { weightUnit.formatInput(it.weightKg)+" × "+it.reps } ?: "—"
+    val copyable=previous!=null && !set.isCompleted && set.manualTarget==false
+    @Composable fun field(name:String, value:String, modifier:Modifier, decimal:Boolean, change:(String)->Unit) {
+        BasicTextField(value=value,onValueChange=change,singleLine=true,
+            textStyle=MaterialTheme.typography.bodyMedium.copy(textAlign=TextAlign.Center,fontFamily=tokens.numberFontFamily,color=MaterialTheme.colorScheme.onSurface),
+            cursorBrush=SolidColor(accent),keyboardOptions=KeyboardOptions(keyboardType=if(decimal) KeyboardType.Decimal else KeyboardType.Number),
+            modifier=modifier.padding(horizontal=2.dp).heightIn(min=48.dp).semantics { contentDescription="$name ${set.setNumber}" }
+                .onFocusChanged { if(it.isFocused) focus=name else if(focus==name) focus="" },
+            decorationBox={inner -> Box(Modifier.fillMaxWidth().padding(vertical=4.dp)
+                .border(1.dp,if(focus==name) accent else MaterialTheme.colorScheme.outlineVariant,CyberChipShape)
+                .padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){inner()} })
     }
-
-    val tokens = LocalRpeThemeTokens.current
-    val baseSurface = MaterialTheme.colorScheme.surfaceContainer
-    // Always composite over an opaque base surface so the swipe background NEVER shows underneath
-    val opaqueRowBg = when {
-        isPr -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f).compositeOver(baseSurface)
-        set.isCompleted && tokens.useStarHeartAccents -> CyberColors.PastelButter.copy(alpha = 0.65f).compositeOver(baseSurface)
-        set.isCompleted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f).compositeOver(baseSurface)
-        else -> baseSurface
-    }
-    val rowBorder = when {
-        isPr -> BorderStroke(tokens.buttonBorderWidth, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
-        set.isCompleted && tokens.useStarHeartAccents -> BorderStroke(1.5.dp, CyberColors.PastelPlum)
-        set.isCompleted -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-        tokens.useStarHeartAccents -> BorderStroke(1.dp, CyberColors.PastelPlum.copy(alpha = 0.4f))
-        else -> null
-    }
-
-    Surface(
-        shape = CyberChipShape,
-        color = opaqueRowBg,
-        border = rowBorder,
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize()
-    ) {
-        if (set.isCompleted && !expandedForEdit) {
-            // Compact collapsed completed set bar (tap anywhere to edit, tap checkmark to uncheck)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expandedForEdit = true }
-                    .padding(horizontal = 6.dp, vertical = 5.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .combinedClickable(onClick = onTags, onLongClick = onTags, onLongClickLabel = "Edit set tags")
-                            .clip(if (isPr) CyberChipShape else CircleShape)
-                            .background(
-                                if (isPr) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                            )
-                    ) {
-                        Text(set.setNumber.toString(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    val weightLabel = if (set.weightKg <= 0.0) "BW" else weightUnit.format(set.weightKg)
-                    Text(
-                        text = "$weightLabel  ×  ${set.reps} reps",
-                        fontFamily = tokens.numberFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (isPr) {
-                        Spacer(Modifier.width(6.dp))
-                        Surface(
-                            shape = CyberChipShape,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-                        ) {
-                            Text(
-                                text = "PR",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Black,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Tap to edit completed set",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(14.dp)
-                    )
-                    Surface(
-                        onClick = onToggleCompleted,
-                        shape = CyberChipShape,
-                        color = when {
-                            isPr -> MaterialTheme.colorScheme.primary
-                            tokens.useStarHeartAccents -> CyberColors.PastelLavender
-                            else -> MaterialTheme.colorScheme.primary
-                        },
-                        border = if (tokens.useStarHeartAccents) BorderStroke(1.5.dp, CyberColors.PastelPlum) else null,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (!isPr && tokens.useStarHeartAccents) {
-                                Text(
-                                    text = "★",
-                                    color = CyberColors.PastelPlum,
-                                    fontWeight = FontWeight.Black,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
-                                    contentDescription = "Uncheck set",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
+    val tint=if(highlight) accent.copy(alpha=.13f).compositeOver(MaterialTheme.colorScheme.surfaceContainer) else MaterialTheme.colorScheme.surfaceContainer
+    Column(Modifier.background(tint)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.width(46.dp).heightIn(min=48.dp).clickable(onClick=onTags).semantics { contentDescription="Set ${set.setNumber} details" },
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                Text(label,fontWeight=FontWeight.Bold,color=if(label.first().isLetter() || highlight) accent else MaterialTheme.colorScheme.onSurface)
+                val badge=when { isPr -> "PR"; set.tags and 32 != 0 -> "F"; set.rpe!=null -> "@${set.rpe}"; else -> null }
+                if(badge!=null) Text(badge,style=MaterialTheme.typography.labelSmall,color=accent)
+            }
+            if(!compact) Text(prior,Modifier.weight(1.12f).clickable(enabled=copyable,onClick=copyPrevious).padding(vertical=13.dp),
+                textAlign=TextAlign.Center,style=MaterialTheme.typography.bodySmall)
+            field("Weight",weightText,Modifier.weight(1f),true) { raw ->
+                val clean=raw.replace(',','.').filter { it.isDigit() || it=='.' }.take(8)
+                if(clean.count { it=='.' }<=1) {
+                    weightText=clean
+                    onUpdate(clean.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0)
                 }
             }
-        } else {
-            // Full inline editor row
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 3.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .combinedClickable(onClick = onTags, onLongClick = onTags, onLongClickLabel = "Edit set tags")
-                        .clip(if (isPr) CyberChipShape else CircleShape)
-                        .background(
-                            if (isPr) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        )
-                ) {
-                    Text(set.setNumber.toString(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                }
-
-                Spacer(Modifier.width(4.dp))
-
-                OutlinedTextField(
-                    value = weightText,
-                    onValueChange = { raw ->
-                        val filtered = raw.replace(',', '.').filter { it.isDigit() || it == '.' }.take(8)
-                        if (filtered.count { it == '.' } <= 1) {
-                            weightText = filtered
-                            onUpdate(filtered.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0)
-                        }
-                    },
-                    placeholder = { Text("0") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = CyberChipShape,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Spacer(Modifier.width(6.dp))
-
-                OutlinedTextField(
-                    value = repsText,
-                    onValueChange = { raw ->
-                        val filtered = raw.filter { it.isDigit() }.take(4)
-                        repsText = filtered
-                        onUpdate(weightText.toDoubleOrNull() ?: 0.0, filtered.toIntOrNull() ?: 0)
-                    },
-                    placeholder = { Text("0") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = CyberChipShape,
-                    modifier = Modifier.weight(0.75f)
-                )
-
-                Spacer(Modifier.width(6.dp))
-
-                Surface(
-                    onClick = {
-                        if (set.isCompleted && expandedForEdit) {
-                            expandedForEdit = false
-                        } else {
-                            onToggleCompleted()
-                        }
-                    },
-                    shape = CyberChipShape,
-                    color = when {
-                        isPr -> MaterialTheme.colorScheme.primary
-                        set.isCompleted -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPr) Icons.Rounded.EmojiEvents else Icons.Rounded.Check,
-                            contentDescription = "Complete set",
-                            tint = when {
-                                isPr -> MaterialTheme.colorScheme.onPrimary
-                                set.isCompleted -> MaterialTheme.colorScheme.onPrimary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
-                }
+            field("Reps",repsText,Modifier.weight(.78f),false) { raw ->
+                repsText=raw.filter { it.isDigit() }.take(4)
+                onUpdate(weightText.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0)
+            }
+            val manager=androidx.compose.ui.platform.LocalFocusManager.current
+            IconButton({manager.clearFocus(); onToggleCompleted()}) {
+                Icon(if(set.isCompleted) Icons.Rounded.Check else Icons.Rounded.CheckBoxOutlineBlank,
+                    if(set.isCompleted) "Undo set" else "Complete set", tint=if(set.isCompleted) accent else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if(compact && previous!=null) Text("Previous: $prior", Modifier.clickable(enabled=copyable,onClick=copyPrevious).padding(5.dp),
+            style=MaterialTheme.typography.bodySmall)
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
     }
 }
 

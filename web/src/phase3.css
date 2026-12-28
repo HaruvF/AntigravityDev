@@ -22,3 +22,24 @@
 .shortcuts3 span{flex:1}.shortcuts3 svg{width:17px}.shortcuts3 small{font-weight:400}
 .box.plan{display:flex;align-items:center;gap:4px;flex-direction:row;border:none;border-bottom:1px solid var(--line);padding:4px 10px;margin:0;clip-path:none;box-shadow:none;background:var(--panel)}
 .plan .ename{flex:1;text-align:left;min-width:0}.plan button{min-height:46px;min-width:44px}
+
+.session3 .row b{font-size:20px;flex:1;overflow-wrap:anywhere}
+.session3 .triplet{margin:8px 0}
+.session3 .triplet strong{font-size:clamp(13px,4vw,18px);overflow-wrap:anywhere}
+.logger .setrow:not(.editing){grid-template-columns:42px minmax(0,1.14fr) minmax(0,1fr) minmax(0,.84fr) 44px;gap:4px;margin:0;min-height:49px;border-bottom:1px solid var(--line)}
+.logger .setrow.labels{min-height:30px;font-size:11px}
+.setrow.next3{background:color-mix(in srgb,var(--a) 13%,transparent);box-shadow:inset 2px 0 var(--a)}
+.setrow .prior3{font-size:13px;min-height:44px;overflow-wrap:anywhere;color:var(--ink)}
+.prior3:disabled{opacity:.85}
+.logger .num,.logger .tick{min-height:44px}
+.logger .num{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.logger .num small{font-size:10px}
+.logger .tick:not(.checked) svg{visibility:hidden}
+.logger .tick:not(.checked){background:transparent;position:relative}
+.logger .tick:not(.checked):after{content:"";width:16px;height:16px;border:2px solid var(--muted);border-radius:3px;position:absolute}
+.logger .setrow input{font-family:monospace;font-size:16px;min-width:0;width:100%;border:1px solid var(--line);min-height:42px}
+.logger .setrow input:focus{border-color:var(--a)}
+.muscle3{display:inline-block;background:var(--soft);padding:2px 7px;color:var(--a);font-size:11px;text-transform:uppercase}
+.logger details{font-size:13px;color:var(--a);flex:1}
+.logger .addset{width:100%;margin-top:6px;min-height:44px}
+@media(max-width:355px){.logger .setrow:not(.editing){grid-template-columns:37px .9fr 1.1fr .8fr 41px;gap:2px}.logger .prior3{font-size:11px}.logger .setrow.labels{font-size:9px}}

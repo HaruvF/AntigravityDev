@@ -95,6 +95,25 @@ object LiftingMath {
         }
     }
 
+    // Display history independently of whether the current prescription can be edited.
+    fun references(active: WorkoutWithSets, history: List<WorkoutWithSets>): Map<Long, ExerciseSetEntity> {
+        fun slot(s: ExerciseSetEntity) = s.exerciseName.trim().lowercase() to (s.tags and (7 or VARIATIONS))
+        val remaining = active.sets.sortedBy { it.setNumber }.groupBy(::slot).toMutableMap()
+        return buildMap {
+            for (w in history.sortedByDescending { it.workout.finishedAtEpochMs }) {
+                if (remaining.isEmpty()) break
+                if (w.workout.finishedAtEpochMs == null || w.workout.id == active.workout.id) continue
+                for ((role, old) in w.completedSets.sortedBy { it.setNumber }.groupBy(::slot)) {
+                    val rows = remaining.remove(role) ?: continue
+                    for ((row, previous) in rows.zip(old)) {
+                        if (previous.reps > 0 && previous.weightKg.isFinite() && previous.weightKg >= 0)
+                            put(row.id, previous)
+                    }
+                }
+            }
+        }
+    }
+
     fun ghosts(active: WorkoutWithSets, history: List<WorkoutWithSets>, templateNames: Set<String>? = null): Map<Long, ExerciseSetEntity> {
         val fromTemplate = active.workout.sourceTemplateId != null
         if (fromTemplate && templateNames == null) return emptyMap()
