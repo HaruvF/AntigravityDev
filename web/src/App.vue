@@ -85,6 +85,7 @@ import { at, planned, nextPlan } from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
 import {repTarget} from "./progression.js"
+import {duration} from "./duration.js"
 import WarmupTool from "./WarmupTool.vue"
 import PlateTool from "./PlateTool.vue"
 import {barbell} from "./loading.js"
@@ -1304,6 +1305,8 @@ function dismissRest() {
       .catch(() => {});
 }
 const targets = computed(() => recommendations(d.value, lookup.value));
+const todayDuration=computed(()=>duration(scheduled(today.value),d.value.history))
+const planDuration=computed(()=>duration(planView.value,d.value.history))
 const rotationDone = computed(
   () =>
     !d.value.schedule[today.value] &&
@@ -2120,6 +2123,7 @@ watch(page, () => window.scrollTo(0, 0));
                   .join(", ")
               }}
             </p>
+            <small v-if="todayDuration">{{todayDuration}}</small>
             <button class="primary" @click="launch(scheduled(today))">
               <Play />Start workout
             </button></template
@@ -2793,7 +2797,7 @@ watch(page, () => window.scrollTo(0, 0));
           </button></template
         >
         <template v-if="modal === 'plan'">
-          <h1>{{ planView.name }}</h1>
+          <h1>{{ planView.name }}</h1><small v-if="planDuration">{{planDuration}}</small>
           <p>Preset weights are examples. Adjust them for your workout.</p>
           <div v-for="x in planView.ex" class="line">
             <b>{{ x.name }}</b><small

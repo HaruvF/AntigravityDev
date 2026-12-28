@@ -379,6 +379,7 @@ private fun WorkoutTemplatesDashboard(
                     Text(plan.template.title, style=MaterialTheme.typography.headlineMedium, fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Black)
                     Text(plan.exercises.sortedBy { it.orderIndex }.joinToString(", ") { it.exerciseName },
                         maxLines=2, overflow=TextOverflow.Ellipsis, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    DurationLabel(plan,history)
                 }
                 Spacer(Modifier.height(10.dp))
                 CyberButton(onClick={ if(todayScheduledTemplate!=null) onStartTemplate(todayScheduledTemplate) else showQuickStartDialog=true },
@@ -691,7 +692,7 @@ private fun WorkoutTemplatesDashboard(
                 } else {
                     items(folderItems, key = { it.template.id }) { item ->
                         TemplateRoutineCard(
-                            item = item, last = dates[item.template.id], unit = weightUnit,
+                            item = item, history=history,last = dates[item.template.id], unit = weightUnit,
                             onStart = { onStartTemplate(item) },
                             onMoveFolder = { templateToMove = item },
                             onManageExercises = { templateToManage = item },
@@ -714,7 +715,7 @@ private fun WorkoutTemplatesDashboard(
             }
             items(uncategorized, key = { it.template.id }) { item ->
                 TemplateRoutineCard(
-                    item = item, last = dates[item.template.id], unit = weightUnit,
+                    item = item, history=history,last = dates[item.template.id], unit = weightUnit,
                     onStart = { onStartTemplate(item) },
                     onMoveFolder = { templateToMove = item },
                     onManageExercises = { templateToManage = item },
@@ -936,7 +937,15 @@ private fun WorkoutTemplatesDashboard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun DurationLabel(plan:WorkoutTemplateWithExercises,history:List<WorkoutWithSets>){
+    val value by rememberResult<String?>(null,plan,history){ com.antigravity.ironlog.util.durationEstimate(plan,history) }
+    value?.let { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun TemplateRoutineCard(
+    history:List<WorkoutWithSets>,
     item: WorkoutTemplateWithExercises, last: Long?, unit: WeightUnit,
     onStart: () -> Unit,
     onMoveFolder: () -> Unit,
@@ -956,6 +965,7 @@ private fun TemplateRoutineCard(
         }
         androidx.compose.animation.AnimatedVisibility(preview) {
             Column {
+                DurationLabel(item,history)
                 if(item.template.subtitle.isNotBlank()) Text(item.template.subtitle)
                 item.exercises.sortedBy { it.orderIndex }.forEach { x ->
                     Text(x.exerciseName,fontWeight=FontWeight.Bold)
