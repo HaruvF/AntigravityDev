@@ -149,7 +149,6 @@ import java.time.LocalDate
 
 @Composable
 fun WorkoutScreen(
-    heaviestSets: Map<String, ExerciseSetEntity>,
     previousPlans: Map<String, List<TemplateSetPlan>>,
     activeWorkout: WorkoutWithSets?,
     templates: List<WorkoutTemplateWithExercises>,
@@ -200,8 +199,6 @@ fun WorkoutScreen(
 ) {
     if (activeWorkout == null) {
         WorkoutTemplatesDashboard(
-            heaviestSets = heaviestSets,
-            pinnedLifts = preferences.profilePinnedLifts,
             previousPlans = previousPlans,
             templates = templates,
             scheduledWorkouts = scheduledWorkouts,
@@ -263,8 +260,6 @@ fun WorkoutScreen(
 
 @Composable
 private fun WorkoutTemplatesDashboard(
-    heaviestSets: Map<String, ExerciseSetEntity>,
-    pinnedLifts: List<String>,
     previousPlans: Map<String, List<TemplateSetPlan>>,
     templates: List<WorkoutTemplateWithExercises>,
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
@@ -378,10 +373,6 @@ private fun WorkoutTemplatesDashboard(
                     }
                 }
             }
-        }
-
-        item(key = "lift_goals") {
-            LiftGoals(pinnedLifts, heaviestSets, exerciseCatalog, weightUnit)
         }
 
         // Interactive Workout Calendar (assign templates, repeat in +X days / whole month, copy week/month)

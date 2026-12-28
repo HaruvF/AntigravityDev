@@ -218,3 +218,20 @@ test("versioned backup restores portable state, old backups and Android metadata
     personal,
   );
 });
+
+import { readGoals, saveGoals } from "../src/goals.js";
+test("portable goals retain custom names, elapsed periods and precise loads", () => {
+  const d = initial([]);
+  d.pinned = ["Bench", "Squat", "Deadlift"];
+  const yearly = readGoals(d, 12);
+  assert.equal(yearly.slots[0].target, 0);
+  yearly.slots[0] = { name: "Retired custom", input: 42.55, target: 0 };
+  saveGoals(d, yearly, new Date(2024, 1, 29));
+  const monthly = readGoals(d, 1);
+  monthly.slots[0].input = 140;
+  saveGoals(d, monthly, new Date(2025, 0, 31));
+  const copy = restore(JSON.parse(backup(d)));
+  assert.equal(readGoals(copy).due, "2025-02-28");
+  assert.equal(readGoals(copy, 12).slots[0].name, "Retired custom");
+  assert.equal(readGoals(copy, 12).slots[0].target, 42.55);
+});

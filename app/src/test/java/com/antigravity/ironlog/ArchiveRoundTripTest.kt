@@ -1,6 +1,7 @@
 package com.antigravity.ironlog
 
 import android.app.Application
+import com.antigravity.ironlog.ui.screens.storedGoals
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import com.antigravity.ironlog.data.WorkoutRepository
@@ -65,7 +66,9 @@ class ArchiveRoundTripTest {
             prefs.setAthleteName("Example")
             prefs.setExerciseRestSeconds("Squat", 240)
             prefs.recordTrophies(mapOf("test" to 44L))
-            goals.edit().putInt("months",12).putString("12.kg.0","150.0").commit()
+            val featured = listOf("Bench","Squat","Deadlift")
+            assertTrue(storedGoals(goals,1,featured).isEmpty())
+            goals.edit().putString("12.name.0","Retired custom lift").putInt("months",12).putString("12.kg.0","150.0").commit()
             notes.edit().putString(plan.toString(),"test note").commit()
             val json = archive.snapshot().toString()
             val file = File(context.cacheDir, "copy.db")
@@ -78,6 +81,10 @@ class ArchiveRoundTripTest {
                 archive.restore(data)
                 assertEquals("Example",prefs.preferencesFlow.first().athleteName)
                 assertTrue("Empty" in prefs.preferencesFlow.first().templateFolders)
+                val goal = storedGoals(goals,12,featured).single()
+                assertEquals("Retired custom lift",goal.name)
+                assertEquals(1f,goal.progress(160.0),0f)
+                assertEquals(.8f,goal.progress(120.0),.001f)
                 assertEquals("150.0",goals.getString("12.kg.0",null))
                 assertEquals("test note",notes.getString(plan.toString(),null))
                 assertEquals(2,dao.getAllWorkoutsOnce().size)

@@ -281,82 +281,91 @@ fun ProfileScreen(
         // 3. Top 3 Lifts Showcase (default Bench / Squat / Deadlift — customizable!)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FitnessCenter,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "ALL-TIME HIGHEST WEIGHT",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Text("Tap a lift to replace it", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-
-                showcasedLifts.forEachIndexed { idx, (label, pr) ->
-                    if (idx > 0) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-                    }
+                LiftGoals(pinnedLiftNames, heaviestSets, exerciseCatalog, weightUnit) { goals, editGoals ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth().clickable { editLiftIndex = idx }.padding(vertical = 6.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = pr?.exerciseName ?: label,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FitnessCenter,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (pr != null) {
-                                    if (pr.reps == 1) "1 rep" else "${pr.reps} reps"
-                                } else {
-                                    "No weighted sets logged yet"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = pr?.let { weightUnit.format(it.weightKg) } ?: "--",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 18.sp,
+                                text = "ALL-TIME HIGHEST WEIGHT",
+                                style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        TextButton(onClick = editGoals) { Text("Lift goals") }
                     }
-                }
-                if (showcasedLifts.size < 3) {
-                    TextButton(onClick = { editLiftIndex = showcasedLifts.size }) { Text("+ Add lift") }
+                    Text("Tap a lift to replace it", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+
+                    showcasedLifts.forEachIndexed { idx, (label, pr) ->
+                        val goal = goals.firstOrNull { StatsCalculator.profileKey(it.name) == StatsCalculator.profileKey(label) }
+                        val current = pr?.weightKg ?: 0.0
+                        if (idx > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth().clickable { editLiftIndex = idx }.padding(vertical = 6.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = pr?.exerciseName ?: label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (pr != null) {
+                                        if (pr.reps == 1) "1 rep" else "${pr.reps} reps"
+                                    } else {
+                                        "No weighted sets logged yet"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.clickable(onClick = editGoals), horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = (if (goal != null && current >= goal.kg) "✓ " else "") +
+                                        (pr?.let { weightUnit.format(it.weightKg) } ?: "--") +
+                                        (goal?.let { " / " + weightUnit.format(it.kg) } ?: ""),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = if (goal == null) 18.sp else 14.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (goal != null) LinearProgressIndicator(progress = { goal.progress(current) },
+                            modifier = Modifier.fillMaxWidth().height(3.dp))
+                    }
+                    if (showcasedLifts.size < 3) {
+                        TextButton(onClick = { editLiftIndex = showcasedLifts.size }) { Text("+ Add lift") }
+                    }
                 }
             }
         }

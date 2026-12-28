@@ -278,7 +278,6 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.TEMPLATES -> WorkoutScreen(
-                                heaviestSets = stats.heaviestSets,
                                 previousPlans = viewModel.previousPlans.collectAsStateWithLifecycle().value,
                                 activeWorkout = activeWorkout,
                                 templates = templates,

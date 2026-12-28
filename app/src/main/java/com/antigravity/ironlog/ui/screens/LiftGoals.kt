@@ -15,18 +15,26 @@ import androidx.compose.ui.unit.dp
 import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
 import com.antigravity.ironlog.data.local.ExerciseSetEntity
 import com.antigravity.ironlog.data.model.WeightUnit
-import com.antigravity.ironlog.ui.components.CyberCard
 import com.antigravity.ironlog.util.StatsCalculator
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private data class LiftGoal(val name: String, val kg: Double)
+internal data class LiftGoal(val name: String, val kg: Double) {
+    fun progress(actual: Double) = if (kg > 0) (actual / kg).coerceIn(0.0, 1.0).toFloat() else 0f
+}
+
+internal fun storedGoals(prefs: android.content.SharedPreferences, months: Int, defaults: List<String>) =
+    defaults.mapIndexed { i, name ->
+        LiftGoal(prefs.getString("$months.name.$i", null) ?: name,
+            prefs.getString("$months.kg.$i", null)?.toDoubleOrNull() ?: 0.0)
+    }.filter { it.kg > 0 }
 
 @Composable
 internal fun LiftGoals(
     pinned: List<String>, best: Map<String, ExerciseSetEntity>,
-    catalog: List<ExerciseCatalogEntity>, unit: WeightUnit
+    catalog: List<ExerciseCatalogEntity>, unit: WeightUnit,
+    featured: @Composable (List<LiftGoal>, () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("lift_goals", 0) }
@@ -37,35 +45,23 @@ internal fun LiftGoals(
     var revision by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf(false) }
     val goals = remember(months, revision, defaults) {
-        defaults.mapIndexed { i, name ->
-            LiftGoal(prefs.getString("$months.name.$i", null) ?: name,
-                prefs.getString("$months.kg.$i", null)?.toDoubleOrNull() ?: 0.0)
-        }
+        storedGoals(prefs, months, defaults)
     }
     val date = remember(months, revision) { prefs.getString("$months.due", null)?.let(LocalDate::parse) }
     val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-    CyberCard(onClick = { editing = true }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("LIFT GOALS", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { editing = true }) { Text(if (date == null) "Set goals" else "Edit") }
-        }
-        if (date == null) {
-            Text("Set weight targets for the next month or year.", style = MaterialTheme.typography.bodyMedium)
-        } else {
-            Text((if (months == 1) "Monthly" else "Yearly") + " • Due " + date.format(format),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            goals.filter { it.kg > 0 }.forEach { goal ->
+    featured(goals) { editing = true }
+    if (goals.isNotEmpty()) {
+        Text((if (months == 1) "Monthly" else "Yearly") + (date?.let { " • Due " + it.format(format) } ?: ""),
+            style = MaterialTheme.typography.labelSmall)
+        goals.filter { goal -> pinned.take(3).none { StatsCalculator.profileKey(it) == StatsCalculator.profileKey(goal.name) } }
+            .forEach { goal ->
                 val current = best[StatsCalculator.profileKey(goal.name)]?.weightKg ?: 0.0
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { editing = true }.padding(vertical=6.dp)) {
                     Text(goal.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text((if (current >= goal.kg) "✓ " else "") + unit.format(current) + " / " + unit.format(goal.kg),
-                        style = MaterialTheme.typography.labelMedium)
+                    Text((if (current >= goal.kg) "✓ " else "") + unit.format(current) + " / " + unit.format(goal.kg))
                 }
-                LinearProgressIndicator(progress = { (current / goal.kg).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                LinearProgressIndicator(progress = { goal.progress(current) }, modifier = Modifier.fillMaxWidth().height(3.dp))
             }
-        }
     }
     if (!editing) return
     var period by remember { mutableIntStateOf(months) }
@@ -75,7 +71,7 @@ internal fun LiftGoals(
         defaults.mapIndexed { i, name -> prefs.getString("$period.name.$i", null) ?: name }.toMutableStateList()
     }
     val values = valuesByPeriod.getOrPut(period) {
-        List(3) { i -> prefs.getString("$period.kg.$i", null)?.toDoubleOrNull()?.let(unit::formatInput).orEmpty() }
+        List(3) { i -> prefs.getString("$period.kg.$i", null)?.toDoubleOrNull()?.takeIf { it > 0 }?.let(unit::formatInput).orEmpty() }
             .toMutableStateList()
     }
     var replacing by remember(period) { mutableStateOf<Int?>(null) }

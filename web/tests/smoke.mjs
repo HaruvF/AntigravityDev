@@ -89,6 +89,10 @@ try {
       await tap("Open menu");
       await tap("Profile");
       await visible("100 kg × 5");
+      await tap("Lift goals");
+      await p.getByLabel("Goal 1", { exact: true }).fill("140");
+      await tap("Save goals");
+      await visible("100 kg / 140 kg");
       await tap("Open menu");
       await tap("Exercises");
       await p.getByRole("searchbox").fill("barbell bench press medium");

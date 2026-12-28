@@ -1,4 +1,5 @@
 ﻿<script setup>
+import { readGoals, saveGoals } from "./goals.js";
 import { useExerciseOrder } from "./order.js";
 import { colors, cyberPalette } from "./palette.js";
 import { computed, ref, watch, nextTick, onMounted } from "vue";
@@ -966,6 +967,36 @@ async function importFile(e) {
     reading.value = false;
   }
 }
+const goals = computed(() => readGoals(d.value));
+const goalRows = computed(() => {
+  const pinned = d.value.pinned;
+  const active = goals.value.slots.filter((g) => g.target > 0);
+  return [
+    ...pinned,
+    ...active
+      .filter((g) => !pinned.some((n) => key(n) === key(g.name)))
+      .map((g) => g.name),
+  ].map((name) => ({
+    name,
+    best: stats.value.best[key(name)],
+    target: active.find((g) => key(g.name) === key(name))?.target,
+  }));
+});
+const editingGoals = ref(null),
+  drafts = ref({});
+function openGoals(months = goals.value.months) {
+  if (modal.value !== "goals") drafts.value = {};
+  editingGoals.value = drafts.value[months] ??= readGoals(d.value, months);
+  modal.value = "goals";
+}
+function submitGoals() {
+  try {
+    saveGoals(d.value, editingGoals.value);
+    modal.value = "";
+  } catch (e) {
+    message(e.message);
+  }
+}
 const modalTitle = computed(
   () =>
     ({
@@ -983,6 +1014,7 @@ const modalTitle = computed(
       exercise: "Exercise options",
       schedule: "Training calendar",
       pin: "Featured lifts",
+      goals: "Lift goals",
     })[modal.value],
 );
 import {
@@ -2232,12 +2264,30 @@ watch(page, () => window.scrollTo(0, 0));
           <h2>All-time highest weight</h2>
           <button class="sub" @click="modal = 'pin'">Edit lifts</button>
         </div>
-        <div class="box spread" v-for="n in d.pinned">
-          <b>{{ n }}</b><strong>{{
-            stats.best[key(n)]
-              ? show(stats.best[key(n)].w) + " × " + stats.best[key(n)].r
-              : "—"
-          }}</strong>
+        <button class="sub" @click="openGoals()">
+          Lift goals{{ goals.due ? " · Due " + goals.due : "" }}
+        </button>
+        <div class="box" v-for="g in goalRows" :key="g.name">
+          <button class="spread" style="width: 100%" @click="openGoals()">
+            <b>{{ g.name }}</b>
+            <strong
+              >{{
+                g.best
+                  ? show(g.best.w) + (g.target ? "" : " × " + g.best.r)
+                  : "—"
+              }}{{
+                g.target
+                  ? " / " + show(g.target) + (g.best?.w >= g.target ? " ✓" : "")
+                  : ""
+              }}</strong
+            >
+          </button>
+          <progress
+            v-if="g.target"
+            style="height: 3px; width: 100%"
+            :value="g.best?.w || 0"
+            :max="g.target"
+          />
         </div>
         <h2>Trophy showcase (3)</h2>
         <button
@@ -2633,6 +2683,59 @@ watch(page, () => window.scrollTo(0, 0));
               v-model.number="record[k]"
           /></label>
           <button class="primary">Save check-in</button>
+        </form>
+        <form v-if="modal === 'goals'" @submit.prevent="submitGoals">
+          <div class="row">
+            <button
+              type="button"
+              v-for="m in [1, 12]"
+              class="chip"
+              :class="{ selected: editingGoals.months === m }"
+              @click="openGoals(m)"
+            >
+              {{ m === 1 ? "1 month" : "1 year" }}
+            </button>
+          </div>
+          <small
+            >Highest weight lifted ({{ d.unit }}) · Leave blank to clear</small
+          >
+          <div class="row" v-for="(slot, i) in editingGoals.slots" :key="i">
+            <select
+              style="min-width: 0"
+              v-model="slot.name"
+              @change="
+                slot.input = '';
+                slot.target = 0;
+              "
+            >
+              <option
+                v-for="n in new Set([
+                  slot.name,
+                  ...d.pinned,
+                  ...allSets.map((s) => s.name),
+                  ...data.map((x) => x.name),
+                ])"
+                :disabled="
+                  editingGoals.slots.some(
+                    (other) => other !== slot && key(other.name) === key(n),
+                  )
+                "
+              >
+                {{ n }}
+              </option>
+            </select>
+            <input
+              :aria-label="'Goal ' + (i + 1)"
+              style="max-width: 30%"
+              type="number"
+              min="0"
+              max="9999"
+              step="any"
+              inputmode="decimal"
+              v-model.number="slot.input"
+            />
+          </div>
+          <button class="primary">Save goals</button>
         </form>
         <template v-if="modal === 'pin'"
           ><select v-for="(_, i) in d.pinned" v-model="d.pinned[i]">
