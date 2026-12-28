@@ -190,3 +190,5 @@
     }
   }
 }
+
+.permanentCue{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--a);min-height:36px;text-align:left}

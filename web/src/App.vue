@@ -578,6 +578,10 @@ function launch(p) {
     return message("Finish or discard your current workout first.");
   go("Train");
   d.value.active = start(p);
+  if(p?.id&&d.value.nextNotes?.[p.id]){
+    d.value.active.reminder=d.value.nextNotes[p.id]
+    delete d.value.nextNotes[p.id]
+  }
   cue("workout");
   now.value = Date.now();
   navigator.storage?.persist?.().catch(() => {});
@@ -993,6 +997,7 @@ function commit(mode) {
     ex: completed(w),
     notes: w.notes,
   };
+  if(w.source&&w.nextNote?.trim())d.value.nextNotes={...d.value.nextNotes,[w.source]:w.nextNote.trim()}
   d.value.history.unshift(result);
   recovery.value = balance.value.recovery;
   d.value.active = null;
@@ -1821,6 +1826,7 @@ watch(page, () => window.scrollTo(0, 0));
         <button class="danger" @click="deleteSession">Delete workout</button>
       </template>
       <template v-else-if="tab === 'Train' && workout">
+        <button class="secondary" v-if="active&&workout.reminder" @click="delete workout.reminder">Last session · {{workout.reminder}} ×</button>
         <section v-if="active" class="box panel3 session3">
           <div class="row">
             <b>{{ workout.name }}</b><button
@@ -1955,6 +1961,7 @@ watch(page, () => window.scrollTo(0, 0));
                   .join(" + ")
               }}</small
             >
+            <button v-if="active&&d.cues?.[x.name]" class="permanentCue" @click="focus=x;modal='exercise'">Cue · {{d.cues[x.name]}}</button>
             <p v-if="x.notes">{{ x.notes }}</p>
             <div :class="['setrow', 'labels', { editing }]">
               <span>Set</span
@@ -2727,7 +2734,7 @@ watch(page, () => window.scrollTo(0, 0));
         ><template v-if="modal === 'workoutMenu' && active"
           ><label
             >Workout title<input v-model="workout.name" maxlength="80" /></label
-          ><label>Workout notes<textarea v-model="workout.notes" /></label
+          ><label>Workout notes<textarea v-model="workout.notes" /></label><details v-if="workout.source"><summary>Note for next workout</summary><textarea v-model="workout.nextNote"/></details
           ><button
             class="secondary"
             @click="
@@ -2966,8 +2973,10 @@ watch(page, () => window.scrollTo(0, 0));
               "
               :placeholder="d.rest"
           /></label>
+          <details v-if="active"><summary>Permanent exercise cue</summary>
+          <textarea :value="d.cues?.[focus.name]||''" @input="d.cues={...d.cues,[focus.name]:$event.target.value}" placeholder="Rack height, grip or setup"/></details>
           <textarea
-            placeholder="Exercise notes"
+            placeholder="This workout only"
             v-model="focus.notes"
           ></textarea>
           <button class="secondary" @click="details(focus.name)">

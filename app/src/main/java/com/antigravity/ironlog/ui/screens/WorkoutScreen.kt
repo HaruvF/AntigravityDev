@@ -2464,6 +2464,7 @@ private fun ExerciseCard(
     onStartRestAtSet: (Long) -> Unit
 ) {
     val badgeColor = com.antigravity.ironlog.ui.theme.liftAccent(Color(muscleGroup.accentHex))
+    val (cue,saveCue)=viewPreference("cue."+exerciseName)
     val currentNote = remember(sets) {
         sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
     }
@@ -2604,6 +2605,8 @@ private fun ExerciseCard(
                     Modifier.fillMaxWidth().clickable { toggleExpanded() }.padding(vertical=5.dp),style=MaterialTheme.typography.bodySmall)
                 return@CyberCard
             }
+            if(cue.isNotBlank())Text("Cue · $cue",Modifier.fillMaxWidth().clickable {showNoteDialog=true}.padding(vertical=7.dp),
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
             if (currentNote.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Surface(
@@ -2718,38 +2721,27 @@ private fun ExerciseCard(
     }
 
     if (showNoteDialog) {
-        var noteInput by remember(currentNote) { mutableStateOf(currentNote) }
-        AlertDialog(
-            onDismissRequest = { showNoteDialog = false },
-            title = { Text("$exerciseName NOTE") },
-            text = {
-                OutlinedTextField(
-                    value = noteInput,
-                    onValueChange = { noteInput = it },
-                    label = { Text("Cues, seat pin, grip, pain, tempo...") },
-                    minLines = 2,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                CyberButton(onClick = {
-                    onUpdateNote(noteInput)
-                    showNoteDialog = false
-                }) { Text("SAVE") }
-            },
-            dismissButton = {
-                Row {
-                    if (currentNote.isNotBlank()) {
-                        TextButton(onClick = {
-                            onUpdateNote("")
-                            showNoteDialog = false
-                        }) { Text("Clear") }
-                    }
-                    TextButton(onClick = { showNoteDialog = false }) { Text("Cancel") }
+        var permanent by remember(exerciseName){mutableStateOf(cue.isNotBlank() && currentNote.isBlank())}
+        var sessionText by remember(exerciseName){mutableStateOf(currentNote)}
+        var permanentText by remember(exerciseName){mutableStateOf(cue)}
+        AlertDialog(onDismissRequest={showNoteDialog=false},title={Text(exerciseName)},text={
+            Column(Modifier.verticalScroll(rememberScrollState())){
+                Row(Modifier.horizontalScroll(rememberScrollState())){
+                    FilterChip(!permanent,{permanent=false},{Text("This workout")})
+                    FilterChip(permanent,{permanent=true},{Text("Permanent")})
                 }
+                OutlinedTextField(if(permanent)permanentText else sessionText,
+                    {if(permanent)permanentText=it else sessionText=it},
+                    label={Text(if(permanent)"Setup or cue" else "Session note")},maxLines=5)
             }
-        )
+        },confirmButton={TextButton({
+            if(sessionText!=currentNote)onUpdateNote(sessionText)
+            if(permanentText!=cue)saveCue(permanentText.trim())
+            showNoteDialog=false
+        }){Text("Save")}},dismissButton={Row{
+            TextButton({if(permanent)permanentText="" else sessionText=""}){Text("Clear")}
+            TextButton({showNoteDialog=false}){Text("Cancel")}
+        }})
     }
 
     if (showExerciseRestDialog) {

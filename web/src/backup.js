@@ -209,6 +209,8 @@ export function restore(raw) {
         .filter(([k, v]) => k.startsWith("target.") && +v > 0)
         .map(([k, v]) => [k.slice(7), +v]),
     );
+  if(views)d.cues=Object.fromEntries(Object.entries(views).filter(([k])=>k.startsWith("cue.")).map(([k,v])=>[k.slice(4),v]))
+  d.nextNotes=Object.fromEntries(Object.entries(raw.personal?.next_workout_notes||{}).map(([k,v])=>[tid(k),v]))
   if(views)d.warm=Object.fromEntries(Object.entries(views).filter(([k])=>k.startsWith("warm.")).map(([k,v])=>[k.slice(5),v]))
   if (views?.period) d.period = views.period;
   if (views?.metric)
