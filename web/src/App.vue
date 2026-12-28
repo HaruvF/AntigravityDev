@@ -310,6 +310,11 @@ const ghost = computed(
         ?.ex.map((x) => [x.name, x.sets]) || [],
     ),
 );
+function lastWork(name) {
+  return last.value
+    .get(name)
+    ?.sets.find((s) => s.done && !(s.t & 1) && s.r > 0);
+}
 const searches = computed(() => {
   const terms = text.value.toLowerCase().trim().split(/\s+/);
   const list = data.value.filter(
@@ -322,7 +327,14 @@ const searches = computed(() => {
       ),
   );
   return swap.value
-    ? replacements(list, workout.value, focus.value, lookup.value, last.value)
+    ? replacements(
+        list,
+        workout.value,
+        focus.value,
+        lookup.value,
+        last.value,
+        !text.value.trim() && group.value === "All",
+      )
     : list;
 });
 watch([text, group], () => (count.value = 35));
@@ -531,6 +543,23 @@ const suggested = computed(() =>
 const proposed = computed(() => {
   if (!chosen.value) return [];
   const h = load(top.value);
+  if (
+    swap.value &&
+    active.value &&
+    !warm.value &&
+    top.value !== "" &&
+    h >= 0 &&
+    h <= 5000
+  ) {
+    const past = suggested.value;
+    const usePast = past.length && weight(past[0].w) === +top.value;
+    return focus.value.sets
+      .filter((s) => !s.done)
+      .map((s, i) => {
+        const pick = usePast ? past[Math.min(i, past.length - 1)] : null;
+        return { w: pick?.w ?? h, r: pick?.r || s.r, t: pick?.t & ~32 || 0 };
+      });
+  }
   if (!Number.isFinite(h) || h < 0 || h > 5000 || top.value === "") return [];
   if (
     !warm.value &&
@@ -569,10 +598,8 @@ function apply() {
   if (active.value) item.sets = item.sets.map(prescribe);
   if (rebuild.value) focus.value.sets = item.sets;
   else if (swap.value) {
-    const i = workout.value.ex.indexOf(focus.value);
-    item.link = focus.value.link;
-    if (active.value) item.original = copy(focus.value.original || focus.value);
-    workout.value.ex.splice(i, 1, item);
+    if (!replacePending(workout.value, focus.value, item, active.value))
+      return message("Exercise changed. Reopen the picker.");
   } else workout.value.ex.push(item);
   modal.value = "";
   adding.value = false;
@@ -958,7 +985,14 @@ const modalTitle = computed(
       pin: "Featured lifts",
     })[modal.value],
 );
-import { source, fill, applyCount, effort, replacements } from "./session.js";
+import {
+  source,
+  fill,
+  applyCount,
+  effort,
+  replacements,
+  replacePending,
+} from "./session.js";
 const drops = [10, 12, 15, 20, 25],
   drop = ref(15),
   recovery = ref(false);
@@ -1407,7 +1441,7 @@ watch(page, () => window.scrollTo(0, 0));
               <h1>
                 {{
                   swap
-                    ? "Replace exercise"
+                    ? "Replace · " + focus.name
                     : adding
                       ? "Choose exercise"
                       : "Exercises"
@@ -1436,7 +1470,10 @@ watch(page, () => window.scrollTo(0, 0));
                 {{ g.toLowerCase() }}
               </button>
             </div>
-            <p>{{ searches.length }} exercises</p>
+            <p>
+              {{ swap && !text && group === "All" ? "Suggestions first · " : ""
+              }}{{ searches.length }} exercises
+            </p>
             <button
               v-for="x in searches.slice(0, count)"
               :key="x.name"
@@ -1445,7 +1482,11 @@ watch(page, () => window.scrollTo(0, 0));
             >
               <div>
                 <b>{{ x.name }}</b><small
-                  >{{ x.primary || x.group }} · {{ x.equipment }}</small
+                  >{{ x.primary || x.group }} · {{ x.equipment
+                  }}<template v-if="swap && lastWork(x.name)">
+                    · Last: {{ show(lastWork(x.name).w) }} ×
+                    {{ lastWork(x.name).r }}</template
+                  ></small
                 >
               </div>
               <Info v-if="adding" @click.stop="details(x.name)" /><ChevronRight
@@ -2464,12 +2505,14 @@ watch(page, () => window.scrollTo(0, 0));
             >
               Build warmup sets
             </button>
-            <button class="secondary" @click="pick(true)">
-              {{
-                active ? "Replace exercise (today only)" : "Replace exercise"
-              }}
-            </button>
           </template>
+          <button
+            v-if="focus.sets.some((s) => !s.done)"
+            class="secondary"
+            @click="pick(true)"
+          >
+            {{ active ? "Replace exercise (today only)" : "Replace exercise" }}
+          </button>
           <button
             class="secondary"
             v-if="focus.link || workout.ex.at(-1) !== focus"

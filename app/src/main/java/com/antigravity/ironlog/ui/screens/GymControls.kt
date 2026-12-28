@@ -37,7 +37,7 @@ internal fun ExerciseTools(
             if (compound && sets.none { it.isCompleted || it.tags and LiftingMath.BACKOFF != 0 }) action("Build warmup sets") { preview = true }
             action("Exercise notes", note)
             action("Form & muscles", inspect)
-            if (sets.none { it.isCompleted }) action("Replace exercise (today only)", swap)
+            if (sets.any { !it.isCompleted }) action("Replace exercise (today only)", swap)
             if (others.isNotEmpty() || group != null) action("Link superset") { link = true }
             up?.let { action("Move up", it) }
             down?.let { action("Move down", it) }

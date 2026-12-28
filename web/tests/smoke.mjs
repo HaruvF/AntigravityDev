@@ -192,6 +192,32 @@ try {
       await tap("Add to workout");
       await tap("Exercise options");
       await tap("Replace exercise (today only)");
+      await p.getByRole("searchbox").fill("barbell bench press medium");
+      await p.locator(".exercise").first().click();
+      await p.locator(".sheet .primary").click();
+      await tap("Exercise options");
+      await tap("Replace exercise (today only)");
+      const recommended = await p
+        .locator(".exercise b")
+        .evaluateAll((xs) => xs.slice(0, 7).map((x) => x.textContent));
+      assert.ok(
+        recommended.includes("Dumbbell Bench Press"),
+        recommended.join(", "),
+      );
+      await p
+        .getByText("Dumbbell Bench Press", { exact: true })
+        .first()
+        .click();
+      await p.locator(".sheet .primary").click();
+      await p.waitForTimeout(300);
+      await p.reload();
+      await visible("Dumbbell Bench Press");
+      assert.equal(
+        await p.getByLabel("Weight 1", { exact: true }).first().inputValue(),
+        "0",
+      );
+      await tap("Exercise options");
+      await tap("Replace exercise (today only)");
       await p.getByRole("searchbox").fill("leg curl");
       await p.locator(".exercise").first().click();
       await p.locator(".sheet .primary").click();

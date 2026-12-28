@@ -1,3 +1,4 @@
+import { recommended } from "./taxonomy.js";
 import { set, round, working } from "./core.js";
 export function source(x) {
   if (x.sets.some((s) => s.t & 4)) return;
@@ -67,10 +68,38 @@ export function effort(history) {
     recovery: high >= 4 && compared && !progress,
   };
 }
-export function replacements(list, workout, focus, lookup, last) {
-  const group = lookup.get(focus.name)?.group;
-  const rank = (x) => (last.has(x.name) ? 1 : 0) + (x.group === group ? 2 : 0);
-  return list
-    .filter((x) => !workout.ex.some((y) => y.name === x.name))
-    .sort((a, b) => rank(b) - rank(a));
+export function replacements(
+  list,
+  workout,
+  focus,
+  lookup,
+  last,
+  browse = true,
+) {
+  const choices = list.filter(
+    (x) =>
+      !workout.ex.some((y) => y.name.toLowerCase() === x.name.toLowerCase()),
+  );
+  const top = browse
+    ? recommended(choices, lookup.get(focus.name) || focus, last)
+    : [];
+  return [...top, ...choices.filter((x) => !top.includes(x))];
+}
+
+export function replacePending(workout, focus, item, active) {
+  const i = workout.ex.indexOf(focus);
+  if (i < 0 || workout.ex.some((x) => x.name === item.name)) return false;
+  const done = focus.sets.filter((s) => s.done);
+  if (active && done.length === focus.sets.length) return false;
+  item.link = focus.link;
+  if (active) {
+    item.original = focus.original || JSON.parse(JSON.stringify(focus));
+    if (done.length) {
+      const retained = { ...focus, sets: done, splitPart: true };
+      workout.ex.splice(i, 1, retained, item);
+      return true;
+    }
+  }
+  workout.ex.splice(i, 1, item);
+  return true;
 }

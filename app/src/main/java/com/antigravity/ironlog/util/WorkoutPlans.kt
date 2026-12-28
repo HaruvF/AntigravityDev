@@ -54,10 +54,11 @@ object WorkoutPlans {
     fun drafts(workout: WorkoutWithSets, source: WorkoutTemplateWithExercises? = null) =
         workout.sets
         .sortedWith(compareBy({ it.exerciseOrder }, { it.id }))
-        .groupBy { it.exerciseOrder to it.exerciseName }.values.map { rows ->
+        .groupBy { it.exerciseOrder to (if (source != null) it.originalExercise ?: it.exerciseName else it.exerciseName) }
+        .values.map { rows ->
             val first = rows.first()
             // Session-only replacements must never write the substitute's targets onto the original lift.
-            val original = first.originalExercise?.let { name ->
+            val original = rows.firstNotNullOfOrNull { it.originalExercise }?.let { name ->
                 source?.exercises?.firstOrNull { it.exerciseName == name }
             }
             if (original != null) {

@@ -88,7 +88,7 @@ export function clearEx(list) {
   }));
 }
 export function templateEx(w) {
-  return clearEx(w.ex.map((x) => x.original || x));
+  return clearEx(w.ex.filter((x) => !x.splitPart).map((x) => x.original || x));
 }
 export const prescribe = (s) => ({ ...s, targetReps: s.r });
 export function useGhost(s, g) {

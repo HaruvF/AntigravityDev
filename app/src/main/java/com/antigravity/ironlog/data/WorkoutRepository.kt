@@ -53,9 +53,9 @@ class WorkoutRepository(
             if (existing.isEmpty()) {
                 dao.insertCatalogExercises(bundled)
             } else {
-                val existingKeys = existing.map { ExerciseDeduplicator.canonicalKey(it.name) }.toHashSet()
+                val existingKeys = existing.map { it.name.lowercase() }.toHashSet()
                 val missing = bundled.filter { ex ->
-                    val k = ExerciseDeduplicator.canonicalKey(ex.name)
+                    val k = ex.name.lowercase()
                     k.isNotEmpty() && existingKeys.add(k)
                 }
                 if (missing.isNotEmpty()) {
@@ -72,7 +72,7 @@ class WorkoutRepository(
             }
         dao.clearImportedEquipmentTags()
         seedDefaultTemplatesIfMissing()
-        deduplicateExerciseDatabase()
+
     }
 
     private fun inferEquipmentFromName(name: String): String {
@@ -108,51 +108,15 @@ class WorkoutRepository(
         return dao.getCompletedHistoryCountForExercise(exerciseName) > 0
     }
 
-    /**
-     * Merges any duplicate exercises across the catalog, workout history, and templates
-     * (e.g. "Deadlift (Barbell)" -> "Barbell Deadlift", "Squats - With Bands" -> "Squat with Bands")
-     * without losing any logged sets or templates.
-     */
-    suspend fun deduplicateExerciseDatabase() {
-        val catalog = dao.getExerciseCatalogOnce()
-        if (catalog.isEmpty()) return
-
-        // 1. Merge duplicate rows inside exercise_catalog
-        val dupGroups = ExerciseDeduplicator.findDuplicateGroups(catalog)
-        for ((winner, duplicates) in dupGroups) {
-            for (dup in duplicates) {
-                if (!dup.name.equals(winner.name, ignoreCase = true)) {
-                    dao.renameExerciseInSets(dup.name, winner.name)
-                    dao.renameExerciseInTemplates(dup.name, winner.name)
-                }
-                dao.deleteCatalogExerciseById(dup.id)
-            }
-        }
-
-        // 2. Canonicalize any remaining set or template exercise names against the cleaned catalog
-        val cleanedCatalog = if (dupGroups.isNotEmpty()) dao.getExerciseCatalogOnce() else catalog
-        for (rawName in dao.getDistinctSetExerciseNames()) {
-            val canonical = ExerciseDeduplicator.resolveCanonicalName(rawName, cleanedCatalog)
-            if (canonical != rawName) {
-                dao.renameExerciseInSets(rawName, canonical)
-            }
-        }
-        for (rawName in dao.getDistinctTemplateExerciseNames()) {
-            val canonical = ExerciseDeduplicator.resolveCanonicalName(rawName, cleanedCatalog)
-            if (canonical != rawName) {
-                dao.renameExerciseInTemplates(rawName, canonical)
-            }
-        }
-    }
-
+    // Keep persisted identities stable. Suggestions deduplicate only their presentation.
     suspend fun syncExerciseDatabaseFromInternet(): Result<Int> {
         return ExerciseDbLoader.fetchOnlineExercises().map { fetched ->
             if (fetched.isNotEmpty()) {
                 val existing = dao.getExerciseCatalogOnce()
-                val existingKeys = existing.map { ExerciseDeduplicator.canonicalKey(it.name) }.toHashSet()
+                val existingKeys = existing.map { it.name.lowercase() }.toHashSet()
                 val uniqueFetched = mutableListOf<ExerciseCatalogEntity>()
                 for (item in fetched) {
-                    val key = ExerciseDeduplicator.canonicalKey(item.name)
+                    val key = item.name.lowercase()
                     if (key.isNotEmpty() && existingKeys.add(key)) {
                         uniqueFetched.add(item)
                     }
@@ -160,7 +124,7 @@ class WorkoutRepository(
                 if (uniqueFetched.isNotEmpty()) {
                     dao.insertCatalogExercises(uniqueFetched)
                 }
-                deduplicateExerciseDatabase()
+
                 uniqueFetched.size
             } else {
                 0
@@ -172,7 +136,7 @@ class WorkoutRepository(
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         val existingCatalog = dao.getExerciseCatalogOnce()
-        val resolved = ExerciseDeduplicator.resolveCanonicalName(trimmed, existingCatalog)
+        val resolved = trimmed
         // If an equivalent exercise already exists in the catalog, don't create a duplicate
         if (existingCatalog.any { it.name.equals(resolved, ignoreCase = true) }) {
             return
@@ -689,19 +653,11 @@ class WorkoutRepository(
             val existingTimestamps = dao.getAllWorkoutStartTimestamps().toHashSet()
             val newWorkouts = parsed.workouts
                 .filter { it.workout.startedAtEpochMs !in existingTimestamps }
-                .map { w ->
-                    w.copy(
-                        sets = w.sets.map { s ->
-                            val canonical = ExerciseDeduplicator.resolveCanonicalName(s.exerciseName, catalogList)
-                            if (canonical != s.exerciseName) s.copy(exerciseName = canonical) else s
-                        }
-                    )
-                }
 
-            val existingKeys = catalogList.map { ExerciseDeduplicator.canonicalKey(it.name) }.toHashSet()
+            val existingKeys = catalogList.map { it.name.lowercase() }.toHashSet()
             val newCatalogItems = parsed.discoveredExercises.mapNotNull { (rawName, group) ->
-                val canonical = ExerciseDeduplicator.resolveCanonicalName(rawName, catalogList)
-                val key = ExerciseDeduplicator.canonicalKey(canonical)
+                val canonical = rawName
+                val key = canonical.lowercase()
                 if (key.isEmpty() || !existingKeys.add(key)) {
                     null
                 } else {
@@ -724,7 +680,7 @@ class WorkoutRepository(
             } else {
                 0
             }
-            deduplicateExerciseDatabase()
+
             val insertedSets = newWorkouts.sumOf { it.sets.size }
             insertedWorkouts to insertedSets
         }
@@ -744,7 +700,7 @@ class WorkoutRepository(
         return BackupManager.importFromJson(rawJson).map { workouts ->
             require(workouts.isNotEmpty() && workouts.count { it.workout.finishedAtEpochMs == null } <= 1)
             dao.replaceAllWorkouts(workouts)
-            deduplicateExerciseDatabase()
+
             workouts.size
         }
     }

@@ -106,13 +106,26 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         }
     }
 
-    fun swap(set: ExerciseSetEntity, name: String, muscle: String) = edit(set) { all, s ->
-        if (all.any { it.exerciseName.equals(name, true) }) { notify("Already in this workout"); return@edit }
-        val rows = all.filter { it.exerciseName == s.exerciseName }
-        if (rows.any { it.isCompleted }) { notify("Swap before completing a set."); return@edit }
-        val past = dao.replacementHistory(name)
-        WorkoutPlans.replace(rows, name, muscle, past).forEach { dao.updateSet(it) }
+    fun swap(set: ExerciseSetEntity, name: String, muscle: String) = scope.launch {
+        replacePending(set, name, muscle)?.let(notify)
     }
+
+    internal suspend fun replacePending(set: ExerciseSetEntity, name: String, muscle: String): String? =
+        db.withTransaction {
+            val session = dao.getWorkout(set.workoutId)
+            val anchor = session.sets.firstOrNull { it.id == set.id }
+            if (session.workout.finishedAtEpochMs != null || anchor?.exerciseName != set.exerciseName)
+                return@withTransaction "Exercise changed. Reopen the picker."
+            if (session.sets.any { it.exerciseName.equals(name, true) }) return@withTransaction "Already in this workout"
+            val pending = session.sets.filter { !it.isCompleted && it.exerciseName == set.exerciseName }
+            if (pending.isEmpty()) return@withTransaction "No remaining sets"
+            val entry = dao.getExerciseCatalogOnce().firstOrNull { it.name.equals(name, true) }
+                ?: ExerciseCatalogEntity(name=name, muscleGroup=muscle, equipment="custom", isCustom=true)
+                    .also { dao.upsertCatalogExercise(it) }
+            val past = dao.replacementHistory(entry.name)
+            WorkoutPlans.replace(pending, entry.name, entry.muscleGroup, past).forEach { dao.updateSet(it) }
+            null
+        }
 
     fun link(set: ExerciseSetEntity, other: String?) = edit(set) { all, s ->
         val otherGroup = all.firstOrNull { it.exerciseName == other }?.supersetGroupId

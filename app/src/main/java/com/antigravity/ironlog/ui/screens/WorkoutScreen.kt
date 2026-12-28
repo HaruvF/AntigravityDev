@@ -2372,7 +2372,9 @@ private fun ActiveWorkoutContent(
     if (showExerciseSheet) {
         ExercisePickerSheet(
             replacing = swapSet != null,
-            preferred = swapSet?.muscleGroup,
+            source = swapSet,
+            previous = personalRecords.associateBy { it.exerciseName },
+            unit = weightUnit,
             excluded = groupedExercises.map { it.first }.toSet(),
             catalog = exerciseCatalog,
             performedKeys = remember(personalRecords) {
@@ -3352,7 +3354,8 @@ private fun LiveInlineRestTimerBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExercisePickerSheet(
-    replacing: Boolean, preferred: String?, excluded: Set<String>,
+    replacing: Boolean, source: ExerciseSetEntity?, excluded: Set<String>,
+    previous: Map<String, ExercisePersonalRecord>, unit: WeightUnit,
     catalog: List<ExerciseCatalogEntity>,
     performedKeys: Set<String>,
     onDismiss: () -> Unit,
@@ -3365,10 +3368,17 @@ private fun ExercisePickerSheet(
     var showCustomDialog by remember { mutableStateOf(false) }
 
     val results = rememberCatalogResults(catalog, performedKeys, searchQuery, selectedGroup)
-    val filtered = remember(results, preferred, replacing, excluded, performedKeys) {
-        if (!replacing) results.take(80) else results.filterNot { it.name in excluded }.sortedByDescending {
-            it.muscleGroup == preferred
-        }.take(80)
+    val recommended = remember(catalog, source, previous, excluded) {
+        if (source == null) emptyList() else {
+            val origin = catalog.firstOrNull { it.name.equals(source.exerciseName, true) }
+                ?: ExerciseCatalogEntity(name=source.exerciseName, muscleGroup=source.muscleGroup)
+            com.antigravity.ironlog.util.ExerciseTaxonomy.rank(origin,
+                catalog.filterNot { it.name in excluded }, previous.keys)
+        }
+    }
+    val top = if (searchQuery.isBlank() && selectedGroup == null) recommended else emptyList()
+    val filtered = remember(results, top, replacing, excluded) {
+        if (!replacing) results.take(80) else top + results.filterNot { it.name in excluded || it in top }
     }
 
     val pickerListState = rememberLazyListState()
@@ -3392,7 +3402,7 @@ private fun ExercisePickerSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(if (replacing) "REPLACE EXERCISE" else "ADD EXERCISE", style = MaterialTheme.typography.titleLarge)
+                    Text(if (replacing) "Replace · ${source?.exerciseName}" else "ADD EXERCISE", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         text = "${catalog.size} lifts loaded",
                         style = MaterialTheme.typography.labelSmall,
@@ -3472,7 +3482,9 @@ private fun ExercisePickerSheet(
                     }
                 }
 
-                items(filtered, key = { it.id }) { exercise ->
+                itemsIndexed(filtered, key = { _, item -> item.id }) { index, exercise ->
+                    if (top.isNotEmpty() && (index == 0 || index == top.size))
+                        Text(if (index == 0) "Recommended" else "All exercises", style = MaterialTheme.typography.labelMedium)
                     val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
                     val isPerformed = com.antigravity.ironlog.util.ExerciseDeduplicator.canonicalKey(exercise.name) in performedKeys
                     val cleanEquip = exercise.equipment.takeUnless { it.contains("import", ignoreCase = true) || it.isBlank() }
@@ -3516,7 +3528,9 @@ private fun ExercisePickerSheet(
                                 text = buildString {
                                     append(group.displayName)
                                     if (cleanEquip != null) append(" • $cleanEquip")
-                                    append(" • ${exercise.metValue} MET")
+                                    val last = previous[exercise.name]
+                                    if (index < top.size && last != null) append(" • Last: ${unit.format(last.lastWeightKg)} × ${last.lastReps}")
+                                    else append(" • ${exercise.metValue} MET")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = com.antigravity.ironlog.ui.theme.liftAccent(Color(group.accentHex))

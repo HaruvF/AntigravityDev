@@ -80,3 +80,33 @@ test("replacement prioritizes the replaced exercise over the preceding one", () 
     [fly, row, curl],
   );
 });
+
+import { replacePending } from "../src/session.js";
+import { templateEx } from "../src/core.js";
+test("partial replacements preserve attribution, surrounding lifts and plan through reload", () => {
+  const original = {
+    name: "Barbell Bench Press - Medium Grip",
+    sets: [done(100), set(100)],
+  };
+  const w = {
+    ex: [
+      { name: "Row", sets: [set(20)] },
+      original,
+      { name: "Z", sets: [set(0)] },
+    ],
+  };
+  const sub = { name: "DB Bench Press", sets: [set(42.5)] };
+  assert.ok(replacePending(w, original, sub, true));
+  assert.ok(replacePending(w, sub, { name: "Custom", sets: [set(0)] }, true));
+  assert.equal(w.ex[1].sets[0].w, 100);
+  assert.deepEqual(
+    w.ex.map((x) => x.name),
+    ["Row", original.name, "Custom", "Z"],
+  );
+  const plan = templateEx(JSON.parse(JSON.stringify(w)));
+  assert.deepEqual(
+    plan.map((x) => x.name),
+    ["Row", original.name, "Z"],
+  );
+  assert.equal(plan[1].sets.length, 2);
+});
