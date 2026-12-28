@@ -387,6 +387,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.HISTORY_CHARTS -> HistoryChartsScreen(
+                                catalog=exerciseCatalog,phase=preferences.calorieGoalMode.name,
                                 weightLogs = weightLogs,
                                 measurements = bodyMeasurements,
                                 workouts = completedWorkouts,

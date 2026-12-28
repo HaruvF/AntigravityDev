@@ -79,6 +79,7 @@ import cues from "./cues.json";
 import { energy, coachPlan, phases, replacementSets } from "./native";
 import { importCsv, liftTrend } from "./history";
 import { phaseWeeks, streak } from "./core";
+import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
 import Anatomy from "./Anatomy.vue";
 const props = defineProps(["saved"]);
@@ -2266,6 +2267,7 @@ watch(page, () => window.scrollTo(0, 0));
       >
 
       <template v-else-if="tab === 'History'">
+<ComparePeriods :d="d" :today="today" :lookup="lookup" :show="show"/>
         <button class="sub accent" @click="chooseFile('csv')">
           <Upload />CSV Import
         </button>
