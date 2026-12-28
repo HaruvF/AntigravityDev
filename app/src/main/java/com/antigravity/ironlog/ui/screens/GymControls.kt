@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.antigravity.ironlog.data.local.*
 import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.util.LiftingMath
+import com.antigravity.ironlog.util.TrainingTools
 import com.antigravity.ironlog.viewmodel.GymActions
 
 internal val LocalGym = staticCompositionLocalOf<GymActions> { error("Missing workout actions") }
@@ -35,7 +36,7 @@ internal fun ExerciseTools(
             @Composable fun action(label: String, click: () -> Unit) {
                 DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; click() })
             }
-            if (compound && sets.none { it.isCompleted || it.tags and LiftingMath.BACKOFF != 0 }) action("Build warmup sets") { preview = true }
+            if (sets.any { !it.isCompleted && !it.isWarmup && it.weightKg>0 } && !LiftingMath.assisted(first.exerciseName)) action("Build warmup sets") { preview = true }
             if(barbell)action("Plate calculator"){loading=true}
             action("Exercise notes", note)
             action("Form & muscles", inspect)
@@ -47,14 +48,7 @@ internal fun ExerciseTools(
         }
     }
     if(loading) PlateDialog(sets,unit){loading=false}
-    if (preview) {
-        val before = remember { sets.sortedBy { it.setNumber } }
-        val work = before.firstOrNull { !it.isWarmup } ?: before.first()
-        WarmupPreview(work.weightKg, unit, barbell, false, { preview = false }) {
-            gym.warmup(before, it)
-            preview = false
-        }
-    }
+    if(preview) WarmupSheet(sets,unit,barbell,compound){preview=false}
     if (link) AlertDialog(onDismissRequest = { link = false }, title = { Text("Link superset") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             others.forEach { name -> TextButton(onClick = { gym.link(first, name); link = false }) { Text(name) } }
@@ -163,4 +157,30 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
             }
         }
     },confirmButton={TextButton(close){Text("Done")}})
+}
+
+@Composable private fun WarmupSheet(sets:List<ExerciseSetEntity>,unit:WeightUnit,bar:Boolean,compound:Boolean,close:()->Unit){
+    val gym=LocalGym.current
+    val prefs by gym.equipment.collectAsState()
+    val before=remember(sets){sets.sortedBy { it.setNumber }}
+    val work=before.firstOrNull { !it.isWarmup && !it.isCompleted } ?: return
+    val (saved,save)=viewPreference("warm."+work.exerciseName)
+    var spec by remember(work.id){mutableStateOf(saved.ifBlank {
+        if(compound)TrainingTools.preference(work.exerciseName,gym.history.value,gym.active.value) else TrainingTools.presets.getValue("Minimal")
+    })}
+    val plan by rememberResult<List<Pair<Double,Int>>>(emptyList(),spec,before,prefs,bar){TrainingTools.warmup(spec,work.weightKg,prefs,bar,before)}
+    val valid=before.dropWhile { it.id!=work.id }.none { it.isCompleted }
+    AlertDialog(onDismissRequest=close,title={Text("Warm up to "+unit.format(work.weightKg))},text={
+        Column(Modifier.verticalScroll(rememberScrollState())){
+            Row(Modifier.horizontalScroll(rememberScrollState())){
+                TrainingTools.presets.forEach { (label,value)->TextButton({spec=value}){Text(label)} }
+            }
+            OutlinedTextField(spec,{spec=it},label={Text("Custom · % × reps (43x5,75x2)")})
+            plan.forEach { (kg,reps)->Text(unit.format(kg)+" × "+reps) }
+            if(plan.isEmpty() || !valid)Text("No suitable insertions")
+            TextButton({save(spec)},enabled=plan.isNotEmpty()){Text(if(saved==spec)"Saved for this exercise" else "Save for this exercise")}
+            if(before.any(TrainingTools::generated))TextButton({gym.warmup(before,emptyList());close()},enabled=valid){Text("Remove generated warmups")}
+        }
+    },confirmButton={TextButton({gym.warmup(before,plan);close()},enabled=plan.isNotEmpty()&&valid){Text("Apply")}},
+        dismissButton={TextButton(close){Text("Cancel")}})
 }

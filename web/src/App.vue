@@ -84,6 +84,7 @@ import RotationEditor from "./RotationEditor.vue";
 import { at, planned, nextPlan } from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
+import WarmupTool from "./WarmupTool.vue"
 import PlateTool from "./PlateTool.vue"
 import {barbell} from "./loading.js"
 import Collection from "./Collection.vue"
@@ -783,6 +784,7 @@ function toggleTag(bit) {
   if (s.done) refreshRecords(d.value);
 }
 function update(s, k, v) {
+  s.t &= ~128
   s.manualTarget = true;
   if (!Number.isFinite(+v) || +v < 0) {
     s[k] = 0;
@@ -2968,18 +2970,7 @@ watch(page, () => window.scrollTo(0, 0));
           <button class="secondary" @click="details(focus.name)">
             View form cues
           </button>
-          <template v-if="!focus.sets.some((s) => s.done)">
-            <button
-              class="secondary"
-              v-if="
-                lookup.get(focus.name)?.compound &&
-                !focus.sets.some((s) => s.t & 4)
-              "
-              @click="setup(lookup.get(focus.name), true)"
-            >
-              Build warmup sets
-            </button>
-          </template>
+          <WarmupTool v-if="active" :x="focus" :d="d" :lookup="lookup" :show="show" @close="modal=''"/>
           <button
             v-if="focus.sets.some((s) => !s.done)"
             class="secondary"

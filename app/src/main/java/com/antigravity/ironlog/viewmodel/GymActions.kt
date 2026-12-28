@@ -3,13 +3,14 @@ package com.antigravity.ironlog.viewmodel
 import androidx.room.withTransaction
 import com.antigravity.ironlog.data.local.*
 import com.antigravity.ironlog.util.WorkoutPlans
+import com.antigravity.ironlog.util.TrainingTools
 import com.antigravity.ironlog.util.LiftingMath
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
 
 class GymActions(private val db: IronLogDatabase, private val scope: CoroutineScope,
-    active: StateFlow<WorkoutWithSets?>, history: StateFlow<List<WorkoutWithSets>>,
+    val active: StateFlow<WorkoutWithSets?>, val history: StateFlow<List<WorkoutWithSets>>,
     private val notify: (String) -> Unit) {
     private val dao = db.workoutDao()
     val equipment = dao.equipment().map { it ?: Equipment() }.stateIn(scope, SharingStarted.Eagerly, Equipment())
@@ -36,7 +37,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     }
 
     suspend fun editValues(id: Long, weight: Double, reps: Int) = db.withTransaction {
-        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps, manualTarget = true)) }
+        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps, manualTarget = true,tags=it.tags and TrainingTools.GENERATED.inv())) }
     }
 
     suspend fun rateFinished(id: Long, rpe: Double) = db.withTransaction {
@@ -87,21 +88,24 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
             (s.tags and LiftingMath.ROLE.inv()) or selected
         } else s.tags xor bit
         val setDefault = bit == LiftingMath.TOP && tags and bit != 0 && !s.isCompleted && s.reps <= 0
-        saveRated(s.copy(tags = tags, manualTarget = true, reps = if (setDefault) 5 else s.reps))
+        saveRated(s.copy(tags = tags and TrainingTools.GENERATED.inv(), manualTarget = true, reps = if (setDefault) 5 else s.reps))
     }
 
-    fun warmup(before: List<ExerciseSetEntity>, plan: List<com.antigravity.ironlog.data.model.TemplateSetPlan>) =
-        edit(before.first()) { all, s ->
-            val rows = all.filter { it.exerciseName == s.exerciseName && it.exerciseOrder == s.exerciseOrder }
-            if (plan.isEmpty() || rows.sortedBy { it.setNumber } != before || rows.any { it.isCompleted }) {
-                notify("Sets changed. Review the exercise before building warmups.")
-                return@edit
+    fun warmup(before:List<ExerciseSetEntity>,plan:List<Pair<Double,Int>>) =
+        edit(before.first()) { all,s ->
+            val rows=all.filter { it.exerciseName==s.exerciseName && it.exerciseOrder==s.exerciseOrder }.sortedBy { it.setNumber }
+            if(rows!=before){notify("Sets changed. Review warmups again.");return@edit}
+            val keep=rows.filterNot(TrainingTools::generated)
+            val work=keep.firstOrNull { !it.isWarmup && !it.isCompleted } ?: return@edit
+            val index=keep.indexOf(work)
+            if(keep.drop(index).any { it.isCompleted } || plan.any { it.first<=0 || it.first>=work.weightKg || it.second !in 1..20 })return@edit
+            rows.filter(TrainingTools::generated).forEach { dao.deleteSetById(it.id) }
+            val added=plan.map { (kg,reps)-> work.copy(id=0,weightKg=kg,reps=reps,targetReps=reps,manualTarget=true,
+                tags=LiftingMath.WARMUP or TrainingTools.GENERATED,rpe=null,isPr=false,prMask=0,prDelta=0.0,completedAtEpochMs=null) }
+            (keep.take(index)+added+keep.drop(index)).forEachIndexed { i,row->
+                if(row.id==0L)dao.insertSet(row.copy(setNumber=i+1))
+                else if(!row.isCompleted && row.setNumber!=i+1)dao.updateSet(row.copy(setNumber=i+1))
             }
-            rows.forEach { dao.deleteSetById(it.id) }
-            dao.insertSets(plan.mapIndexed { i, p ->
-                s.copy(id = 0, manualTarget = true, setNumber = i + 1, weightKg = p.weightKg, reps = p.reps, targetReps = p.reps, tags = p.tags,
-                    rpe = null, isPr = false, prMask = 0, prDelta = 0.0)
-            })
         }
 
     fun backoff(set: ExerciseSetEntity, kg: Double, reps: Int?, count: Int?) = edit(set) { all, s ->

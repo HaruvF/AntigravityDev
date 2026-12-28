@@ -36,3 +36,24 @@ export function barbell(x,lookup){
  const kind=lookup.get(x.name)?.equipment
  return kind==="barbell"||(!kind||kind==="Custom")&&/barbell|^(bench press|squat|deadlift)$/i.test(x.name)
 }
+
+export const presets={Minimal:"40x5,75x2",Standard:"15x8,43x5,64x3,79x2,89x1",Extended:"12x8,30x6,46x5,60x3,73x2,84x1,91x1"}
+export const generated=s=>!s.done&&(s.t&129)===129
+export function warmup(d,x,spec,bar){
+ const target=x.sets.find(s=>!s.done&&!(s.t&1))?.w
+ if(!target||target>3000||spec.length>150||spec.split(",").length>12)return []
+ const floor=Math.max(0,...x.sets.filter(s=>s.done||s.t&1&&!generated(s)).map(s=>s.w))
+ const seen=new Set(),rows=[]
+ for(const part of spec.split(",")){
+ const [pct,r,...other]=part.split("x").map(Number)
+ if(other.length||!(pct>=0&&pct<100&&r>=1&&r<=20&&Number.isInteger(r)))return []
+ const raw=pct*target/100,w=bar?plates(d,raw,[],true)?.total:Math.round(raw/d.step)*d.step
+ if(w>floor+.001&&w<target-.001&&!seen.has(w)){seen.add(w);rows.push({w,r,t:129,done:false,targetReps:r,manualTarget:true})}
+ }
+ return rows.sort((a,b)=>a.w-b.w)
+}
+export function applyWarmup(x,rows){
+ const kept=x.sets.filter(s=>!generated(s)),i=kept.findIndex(s=>!s.done&&!(s.t&1))
+ if(i<0||kept.slice(i).some(s=>s.done)||rows.some(s=>s.w>=kept[i].w))return false
+ kept.splice(i,0,...rows);x.sets=kept;return true
+}

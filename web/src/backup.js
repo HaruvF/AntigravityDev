@@ -209,6 +209,7 @@ export function restore(raw) {
         .filter(([k, v]) => k.startsWith("target.") && +v > 0)
         .map(([k, v]) => [k.slice(7), +v]),
     );
+  if(views)d.warm=Object.fromEntries(Object.entries(views).filter(([k])=>k.startsWith("warm.")).map(([k,v])=>[k.slice(5),v]))
   if (views?.period) d.period = views.period;
   if (views?.metric)
     d.metric = views.metric === "Total" ? "total" : views.metric;
