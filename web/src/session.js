@@ -16,7 +16,7 @@ export function fill(x, s, drop, step) {
   for (let i = 0; i < count; i++) {
     const t = pending[i];
     if (t)
-      Object.assign(t, { w, t: (t.t & ~7) | 4, targetReps: t.r, rpe: null });
+      Object.assign(t, { w, t: (t.t & ~71) | 4, targetReps: t.r, rpe: null });
     else x.sets.push({ ...set(w, s.r, 4), targetReps: s.r });
   }
 }

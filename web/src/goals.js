@@ -39,23 +39,43 @@ export function saveGoals(d, { months, slots, due }, now = new Date()) {
 }
 
 export function summary(d, stats, today) {
- const logs=d.logs.filter(l=>l.day<=today && Number.isFinite(l.w)&& l.w>0).sort((a,b)=>b.day.localeCompare(a.day))
- const w=logs[0]?.w
- const diff=(a,b)=>(Date.parse(a)-Date.parse(b))/86400000
- const old=w && diff(today,logs[0].day)<=2 && logs.filter(l=>Math.abs(diff(logs[0].day,l.day)-30)<=2).sort((a,b)=>Math.abs(diff(logs[0].day,a.day)-30)-Math.abs(diff(logs[0].day,b.day)-30))[0]
- const keys=['bench press','squat','deadlift']
- const sum=a=>a.length===3&&a.every(x=>x>0&&Number.isFinite(x))?a.reduce((a,b)=>a+b):null
- const standard=d.pinned.length===3&&keys.every(k=>d.pinned.map(key).includes(k))
- const total=standard?sum(keys.map(k=>stats.best[k]?.w)):null
- const goals=readGoals(d).slots
- const target=total&&sum(keys.map(k=>goals.find(g=>key(g.name)===k)?.target))
- const e=sum(keys.map(k=>stats.current[k]))
- const female=d.android?.equipment?.female
- let dots=null
- if(e&&w&&female!=null){
- const b=Math.max(40,Math.min(w,female?150:210))
- const coefficients=female?[-.0000010706,.0005158568,-.1126655495,13.6175032,-57.96288]:[-.000001093,.0007391293,-.1918759221,24.0900756,-307.75076]
- dots=Math.round(500*e/coefficients.reduce((a,c)=>a*b+c))
- }
- return {w,delta:old?w-old.w:null,total,target,dots}
+  const logs = d.logs
+    .filter((l) => l.day <= today && Number.isFinite(l.w) && l.w > 0)
+    .sort((a, b) => b.day.localeCompare(a.day));
+  const w = logs[0]?.w;
+  const diff = (a, b) => (Date.parse(a) - Date.parse(b)) / 86400000;
+  const old =
+    w &&
+    diff(today, logs[0].day) <= 2 &&
+    logs
+      .filter((l) => Math.abs(diff(logs[0].day, l.day) - 30) <= 2)
+      .sort(
+        (a, b) =>
+          Math.abs(diff(logs[0].day, a.day) - 30) -
+          Math.abs(diff(logs[0].day, b.day) - 30),
+      )[0];
+  const keys = ["bench press", "squat", "deadlift"];
+  const sum = (a) =>
+    a.length === 3 && a.every((x) => x > 0 && Number.isFinite(x))
+      ? a.reduce((a, b) => a + b)
+      : null;
+  const standard =
+    d.pinned.length === 3 && keys.every((k) => d.pinned.map(key).includes(k));
+  const total = standard ? sum(keys.map((k) => stats.best[k]?.w)) : null;
+  const goals = readGoals(d).slots;
+  const target =
+    total && sum(keys.map((k) => goals.find((g) => key(g.name) === k)?.target));
+  const e = sum(keys.map((k) => stats.current[k]));
+  const female =
+    d.android?.equipment?.female ??
+    (["Male", "Female"].includes(d.sex) ? d.sex === "Female" : null);
+  let dots = null;
+  if (e && w && female != null) {
+    const b = Math.max(40, Math.min(w, female ? 150 : 210));
+    const coefficients = female
+      ? [-0.0000010706, 0.0005158568, -0.1126655495, 13.6175032, -57.96288]
+      : [-0.000001093, 0.0007391293, -0.1918759221, 24.0900756, -307.75076];
+    dots = Math.round((500 * e) / coefficients.reduce((a, c) => a * b + c));
+  }
+  return { w, delta: old ? w - old.w : null, total, target, dots };
 }

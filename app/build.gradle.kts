@@ -25,6 +25,7 @@ val checkUpdateKey by tasks.registering {
 }
 
 android {
+    testOptions.unitTests.isIncludeAndroidResources = true
     namespace = "com.antigravity.ironlog"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
@@ -34,8 +35,8 @@ android {
         manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = 26
         targetSdk = 35
-        versionCode = 35
-        versionName = "2.9.0"
+        versionCode = 36
+        versionName = "2.10.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

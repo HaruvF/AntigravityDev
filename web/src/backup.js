@@ -72,7 +72,7 @@ function parsePlans(row) {
     .filter(Boolean)
     .map((p) => {
       const [r, w, t] = p.split(":");
-      return set(+w, +r, { w: 1, b: 4, t: 2 }[t] || 0);
+      return set(+w, +r, { w: 1, b: 4, t: 2, d: 68 }[t] || 0);
     });
   return plans.length
     ? plans

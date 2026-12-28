@@ -4,7 +4,8 @@ import {
   targetFor,
   applyRecommendation,
 } from "./progression.js";
-import {max} from "./core.js"; import { summary as bioSummary,readGoals, saveGoals } from "./goals.js";
+import { max } from "./core.js";
+import { summary as bioSummary, readGoals, saveGoals } from "./goals.js";
 import { useExerciseOrder } from "./order.js";
 import { colors, cyberPalette } from "./palette.js";
 import { computed, ref, watch, nextTick, onMounted } from "vue";
@@ -62,7 +63,8 @@ import {
   profile,
   refreshRecords,
   prescribe,
-  useGhost,references,
+  useGhost,
+  references,
   key,
   trophies,
   unlock,
@@ -221,13 +223,13 @@ function reorderPlan(p, n) {
     j = a.indexOf(other);
   [a[i], a[j]] = [a[j], a[i]];
 }
-function renameFolder(f){
-const n=prompt('Rename folder',f)?.trim()
-if(!n||n===f)return
-if(folders.value.includes(n))return message('Choose a unique name.')
-d.value.folders=folders.value.map(x=>x===f?n:x)
-for(const p of routines(f))p.folder=n
-opened.value=opened.value.map(x=>x===f?n:x)
+function renameFolder(f) {
+  const n = prompt("Rename folder", f)?.trim();
+  if (!n || n === f) return;
+  if (folders.value.includes(n)) return message("Choose a unique name.");
+  d.value.folders = folders.value.map((x) => (x === f ? n : x));
+  for (const p of routines(f)) p.folder = n;
+  opened.value = opened.value.map((x) => (x === f ? n : x));
 }
 function erase(f) {
   if (!confirm("Delete folder " + f + "? Routines will move to Uncategorized."))
@@ -339,8 +341,14 @@ const earned = computed(() =>
   achieved.value.filter(([n]) => d.value.unlocks[n]),
 );
 
-const medal=ref(null), showcase=computed(()=>{const pins=(d.value.medals||[]).map(n=>earned.value.find(t=>t[0]===n)).filter(Boolean);return (pins.length?pins:earned.value).slice(0,3)})
-const baseUrl=import.meta.env.BASE_URL
+const medal = ref(null),
+  showcase = computed(() => {
+    const pins = (d.value.medals || [])
+      .map((n) => earned.value.find((t) => t[0] === n))
+      .filter(Boolean);
+    return (pins.length ? pins : earned.value).slice(0, 3);
+  });
+const baseUrl = import.meta.env.BASE_URL;
 const big = ["Bench press", "Deadlift", "Squat"];
 const data = computed(() => [...d.value.custom, ...catalog]),
   lookup = computed(() => new Map(data.value.map((x) => [x.name, x])));
@@ -354,10 +362,17 @@ const last = computed(() => {
     for (const x of w.ex) if (!m.has(x.name)) m.set(x.name, x);
   return m;
 });
-const comparisons=computed(()=>new Map((workout.value?.ex||[]).map(x=>[x,references(d.value.history,x)])))
-const prior=(x,i)=>comparisons.value.get(x)?.[i]
-const sessionSets=computed(()=>workout.value?.ex.flatMap(x=>x.sets)||[])
-const logged=computed(()=>sessionSets.value.filter(s=>s.done).length)
+const comparisons = computed(
+  () =>
+    new Map(
+      (workout.value?.ex || []).map((x) => [x, references(d.value.history, x)]),
+    ),
+);
+const prior = (x, i) => comparisons.value.get(x)?.[i];
+const sessionSets = computed(
+  () => workout.value?.ex.flatMap((x) => x.sets) || [],
+);
+const logged = computed(() => sessionSets.value.filter((s) => s.done).length);
 function lastWork(name) {
   return last.value
     .get(name)
@@ -604,7 +619,7 @@ const proposed = computed(() => {
     return focus.value.sets
       .filter((s) => !s.done)
       .map((s) => {
-        const role = s.t & 31;
+        const role = s.t & 95;
         if (manual) return { w: role & 5 ? 0 : h, r: s.r, t: role };
         const prior = replacementSets(d.value.history, chosen.value.name, role);
         const index = slots.get(role) || 0;
@@ -695,8 +710,10 @@ function tag(s) {
 function toggleTag(bit) {
   const s = currentSet.value;
   s.manualTarget = true;
-  if (s.t & bit) s.t ^= bit;
-  else s.t = (bit < 8 ? s.t & ~7 : s.t) | bit;
+  if (bit < 8 || bit === 64) {
+    const previous = s.t & 64 ? 64 : s.t & 7;
+    s.t = (s.t & ~71) | (previous === bit ? 0 : bit === 64 ? 68 : bit);
+  } else s.t ^= bit;
   if (!s.done && bit === 2 && s.t & 2 && !s.r) s.r = 5;
   if (s.done) refreshRecords(d.value);
 }
@@ -716,10 +733,10 @@ function rest(seconds) {
   w.pause = 0;
 }
 function adjustRest(delta) {
-const w=d.value.active
-const next=Math.max(0,remaining.value+delta)
-if(w.pause&&next)w.pause=next
-else rest(next)
+  const w = d.value.active;
+  const next = Math.max(0, remaining.value + delta);
+  if (w.pause && next) w.pause = next;
+  else rest(next);
 }
 function pause() {
   const w = d.value.active;
@@ -818,15 +835,31 @@ onMounted(() => {
 });
 function complete(x, s, i) {
   dismissRest();
-  if(!s.done && x.sets.every(t=>t===s||t.done)){
-    x.expanded=true
-    const collapse=()=>{
-      if(!d.value.active?.ex.includes(x)||!finished(x)||!x.expanded||x.manualOpen)return
-      if(modal.value||document.activeElement?.matches('input,textarea,select')){setTimeout(collapse,350);return}
-      x.expanded=false
-    }
-    setTimeout(collapse,350)
-  }else if(s.done){x.expanded=false; x.manualOpen=false}
+  if (!s.done && x.sets.every((t) => t === s || t.done)) {
+    x.manualOpen = false;
+    x.expanded = true;
+    const collapse = () => {
+      if (
+        !d.value.active?.ex.includes(x) ||
+        !finished(x) ||
+        !x.expanded ||
+        x.manualOpen
+      )
+        return;
+      if (
+        modal.value ||
+        document.activeElement?.matches("input,textarea,select")
+      ) {
+        setTimeout(collapse, 350);
+        return;
+      }
+      x.expanded = false;
+    };
+    setTimeout(collapse, 350);
+  } else if (s.done) {
+    x.expanded = false;
+    x.manualOpen = false;
+  }
   if (s.done) {
     s.done = false;
     delete s.completedAt;
@@ -851,7 +884,11 @@ function complete(x, s, i) {
   ) {
     s.timerId = id();
     workout.value.timerId = s.timerId;
-    rest(s.restOverride>=5&&s.restOverride<=600?s.restOverride:(x.rest ?? d.value.rest));
+    rest(
+      s.restOverride >= 5 && s.restOverride <= 600
+        ? s.restOverride
+        : (x.rest ?? d.value.rest),
+    );
   } else rest(0);
 }
 function finish() {
@@ -1044,13 +1081,28 @@ async function importFile(e) {
   }
 }
 const goals = computed(() => readGoals(d.value));
-const snapshot=computed(()=>bioSummary(d.value,stats.value,today.value))
-const selectedLift=ref(null)
-const short=n=>({"bench press":"Bench Press",squat:"Squat",deadlift:"Deadlift"})[key(n)]||n
+const snapshot = computed(() => bioSummary(d.value, stats.value, today.value));
+function bestDate(g) {
+  const found = d.value.history.find((w) =>
+    working(w).some(
+      (s) =>
+        !(s.t & 24) &&
+        s.name === g.best.name &&
+        s.w === g.best.w &&
+        s.r === g.best.r,
+    ),
+  );
+  return found ? day(found.start) : "";
+}
+const selectedLift = ref(null);
+const short = (n) =>
+  ({ "bench press": "Bench Press", squat: "Squat", deadlift: "Deadlift" })[
+    key(n)
+  ] || n;
 const goalRows = computed(() => {
   const pinned = d.value.pinned;
   const active = goals.value.slots.filter((g) => g.target > 0);
-  return pinned.slice(0,3).map((name)=>({
+  return pinned.slice(0, 3).map((name) => ({
     name,
     best: stats.value.best[key(name)],
     target: active.find((g) => key(g.name) === key(name))?.target,
@@ -1074,8 +1126,11 @@ function submitGoals() {
 const modalTitle = computed(
   () =>
     ({
-      manageFolder:folder.value, routineActions:planView.value?.name,backoffs: "Fill backoffs",
-      workoutMenu:"Workout options",rest: "Exercise rest",
+      manageFolder: folder.value,
+      routineActions: planView.value?.name,
+      backoffs: "Fill backoffs",
+      workoutMenu: "Workout options",
+      rest: "Exercise rest",
       quick: "Start workout",
       folder: "Create folder",
       move: "Move routine",
@@ -1087,7 +1142,11 @@ const modalTitle = computed(
       custom: "Custom exercise",
       exercise: "Exercise options",
       schedule: "Training calendar",
-      medals:"Choose up to three trophies",medal:medal.value?.[0], pin: "Featured lifts", lift: selectedLift.value?.best?.name || selectedLift.value?.name, account:"Profile",
+      medals: "Choose up to three trophies",
+      medal: medal.value?.[0],
+      pin: "Featured lifts",
+      lift: selectedLift.value?.best?.name || selectedLift.value?.name,
+      account: "Profile",
       goals: "Lift goals",
     })[modal.value],
 );
@@ -1103,10 +1162,21 @@ const drops = [10, 12, 15, 20, 25],
   recovery = ref(false);
 const balance = computed(() => effort(d.value.history));
 const finished = (x) => x.sets.length > 0 && x.sets.every((s) => s.done);
-const toggleCard=x=>{x.expanded=!x.expanded;x.manualOpen=x.expanded}
-function recap(x){
-const best=working({ex:[x]}).sort((a,b)=>b.w-a.w||b.r-a.r)[0]
-return '✓ '+x.sets.length+'/'+x.sets.length+' sets · '+(best?'Best '+show(best.w)+' × '+best.r+' · ':'')+show(volume({ex:[x]}))
+const toggleCard = (x) => {
+  x.expanded = !x.expanded;
+  x.manualOpen = x.expanded;
+};
+function recap(x) {
+  const best = working({ ex: [x] }).sort((a, b) => b.w - a.w || b.r - a.r)[0];
+  return (
+    "✓ " +
+    x.sets.length +
+    "/" +
+    x.sets.length +
+    " sets · " +
+    (best ? "Best " + show(best.w) + " × " + best.r + " · " : "") +
+    show(volume({ ex: [x] }))
+  );
 }
 const collapsed = (x) => active.value && finished(x) && !x.expanded;
 const {
@@ -1161,8 +1231,32 @@ function dismissRest() {
       .catch(() => {});
 }
 const targets = computed(() => recommendations(d.value, lookup.value));
-const pendingCount=computed(()=>d.value.suggestions===false?0:[...targets.value.values()].filter(t=>t.canApply).length)
-const lastDates=computed(()=>new Map([...d.value.history].reverse().filter(w=>w.source).map(w=>[w.source,new Date(w.end).toLocaleDateString('en',{month:'short',day:'numeric'})])))
+const plannedDays = computed(
+  () =>
+    Object.keys(d.value.schedule).filter(
+      (k) => k >= today.value && scheduled(k),
+    ).length,
+);
+const pendingCount = computed(() =>
+  d.value.suggestions === false
+    ? 0
+    : [...targets.value.values()].filter((t) => t.canApply).length,
+);
+const lastDates = computed(
+  () =>
+    new Map(
+      [...d.value.history]
+        .reverse()
+        .filter((w) => w.source)
+        .map((w) => [
+          w.source,
+          new Date(w.end).toLocaleDateString("en", {
+            month: "short",
+            day: "numeric",
+          }),
+        ]),
+    ),
+);
 function currentTarget(x) {
   return targetFor(workout.value, x, targets.value.get(x.name));
 }
@@ -1641,13 +1735,44 @@ watch(page, () => window.scrollTo(0, 0));
         <button class="danger" @click="deleteSession">Delete workout</button>
       </template>
       <template v-else-if="tab === 'Train' && workout">
-<section v-if="active" class="box panel3 session3">
-<div class="row"><b>{{workout.name}}</b><button class="circle" aria-label="Workout options" @click="modal='workoutMenu'"><Ellipsis/></button><button class="mini" @click="finish"><Check/>Finish</button></div>
-<div class="triplet"><span><strong>{{elapsed}}</strong>Elapsed</span><span><strong>{{logged}}/{{sessionSets.length}}</strong>Sets</span><span><strong>{{show(volume(workout))}}</strong>Volume</span></div>
-<div class="progress3"><progress :value="logged" :max="sessionSets.length||1"/>{{Math.floor(100*logged/(sessionSets.length||1))}}%</div>
-</section>
-<template v-else><div class="spread">Routine editor<button class="mini" @click="savePlan()">Save</button></div>
-<input class="title" v-model="workout.name" placeholder="Workout title" maxlength="80"/></template>
+        <section v-if="active" class="box panel3 session3">
+          <div class="row">
+            <b>{{ workout.name }}</b><button
+              class="circle"
+              aria-label="Workout options"
+              @click="modal = 'workoutMenu'"
+            >
+              <Ellipsis /></button
+            ><button class="mini" @click="finish"><Check />Finish</button>
+          </div>
+          <div class="triplet">
+            <span
+              ><strong>{{ elapsed }}</strong
+              >Elapsed</span
+            ><span
+              ><strong>{{ logged }}/{{ sessionSets.length }}</strong
+              >Sets</span
+            ><span
+              ><strong>{{ show(volume(workout)) }}</strong
+              >Volume</span
+            >
+          </div>
+          <div class="progress3">
+            <progress :value="logged" :max="sessionSets.length || 1" />{{
+              Math.floor((100 * logged) / (sessionSets.length || 1))
+            }}%
+          </div>
+        </section>
+        <template v-else
+          ><div class="spread">
+            Routine editor<button class="mini" @click="savePlan()">Save</button>
+          </div>
+          <input
+            class="title"
+            v-model="workout.name"
+            placeholder="Workout title"
+            maxlength="80"
+        /></template>
         <label v-if="editing" class="spread"
           >Folder<input
             v-model="editing.folder"
@@ -1698,8 +1823,14 @@ watch(page, () => window.scrollTo(0, 0));
               <Ellipsis />
             </button>
           </div>
-<small class="muscle3" v-if="!collapsed(x)&&lookup.get(x.name)?.group">{{lookup.get(x.name).group}}</small>
-          <button v-if="collapsed(x)" class="recap3" @click="toggleCard(x)">{{recap(x)}}</button>
+          <small
+            class="muscle3"
+            v-if="!collapsed(x) && lookup.get(x.name)?.group"
+            >{{ lookup.get(x.name).group }}</small
+          >
+          <button v-if="collapsed(x)" class="recap3" @click="toggleCard(x)">
+            {{ recap(x) }}
+          </button>
           <template v-else>
             <div
               v-if="
@@ -1710,7 +1841,11 @@ watch(page, () => window.scrollTo(0, 0));
               "
               class="spread"
             >
-<details><summary>{{currentTarget(x)?.label}}</summary><small>{{currentTarget(x)?.reason}}</small></details><button
+              <details>
+                <summary>{{ currentTarget(x)?.label }}</summary>
+                <small>{{ currentTarget(x)?.reason }}</small>
+              </details>
+              <button
                 v-if="currentTarget(x)?.canApply"
                 class="sub accent"
                 @click="applyTarget(x)"
@@ -1735,12 +1870,22 @@ watch(page, () => window.scrollTo(0, 0));
             >
             <p v-if="x.notes">{{ x.notes }}</p>
             <div :class="['setrow', 'labels', { editing }]">
-              <span>Set</span><span v-if="active">Previous</span><span>{{ d.unit }}</span><span>Reps</span
-              ><Check v-if="active" />
+              <span>Set</span
+              ><span v-if="active" aria-label="Previous" class="prevLabel"
+                >Prev<span>ious</span></span
+              ><span>{{ d.unit }}</span
+              ><span>Reps</span><Check v-if="active" />
             </div>
             <template v-for="(s, i) in x.sets" :key="i">
               <div
-                :class="['setrow', { done: s.done, editing, next3:active&&s===x.sets.find(y=>!y.done) }]"
+                :class="[
+                  'setrow',
+                  {
+                    done: s.done,
+                    editing,
+                    next3: active && s === x.sets.find((y) => !y.done),
+                  },
+                ]"
                 @touchstart.passive="swipe = $event.touches[0]"
                 @touchend.passive="swipeEnd($event, s)"
               >
@@ -1750,10 +1895,35 @@ watch(page, () => window.scrollTo(0, 0));
                   @contextmenu.prevent="tag(s)"
                   :aria-label="'Set ' + (i + 1) + ' details'"
                 >
-                  {{ s.t & 1 ? "W" : s.t & 2 ? "T" : s.t & 4 ? "B" : i + 1 }}
-<small v-if="s.restOverride>=5&&s.restOverride<=600">{{s.restOverride}}s</small><small v-if="s.pr?.length">PR</small><small v-else-if="s.t&32">F</small><small v-else-if="s.rpe">@{{s.rpe}}</small>
+                  {{
+                    s.t & 1
+                      ? "W"
+                      : s.t & 2
+                        ? "T"
+                        : s.t & 64
+                          ? "D"
+                          : s.t & 4
+                            ? "B"
+                            : i + 1
+                  }}
+                  <small v-if="s.restOverride >= 5 && s.restOverride <= 600"
+                    >{{ s.restOverride }}s</small
+                  ><small v-if="s.pr?.length">PR</small
+                  ><small v-else-if="s.t & 32">F</small
+                  ><small v-else-if="s.rpe">@{{ s.rpe }}</small>
                 </button>
-<button v-if="active" class="prior3" :disabled="s.done||s.manualTarget!==false||!prior(x,i)" @click="useGhost(s,prior(x,i))">{{prior(x,i)?weight(prior(x,i).w)+' × '+prior(x,i).r:'—'}}</button>
+                <button
+                  v-if="active"
+                  class="prior3"
+                  :disabled="s.done || s.manualTarget !== false || !prior(x, i)"
+                  @click="useGhost(s, prior(x, i))"
+                >
+                  {{
+                    prior(x, i)
+                      ? weight(prior(x, i).w) + " × " + prior(x, i).r
+                      : "—"
+                  }}
+                </button>
                 <input
                   :aria-label="'Weight ' + (i + 1)"
                   type="number"
@@ -1792,12 +1962,19 @@ watch(page, () => window.scrollTo(0, 0));
                 v-if="active && source(x) === s"
                 @click="chooseBackoff(x)"
               >
-                Backoff</button>
+                Backoff
+              </button>
             </template>
             <button
               class="addset"
               @click="
-                x.sets.push(active?prescribe(set(x.sets.at(-1)?.w||0,x.sets.at(-1)?.r||5)):set(x.sets.at(-1)?.w||0,x.sets.at(-1)?.r||5))
+                x.sets.push(
+                  active
+                    ? prescribe(
+                        set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5),
+                      )
+                    : set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5),
+                )
               "
             >
               <Plus />Add set
@@ -1805,20 +1982,99 @@ watch(page, () => window.scrollTo(0, 0));
           >
         </section>
         <button class="primary" @click="pick()"><Plus />Add exercise</button>
-<template v-if="editing"><textarea v-model="workout.notes" placeholder="Workout notes" rows="2"></textarea><button class="danger" @click="go('Train')">Cancel edit</button></template>
+        <template v-if="editing">
+          <textarea
+            v-model="workout.notes"
+            placeholder="Workout notes"
+            rows="2"
+          ></textarea
+          ><button class="danger" @click="go('Train')">
+            Cancel edit
+          </button></template
+        >
       </template>
       <template v-else-if="tab === 'Train'">
-<section class="box panel3 today3">
-<div class="row heading"><CalendarDays/>{{new Date(today+'T12:00:00').toLocaleDateString('en',{weekday:'long',month:'short',day:'numeric'})}}<button style="margin-left:auto" aria-label="Schedule options" @click="schedule(today)"><Ellipsis/></button></div>
-<template v-if="scheduled(today)"><h1>{{scheduled(today).name}}</h1><p>{{scheduled(today).ex.map(x=>short(x.name)).join(', ')}}</p>
-<button class="primary" @click="launch(scheduled(today))"><Play/>Start workout</button></template>
-<div class="row"><button :class="scheduled(today)?'secondary':'primary'" @click="draft='';modal='quick'">Empty workout</button><button class="secondary" @click="folder='All';edit()"><Plus/>Template</button></div>
-</section>
-<div class="shortcuts3">
-<button class="box" aria-label="Workout Calendar" @click="calendar=!calendar;coach=false"><CalendarDays/><span>Calendar<small>{{Object.keys(d.schedule).filter(k=>k>=today&&scheduled(k)).length}} days planned</small></span><ChevronRight/></button>
-<button class="box" aria-label="Overload Coach" @click="coach=!coach;calendar=false"><Sparkles/><span>Overload Coach<small>{{pendingCount?pendingCount+' suggestions':'No new targets'}}</small></span><ChevronRight/></button>
-</div>
-<section v-if="calendar" class="box">
+        <section class="box panel3 today3">
+          <div class="row heading">
+            <CalendarDays />{{
+              new Date(today + "T12:00:00").toLocaleDateString("en", {
+                weekday: "long",
+                month: "short",
+                day: "numeric",
+              })
+            }}<button
+              style="margin-left: auto"
+              aria-label="Schedule options"
+              @click="schedule(today)"
+            >
+              <Ellipsis />
+            </button>
+          </div>
+          <template v-if="scheduled(today)"
+            ><h1>{{ scheduled(today).name }}</h1>
+            <p>
+              {{
+                scheduled(today)
+                  .ex.map((x) => short(x.name))
+                  .join(", ")
+              }}
+            </p>
+            <button class="primary" @click="launch(scheduled(today))">
+              <Play />Start workout
+            </button></template
+          >
+          <div class="row">
+            <button
+              :class="scheduled(today) ? 'secondary' : 'primary'"
+              @click="
+                draft = '';
+                modal = 'quick';
+              "
+            >
+              Empty workout</button
+            ><button
+              class="secondary"
+              @click="
+                folder = 'All';
+                edit();
+              "
+            >
+              <Plus />Template
+            </button>
+          </div>
+        </section>
+        <div class="shortcuts3">
+          <button
+            class="box"
+            aria-label="Workout Calendar"
+            @click="
+              calendar = !calendar;
+              coach = false;
+            "
+          >
+            <CalendarDays /><span
+              >Calendar<small
+                >{{ plannedDays }}
+                {{ plannedDays === 1 ? "day" : "days" }} planned</small
+              ></span
+            ><ChevronRight />
+          </button>
+          <button
+            class="box"
+            aria-label="Overload Coach"
+            @click="
+              coach = !coach;
+              calendar = false;
+            "
+          >
+            <Sparkles /><span
+              >Overload Coach<small>{{
+                pendingCount ? pendingCount + " suggestions" : "No new targets"
+              }}</small></span
+            ><ChevronRight />
+          </button>
+        </div>
+        <section v-if="calendar" class="box">
           <template v-if="calendar"
             ><div class="spread">
               <button
@@ -1852,7 +2108,7 @@ watch(page, () => window.scrollTo(0, 0));
               </button></div
           ></template>
         </section>
-<section class="box coach" v-if="coach">
+        <section class="box coach" v-if="coach">
           <template v-if="coach"
             ><p>
               {{
@@ -1880,8 +2136,7 @@ watch(page, () => window.scrollTo(0, 0));
         </section>
         <div class="spread folderhead">
           <div>
-            <b>FOLDERS ({{ folders.length }})</b
-            >
+            <b>FOLDERS ({{ folders.length }})</b>
           </div>
           <button
             class="sub accent"
@@ -1899,11 +2154,19 @@ watch(page, () => window.scrollTo(0, 0));
               <Folder fill="currentColor" /><b>{{ f }}</b
               ><span>{{ routines(f).length }}</span>
             </button>
-<button aria-label="Folder options" @click="folder=f;modal='manageFolder'"><Ellipsis/></button><button :aria-label="'Toggle ' + f" @click="toggle(f)">
+            <button
+              aria-label="Folder options"
+              @click="
+                folder = f;
+                modal = 'manageFolder';
+              "
+            >
+              <Ellipsis /></button
+            ><button :aria-label="'Toggle ' + f" @click="toggle(f)">
               <component :is="opened.includes(f) ? ChevronUp : ChevronDown" />
             </button>
           </div>
-<template v-if="opened.includes(f)">
+          <template v-if="opened.includes(f)">
             <section
               class="box plan"
               v-for="p in routines(f)"
@@ -1917,12 +2180,26 @@ watch(page, () => window.scrollTo(0, 0));
                 modal = 'move';
               "
             >
-<button class="ename" @click="!modal&&openPlan(p)">{{p.name}}<small>{{p.ex.length}} exercises{{lastDates.has(p.id)?' · Last: '+lastDates.get(p.id):''}}</small></button>
-<button class="sub accent" @click="launch(p)">Start</button>
-<button aria-label="Routine options" @click="planView=p;modal='routineActions'"><Ellipsis/></button>
-            </section>
-          </template></template
-        >
+              <button class="ename" @click="!modal && openPlan(p)">
+                {{ p.name
+                }}<small
+                  >{{ p.ex.length }} exercises{{
+                    lastDates.has(p.id) ? " · Last: " + lastDates.get(p.id) : ""
+                  }}</small
+                >
+              </button>
+              <button class="sub accent" @click="launch(p)">Start</button>
+              <button
+                aria-label="Routine options"
+                @click="
+                  planView = p;
+                  modal = 'routineActions';
+                "
+              >
+                <Ellipsis />
+              </button>
+            </section> </template
+        ></template>
       </template>
       <template v-else-if="tab === 'Coach'">
         <section class="box">
@@ -2146,26 +2423,115 @@ watch(page, () => window.scrollTo(0, 0));
           <SquarePen />
         </button>
       </template>
-      <template v-else-if="tab === 'Profile'"
-        >
-<section class="box panel3">
-<button class="spread heading" aria-label="Edit profile" @click="modal='account'">Current bio-stats<SquarePen/></button>
-<div class="triplet">
-<button @click="go('Body')"><strong>{{snapshot.w?show(snapshot.w):'—'}}</strong>Weight<small v-if="snapshot.delta!=null">{{snapshot.delta>0?'+':''}}{{show(snapshot.delta)}} · 30d</small></button>
-<button @click="log()"><strong>{{bio.bf?bio.bf+'%':'—'}}</strong>Est. fat</button>
-<button @click="go('History')"><strong>{{snapshot.dots??'—'}}</strong>Est. DOTS</button>
-</div></section>
-<section class="box panel3">
-<button class="row heading" aria-label="Edit lifts" @click="modal='pin'"><Dumbbell/>Strength records<SquarePen style="margin-left:auto"/></button>
-<div v-if="snapshot.total" class="total3"><strong>{{show(snapshot.total)}}</strong>Combined best lifts<small v-if="snapshot.target">of {{show(snapshot.target)}} · {{show(Math.max(0,snapshot.target-snapshot.total))}} left</small></div>
-<button class="record3" v-for="g in goalRows" :key="g.name" @click="selectedLift=g;modal='lift'">
-<span class="spread"><b>{{short(g.name)}}</b><span v-if="g.target">Goal: <strong>{{show(g.target)}}</strong></span></span>
-<small>Best: {{g.best?show(g.best.w)+' × '+g.best.r:'—'}}</small>
-<span class="progress3" v-if="g.target&&g.best"><progress :value="g.best.w" :max="g.target"/>{{g.best.w>=g.target?'✓ 100':Math.min(99,Math.round(100*g.best.w/g.target))}}%</span>
-</button></section>
-<section class="box panel3"><button class="row heading" aria-label="Edit trophies" @click="d.medals=showcase.map(t=>t[0]);modal='medals'"><Trophy/>Trophy showcase<SquarePen style="margin-left:auto"/></button>
-<div class="medals"><button v-for="(t,i) in showcase" @click="medal=t;modal='medal'"><img :src="baseUrl+'medal_'+t[2].toLowerCase()+'_'+i+'.svg'" :alt="t[2]"/>{{t[0]}}</button></div>
-<button v-if="!showcase.length" class="sub" @click="go('Achievements')">Achievements</button></section></template
+      <template v-else-if="tab === 'Profile'">
+        <section class="box panel3">
+          <button
+            class="spread heading"
+            aria-label="Edit profile"
+            @click="modal = 'account'"
+          >
+            Current bio-stats<SquarePen />
+          </button>
+          <div class="triplet">
+            <button @click="go('Body')">
+              <strong>{{
+                snapshot.w ? show(snapshot.w) : "—"
+              }}</strong>Weight<small v-if="snapshot.delta != null"
+                >{{ snapshot.delta > 0 ? "+" : "" }}{{ show(snapshot.delta) }} ·
+                30d</small
+              >
+            </button>
+            <button @click="log()">
+              <strong>{{ bio.bf ? bio.bf + "%" : "—" }}</strong>Est. fat
+            </button>
+            <button @click="go('History')">
+              <strong>{{ snapshot.dots ?? "—" }}</strong>Est. DOTS
+            </button>
+          </div>
+        </section>
+        <section class="box panel3">
+          <button
+            class="row heading"
+            aria-label="Edit lifts"
+            @click="modal = 'pin'"
+          >
+            <Dumbbell />Strength records<SquarePen style="margin-left: auto" />
+          </button>
+          <div v-if="snapshot.total" class="total3">
+            <strong>{{ show(snapshot.total) }}</strong>Combined best lifts<small
+              v-if="snapshot.target"
+              >of {{ show(snapshot.target) }} ·
+              {{ show(Math.max(0, snapshot.target - snapshot.total)) }}
+              left</small
+            >
+          </div>
+          <button
+            class="record3"
+            v-for="g in goalRows"
+            :key="g.name"
+            @click="
+              selectedLift = g;
+              modal = 'lift';
+            "
+          >
+            <span class="spread"
+              ><b>{{
+                d.pinned.filter((n) => short(n) === short(g.name)).length > 1
+                  ? g.name
+                  : short(g.name)
+              }}</b
+              ><span v-if="g.target"
+                >Goal: <strong>{{ show(g.target) }}</strong></span
+              ></span
+            >
+            <small
+              >Best:
+              {{ g.best ? show(g.best.w) + " × " + g.best.r : "—" }}</small
+            >
+            <span class="progress3" v-if="g.target && g.best"
+              ><progress :value="g.best.w" :max="g.target" />{{
+                g.best.w >= g.target
+                  ? "✓ 100"
+                  : Math.min(99, Math.round((100 * g.best.w) / g.target))
+              }}%</span
+            >
+          </button>
+        </section>
+        <section class="box panel3">
+          <button
+            class="row heading"
+            aria-label="Edit trophies"
+            @click="
+              d.medals = showcase.map((t) => t[0]);
+              modal = 'medals';
+            "
+          >
+            <Trophy />Trophy showcase<SquarePen style="margin-left: auto" />
+          </button>
+          <div class="medals">
+            <button
+              v-for="(t, i) in showcase"
+              @click="
+                medal = t;
+                modal = 'medal';
+              "
+            >
+              <img
+                :src="
+                  baseUrl + 'medal_' + t[2].toLowerCase() + '_' + i + '.svg'
+                "
+                :alt="t[2]"
+              />{{ t[0].replace(/\s*\([^)]*\)$/, "") }}
+            </button>
+          </div>
+          <button
+            v-if="!showcase.length"
+            class="sub"
+            @click="go('Achievements')"
+          >
+            Achievements
+          </button>
+        </section></template
       ><template v-else
         ><div class="spread">
           <h2>Achievements</h2>
@@ -2193,8 +2559,12 @@ watch(page, () => window.scrollTo(0, 0));
     </main>
     <footer>
       <div class="rest" v-if="remaining">
-        <button @click="adjustRest(-30)">−30s</button><strong>{{ fmtTime(remaining) }}</strong
-        ><button :aria-label="d.active.pause?'Resume timer':'Pause timer'" @click="pause">
+        <button @click="adjustRest(-30)">−30s</button
+        ><strong>{{ fmtTime(remaining) }}</strong
+        ><button
+          :aria-label="d.active.pause ? 'Resume timer' : 'Pause timer'"
+          @click="pause"
+        >
           <component :is="d.active.pause ? Play : Pause" /></button
         ><button @click="adjustRest(30)">+30s</button
         ><button @click="rest(0)">Skip</button>
@@ -2254,14 +2624,68 @@ watch(page, () => window.scrollTo(0, 0));
           >
             {{ f }}
           </button></template
-        ><template v-if="modal==='workoutMenu'&&active"><label>Workout title<input v-model="workout.name" maxlength="80"/></label><label>Workout notes<textarea v-model="workout.notes"/></label><button class="secondary" @click="rest(d.rest);modal=''">Start rest timer</button><button class="secondary" @click="go('Settings')">Settings</button><button class="danger" @click="discard">Discard workout</button></template>
-<template v-if="modal==='manageFolder'">
-<button class="secondary" @click="edit()">+ Template</button>
-<button class="secondary" @click="reorderFolder(folder,-1)">Move up</button><button class="secondary" @click="reorderFolder(folder,1)">Move down</button>
-<button class="secondary" v-if="folder!=='Uncategorized'" @click="renameFolder(folder);modal=''">Rename</button>
-<button class="danger" v-if="folder!=='Uncategorized'" @click="erase(folder);modal=''">Delete folder</button></template>
-<template v-if="modal==='routineActions'"><button class="secondary" @click="edit(planView)">Edit template &amp; exercises</button><button class="secondary" @click="modal='move'">Move to folder</button><button class="danger" @click="removePlan">Delete template</button></template>
-<template v-if="modal === 'plan'">
+        ><template v-if="modal === 'workoutMenu' && active"
+          ><label
+            >Workout title<input v-model="workout.name" maxlength="80" /></label
+          ><label>Workout notes<textarea v-model="workout.notes" /></label
+          ><button
+            class="secondary"
+            @click="
+              rest(d.rest);
+              modal = '';
+            "
+          >
+            Start rest timer</button
+          ><button
+            class="secondary"
+            @click="
+              modal = '';
+              navigate('Settings');
+            "
+          >
+            Settings</button
+          ><button class="danger" @click="discard">
+            Discard workout
+          </button></template
+        >
+        <template v-if="modal === 'manageFolder'">
+          <button class="secondary" @click="edit()">+ Template</button>
+          <button class="secondary" @click="reorderFolder(folder, -1)">
+            Move up</button
+          ><button class="secondary" @click="reorderFolder(folder, 1)">
+            Move down
+          </button>
+          <button
+            class="secondary"
+            v-if="folder !== 'Uncategorized'"
+            @click="
+              renameFolder(folder);
+              modal = '';
+            "
+          >
+            Rename
+          </button>
+          <button
+            class="danger"
+            v-if="folder !== 'Uncategorized'"
+            @click="
+              erase(folder);
+              modal = '';
+            "
+          >
+            Delete folder
+          </button></template
+        >
+        <template v-if="modal === 'routineActions'"
+          ><button class="secondary" @click="edit(planView)">
+            Edit template &amp; exercises</button
+          ><button class="secondary" @click="modal = 'move'">
+            Move to folder</button
+          ><button class="danger" @click="removePlan">
+            Delete template
+          </button></template
+        >
+        <template v-if="modal === 'plan'">
           <h1>{{ planView.name }}</h1>
           <p>Preset weights are examples. Adjust them for your workout.</p>
           <div v-for="x in planView.ex" class="line">
@@ -2483,12 +2907,28 @@ watch(page, () => window.scrollTo(0, 0));
           </button></template
         >
         <template v-if="modal === 'tags'">
-<label v-if="active" class="spread">Set rest (s)<input type="number" inputmode="numeric" placeholder="Default" min="5" max="600" v-model.number="currentSet.restOverride"/></label>
-<small v-if="currentSet.pr?.length">{{currentSet.pr.join(' · ')}} PR</small>
+          <label v-if="active" class="spread"
+            >Set rest (s)<input
+              type="number"
+              inputmode="numeric"
+              placeholder="Default"
+              min="5"
+              max="600"
+              v-model.number="currentSet.restOverride"
+          /></label>
+          <small v-if="currentSet.pr?.length"
+            >{{ currentSet.pr.join(" · ") }} PR</small
+          >
           <div class="wrap">
             <button
               v-for="(n, i) in names"
-              :class="['chip', { selected: currentSet.t & (2 ** i) }]"
+              :class="[
+                'chip',
+                {
+                  selected:
+                    currentSet.t & (2 ** i) && !(i === 2 && currentSet.t & 64),
+                },
+              ]"
               @click="toggleTag(2 ** i)"
             >
               {{ n }}
@@ -2501,7 +2941,7 @@ watch(page, () => window.scrollTo(0, 0));
             >
               <option :value="null">None</option>
               <option v-for="i in 11" :value="4.5 + i / 2">
-                {{ 4.5 + i / 2 }} · {{ 10-(4.5+i/2) }} RIR
+                {{ 4.5 + i / 2 }} · {{ 10 - (4.5 + i / 2) }} RIR
               </option>
             </select></label
           >
@@ -2613,53 +3053,114 @@ watch(page, () => window.scrollTo(0, 0));
           </div>
           <button class="primary">Save goals</button>
         </form>
-<template v-if="modal==='medals'"><label v-for="[n] in earned"><input type="checkbox" v-model="d.medals" :value="n" :disabled="d.medals.length>=3&&!d.medals.includes(n)"/>{{n}}</label><button class="secondary" @click="go('Achievements')">Achievements</button></template>
-<template v-if="modal==='medal'"><b>{{medal[2]}}</b><p>{{medal[1]}}</p><small>{{new Date(d.unlocks[medal[0]]).toLocaleDateString()}}</small><button class="secondary" @click="go('Achievements')">Achievements</button></template>
-<template v-if="modal==='account'"><section class="box">
-          <b>PRODUCTIVE EFFORT · RPE 7.5–9</b>
-          <h2>
+        <template v-if="modal === 'medals'"
+          ><label v-for="[n] in earned"
+            ><input
+              type="checkbox"
+              v-model="d.medals"
+              :value="n"
+              :disabled="d.medals.length >= 3 && !d.medals.includes(n)"
+            />{{ n }}</label
+          ><button class="secondary" @click="go('Achievements')">
+            Achievements
+          </button></template
+        >
+        <template v-if="modal === 'medal'"
+          ><b>{{ medal[2] }}</b>
+          <p>{{ medal[1] }}</p>
+          <small>{{
+            Number.isFinite(d.unlocks[medal[0]])
+              ? new Date(d.unlocks[medal[0]]).toLocaleDateString()
+              : ""
+          }}</small><button class="secondary" @click="go('Achievements')">
+            Achievements
+          </button></template
+        >
+        <template v-if="modal === 'account'"
+          ><section class="box">
+            <b>PRODUCTIVE EFFORT · RPE 7.5–9</b>
+            <h2>
+              {{
+                balance.rated
+                  ? balance.productive +
+                    " / " +
+                    balance.rated +
+                    " rated sessions · " +
+                    Math.round((100 * balance.productive) / balance.rated) +
+                    "%"
+                  : "Rate a working set to start tracking."
+              }}
+            </h2>
+            <progress
+              :value="balance.productive"
+              :max="balance.rated || 1"
+            /><small
+              >Goal 80% · {{ balance.high }} consecutive sessions at
+              9.5–10</small
+            >
+          </section>
+          <h1>{{ d.name || "Profile" }}</h1>
+          <section class="box stats">
+            <div>
+              <strong>{{ d.history.length }}</strong><small>Workouts</small>
+            </div>
+            <div>
+              <strong>{{ stats.totals.sets }}</strong><small>Sets</small>
+            </div>
+            <div>
+              <strong>{{ stats.totals.prs }}</strong><small>PR sets</small>
+            </div>
+          </section>
+          <button class="secondary" @click="log()">
+            Update measurements
+          </button></template
+        >
+        <template v-if="modal === 'lift'">
+          <small v-if="selectedLift.best">{{ bestDate(selectedLift) }}</small>
+          <p v-if="selectedLift.best">
+            Best: {{ show(selectedLift.best.w) }} × {{ selectedLift.best.r }} ·
+            Est. 1RM {{ show(max(selectedLift.best, d.formula)) }}
+          </p>
+          <p v-if="selectedLift.target">
+            Demonstrated weight · {{ show(selectedLift.target) }} ·
             {{
-              balance.rated
-                ? balance.productive +
-                  " / " +
-                  balance.rated +
-                  " rated sessions · " +
-                  Math.round((100 * balance.productive) / balance.rated) +
-                  "%"
-                : "Rate a working set to start tracking."
+              show(
+                Math.max(0, selectedLift.target - (selectedLift.best?.w || 0)),
+              )
             }}
-          </h2>
-          <progress
-            :value="balance.productive"
-            :max="balance.rated || 1"
-          /><small
-            >Goal 80% · {{ balance.high }} consecutive sessions at 9.5–10</small
+            left {{ goals.due ? "· Due " + goals.due : "" }}
+          </p>
+          <button class="primary" @click="openGoals()">Edit goal</button>
+          <button class="secondary" @click="modal = 'pin'">
+            Replace featured exercise
+          </button>
+          <b>Recent history</b
+          ><small
+            v-for="w in d.history
+              .filter((w) =>
+                working(w).some((s) => key(s.name) === key(selectedLift.name)),
+              )
+              .slice(0, 6)"
+            >{{ day(w.start) }} ·
+            {{
+              working(w)
+                .filter((s) => key(s.name) === key(selectedLift.name))
+                .map((s) => show(s.w) + " × " + s.r)
+                .join(", ")
+            }}</small
+          > </template
+        ><template v-if="modal === 'pin'"
+          ><button class="primary" @click="openGoals()">Lift goals</button
+          ><select
+            v-for="(_, i) in d.pinned"
+            :aria-label="'Featured lift ' + (i + 1)"
+            v-model="d.pinned[i]"
           >
-        </section>
-        <h1>{{ d.name || "Profile" }}</h1>
-        <section class="box stats">
-          <div>
-            <strong>{{ d.history.length }}</strong><small>Workouts</small>
-          </div>
-          <div>
-            <strong>{{ stats.totals.sets }}</strong><small>Sets</small>
-          </div>
-          <div>
-            <strong>{{ stats.totals.prs }}</strong><small>PR sets</small>
-          </div>
-        </section>
-<button class="secondary" @click="log()">Update measurements</button></template>
-<template v-if="modal==='lift'">
-<p v-if="selectedLift.best">Best: {{show(selectedLift.best.w)}} × {{selectedLift.best.r}} · Est. 1RM {{show(max(selectedLift.best,d.formula))}}</p>
-<p v-if="selectedLift.target">Demonstrated weight · {{show(selectedLift.target)}} · {{show(Math.max(0,selectedLift.target-(selectedLift.best?.w||0)))}} left {{goals.due?'· Due '+goals.due:''}}</p>
-<button class="primary" @click="openGoals()">Edit goal</button>
-<button class="secondary" @click="modal='pin'">Replace featured exercise</button>
-<b>Recent history</b><small v-for="w in d.history.filter(w=>working(w).some(s=>key(s.name)===key(selectedLift.name))).slice(0,6)">{{day(w.start)}} · {{working(w).filter(s=>key(s.name)===key(selectedLift.name)).map(s=>show(s.w)+' × '+s.r).join(', ')}}</small>
-</template><template v-if="modal === 'pin'"><button class="primary" @click="openGoals()">Lift goals</button><select v-for="(_, i) in d.pinned" v-model="d.pinned[i]">
             <option
               v-for="n in new Set([
                 ...big,
                 ...d.pinned,
+                ...d.custom.map((x) => x.name),
                 ...allSets.map((s) => s.name),
               ])"
             >

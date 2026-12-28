@@ -104,7 +104,7 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         indices.forEach { index ->
                             val bit = 1 shl index
-                            FilterChip(set.tags and bit != 0, { gym.tag(set, bit) }, { Text(LiftingMath.tagNames[index]) })
+                            FilterChip(set.tags and bit != 0 && !(bit == 4 && set.tags and LiftingMath.DROP != 0), { gym.tag(set, bit) }, { Text(LiftingMath.tagNames[index]) })
                         }
                     }
                 }

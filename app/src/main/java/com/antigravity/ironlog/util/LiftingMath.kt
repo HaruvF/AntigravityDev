@@ -7,7 +7,11 @@ import kotlin.math.*
 import com.antigravity.ironlog.data.model.TemplateSetPlan
 
 object LiftingMath {
-    val tagNames = listOf("Warmup", "Top Set", "Backoff", "Paused", "Beltless", "Failure")
+    val tagNames = listOf("Warmup", "Top Set", "Backoff", "Paused", "Beltless", "Failure", "Drop set")
+    // Drop sets are accessory work. Retain the backoff bit for existing training rules.
+    const val DROP = 64
+    const val ROLE = 7 or DROP
+    const val COMPARISON = ROLE or 24
     const val FAILURE = 32
     const val WARMUP = 1
     const val TOP = 2
@@ -97,13 +101,13 @@ object LiftingMath {
 
     // Display history independently of whether the current prescription can be edited.
     fun references(active: WorkoutWithSets, history: List<WorkoutWithSets>): Map<Long, ExerciseSetEntity> {
-        fun slot(s: ExerciseSetEntity) = s.exerciseName.trim().lowercase() to (s.tags and (7 or VARIATIONS))
+        fun slot(s: ExerciseSetEntity) = s.exerciseName.trim().lowercase() to (s.tags and COMPARISON)
         val remaining = active.sets.sortedBy { it.setNumber }.groupBy(::slot).toMutableMap()
         return buildMap {
             for (w in history.sortedByDescending { it.workout.finishedAtEpochMs }) {
                 if (remaining.isEmpty()) break
                 if (w.workout.finishedAtEpochMs == null || w.workout.id == active.workout.id) continue
-                for ((role, old) in w.completedSets.sortedBy { it.setNumber }.groupBy(::slot)) {
+                for ((role, old) in w.sets.filter { it.isCompleted }.sortedBy { it.setNumber }.groupBy(::slot)) {
                     val rows = remaining.remove(role) ?: continue
                     for ((row, previous) in rows.zip(old)) {
                         if (previous.reps > 0 && previous.weightKg.isFinite() && previous.weightKg >= 0)

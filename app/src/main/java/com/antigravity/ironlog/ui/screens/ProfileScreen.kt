@@ -165,10 +165,10 @@ fun ProfileScreen(
 
     LazyColumn(
         contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // 2. Current Weight / Height / BF Estimate (tap BF tile or pencil to manually edit BF%)
+        // Profile and measurements remain accessible from the edit action.
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
                 Row(
@@ -176,36 +176,10 @@ fun ProfileScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "CURRENT BIO-STATS",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        onClick = { account = true },
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit profile",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    Text("CURRENT BIO-STATS", Modifier.weight(1f), fontWeight=FontWeight.Bold)
+                    IconButton({account=true}) { Icon(Icons.Rounded.Edit,"Edit profile",tint=MaterialTheme.colorScheme.primary) }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     BioStatTile(
                         label = "WEIGHT", value = currentWeightKg?.let(weightUnit::format) ?: "—",
                         note = change?.let { (if (it > 0) "+" else "") + weightUnit.format(it) + " · 30d" },
@@ -293,15 +267,15 @@ fun ProfileScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.EmojiEvents, null, tint = MaterialTheme.colorScheme.primary)
                     Text("TROPHY SHOWCASE", Modifier.weight(1f).padding(start=8.dp), fontWeight=FontWeight.Bold)
-                    IconButton({ showEditTrophiesDialog = true }) { Icon(Icons.Rounded.Edit, "Edit trophies") }
+                    IconButton({ showEditTrophiesDialog = true }) { Icon(Icons.Rounded.Edit, "Edit trophies",tint=MaterialTheme.colorScheme.primary) }
                 }
                 HorizontalDivider()
                 if (showcasedTrophies.isEmpty()) Text("No unlocked trophies yet", Modifier.padding(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     showcasedTrophies.forEachIndexed { i, t ->
-                        Column(Modifier.weight(1f).widthIn(max=110.dp).clickable { medal = t }, horizontalAlignment=Alignment.CenterHorizontally) {
-                            Image(painterResource(medalAsset(t,i)), t.tier.label, Modifier.fillMaxWidth().aspectRatio(1f))
-                            Text(t.title, fontWeight=FontWeight.Bold, textAlign=androidx.compose.ui.text.style.TextAlign.Center, style=MaterialTheme.typography.bodyMedium)
+                        Column(Modifier.weight(1f).padding(horizontal=3.dp).clickable { medal = t }, horizontalAlignment=Alignment.CenterHorizontally) {
+                            Image(painterResource(medalAsset(t,i)), t.tier.label, Modifier.widthIn(max=104.dp).fillMaxWidth().aspectRatio(1f))
+                            Text(t.title.substringBefore(" ("), fontWeight=FontWeight.Bold, textAlign=androidx.compose.ui.text.style.TextAlign.Center, style=MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -548,7 +522,7 @@ private fun BioStatTile(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
+        modifier = if (onClick != null) modifier.fillMaxHeight().clickable(onClick = onClick) else modifier
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -568,7 +542,7 @@ private fun BioStatTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            note?.let { Text(it, fontSize = 11.sp) }
+            note?.let { Text(it, fontSize = 11.sp, lineHeight=14.sp) }
         }
     }
 }
@@ -692,7 +666,9 @@ private fun SelectThreeAchievementsDialog(
 internal fun ProgressLine(fraction: Float) {
     val progress by androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f, 1f), label = "Progress")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f).height(4.dp))
+        Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha=.22f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+        }
         Text(if (fraction >= 1f) "✓ 100%" else "${(fraction*100).roundToInt().coerceAtMost(99)}%", Modifier.padding(start=10.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
     }
 }

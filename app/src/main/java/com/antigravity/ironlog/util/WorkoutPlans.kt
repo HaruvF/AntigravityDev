@@ -17,9 +17,9 @@ object WorkoutPlans {
         require(rows.none { it.isCompleted })
         val slots = mutableMapOf<Int, Int>()
         return rows.sortedBy { it.setNumber }.map { row ->
-            val role = row.tags and (7 or LiftingMath.VARIATIONS)
+            val role = row.tags and LiftingMath.COMPARISON
             val candidates = history.filter { it.isCompleted && it.exerciseName.equals(name, true) &&
-                it.tags and (7 or LiftingMath.VARIATIONS) == role && it.reps > 0 &&
+                it.tags and LiftingMath.COMPARISON == role && it.reps > 0 &&
                 it.weightKg.isFinite() && !OutlierFilter.isExtremeFirstSetTypo(it) }
             val latest = candidates.takeWhile { it.workoutId == candidates.first().workoutId }
             val index = slots[role] ?: 0
@@ -34,7 +34,7 @@ object WorkoutPlans {
     }
 
     private fun plans(sets: List<ExerciseSetEntity>) =
-        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg, it.isWarmup, it.tags and (LiftingMath.TOP or LiftingMath.BACKOFF)) }
+        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg, it.isWarmup, it.tags and (LiftingMath.TOP or LiftingMath.BACKOFF or LiftingMath.DROP)) }
 
     // Skipped sets aren't performances. A partially completed session still supersedes an older one.
     fun history(workouts: List<WorkoutWithSets>): Map<String, List<TemplateSetPlan>> = buildMap {

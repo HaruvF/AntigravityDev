@@ -1,0 +1,264 @@
+import { mkdirSync } from "node:fs";
+import { preview } from "vite";
+import { chromium } from "playwright";
+import { initial, start, set, day, trophies } from "../src/core.js";
+import assert from "node:assert/strict";
+const directory = process.env.SHOTS || "../app/build/phase3/after";
+mkdirSync(directory, { recursive: true });
+const server = await preview({
+  base: "/AntigravityDev/",
+  preview: { port: 4193, host: "127.0.0.1", strictPort: true },
+});
+const browser = await chromium.launch();
+try {
+  for (const scene of [
+    "profile",
+    "no-goals",
+    "scheduled",
+    "unscheduled",
+    "folder",
+    "active",
+    "timer",
+    "collapsed",
+    "alternate",
+    "light",
+    "small",
+    "desktop",
+    "large-font",
+  ]) {
+    const p = await browser.newPage({
+      viewport: {
+        width: scene === "small" ? 320 : scene === "desktop" ? 1200 : 390,
+        height: 844,
+      },
+      serviceWorkers: "block",
+    });
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    const now = Date.now(),
+      names = [
+        "Barbell Bench Press - Medium Grip",
+        "Barbell Squat",
+        "Barbell Deadlift",
+      ];
+    const ex = (name, w) => ({
+      name,
+      sets: [
+        set(40, 8, 1),
+        set(60, 8, 1),
+        set(Math.max(0, w - 30), 5),
+        set(w, 3),
+        set(w - 20, 3, 4),
+        set(Math.max(0, w - 30), 5),
+      ],
+    });
+    const plans = ["Heavy Back", "Heavy Legs", "Heavy Push"].map((name, i) => ({
+      name,
+      id: "" + i,
+      folder: "Heavy",
+      ex: [
+        ex(names[1], 140),
+        ex("Hack Squat", 100),
+        ex("Dumbbell Romanian Deadlift", 40),
+        ex("Back Extensions", 20),
+      ],
+    }));
+    const d = initial(plans);
+    d.theme =
+      scene === "light"
+        ? "Pastel Pop"
+        : scene === "alternate"
+          ? "Cyberpunk"
+          : "Forge";
+    d.folders = ["Heavy", "Default", "Hypertrophy"];
+    d.pinned = names;
+    d.logs = [
+      { day: day(now), w: 91, bf: 18.2, h: 180 },
+      { day: day(now - 30 * 86400000), w: 92.8 },
+    ];
+    d.history = [
+      {
+        id: "old",
+        name: "Heavy Legs",
+        source: "1",
+        start: now - 4 * 86400000,
+        end: now - 4 * 86400000 + 3600000,
+        ex: names.map((name, i) => ex(name, [90, 140, 150][i])),
+      },
+    ];
+    for (const x of d.history[0].ex) for (const s of x.sets) s.done = true;
+    d.android = {
+      equipment: { female: false },
+      personal: {
+        lift_goals:
+          scene === "no-goals"
+            ? {}
+            : { months: 1, "1.kg.0": "120", "1.kg.1": "180", "1.kg.2": "220" },
+      },
+    };
+    for (const [t] of trophies
+      .filter((t) => /veteran|unbreakable|million-kilo/i.test(t[0]))
+      .concat(trophies)
+      .slice(0, 3))
+      d.unlocks[t] = now;
+    if (scene !== "unscheduled") d.schedule[day(now)] = "1";
+    if (
+      [
+        "active",
+        "timer",
+        "collapsed",
+        "small",
+        "desktop",
+        "large-font",
+      ].includes(scene)
+    ) {
+      d.active = start(plans[1]);
+      d.active.name = "Hypertrophy Legs";
+      d.active.start = now - 765000;
+      d.active.ex[0].sets.forEach(
+        (s, i) => (s.done = i < (scene === "collapsed" ? 6 : 3)),
+      );
+      if (scene === "timer") {
+        d.active.until = now + 103000;
+        d.active.timerId = "s";
+        d.active.ex[0].sets[2].timerId = "s";
+      }
+    }
+    await p.addInitScript((data) => {
+      const r = indexedDB.open("rpe11-training", 1);
+      r.onupgradeneeded = () =>
+        r.result.createObjectStore("log").put({ data, revision: 1 }, "current");
+    }, d);
+    await p.goto("http://127.0.0.1:4193/AntigravityDev/");
+    p.setDefaultTimeout(3500);
+    const tap = (name) =>
+      p.getByRole("button", { name, exact: true }).first().click();
+    await p.getByLabel("Open menu").first().waitFor();
+    if (["profile", "no-goals", "alternate", "light"].includes(scene)) {
+      await tap("Open menu");
+      await tap("Profile");
+    }
+    if (scene === "folder" && !(await p.locator(".plan").count()))
+      await tap("Toggle Heavy");
+    if (scene === "large-font")
+      await p.addStyleTag({
+        content:
+          "html{font-size:22px!important} .logger *{font-size:1rem!important}",
+      });
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(360);
+    await p.screenshot({
+      path: directory + "/" + scene + ".png",
+      fullPage: false,
+    });
+    console.log(
+      scene,
+      await p.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      errors,
+    );
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      0,
+    );
+    const first = p.locator(".logger").first();
+    if (scene === "profile") {
+      assert.equal(await p.locator(".record3 progress").count(), 3);
+      assert.equal(await p.locator(".medals img").count(), 3);
+      await p.locator(".record3").first().click();
+      await p.getByText(/Est. 1RM/).waitFor();
+      await tap("Close");
+      await tap("Edit trophies");
+      await p.locator(".sheet input[type=checkbox]:checked").first().uncheck();
+      await tap("Close");
+      assert.equal(await p.locator(".medals img").count(), 2);
+    }
+    if (scene === "no-goals")
+      assert.equal(await p.locator(".record3 progress").count(), 0);
+    if (scene === "scheduled") {
+      await tap("Workout Calendar");
+      await p.locator(".days").waitFor();
+      await tap("Overload Coach");
+      await tap("Overload Coach");
+      await tap("Start workout");
+      await first.waitFor();
+      await tap("Workout options");
+      p.once("dialog", (dialog) => dialog.dismiss());
+      await tap("Discard workout");
+      await tap("Close");
+      await first.waitFor();
+    }
+    if (scene === "unscheduled") {
+      await tap("Template");
+      await p.getByPlaceholder("Workout title").fill("Trial");
+      await tap("Add exercise");
+      await p.getByRole("searchbox").fill("barbell squat");
+      await p.locator(".exercise").first().click();
+      await p.locator(".sheet .primary").click();
+      await tap("Save");
+      await p.locator(".plan").filter({ hasText: "Trial" }).waitFor();
+    }
+    if (scene === "folder") {
+      await tap("Routine options");
+      await tap("Move to folder");
+      await p.locator(".sheet").getByText("Default", { exact: true }).click();
+      await p.locator(".plan").filter({ hasText: "Heavy Back" }).waitFor();
+      await tap("Routine options");
+      p.once("dialog", (dialog) => dialog.accept());
+      await tap("Delete template");
+      assert.equal(await p.locator(".plan").count(), 0);
+      await tap("Folder options");
+      p.once("dialog", (dialog) => dialog.accept("Heavy days"));
+      await tap("Rename");
+      await p.getByLabel("Toggle Heavy days").waitFor();
+    }
+    if (scene === "timer") {
+      await tap("Pause timer");
+      const prior = await p.locator(".rest strong").innerText();
+      await tap("−30s");
+      assert.notEqual(await p.locator(".rest strong").innerText(), prior);
+      await tap("+30s");
+      assert.equal(await p.locator(".rest strong").innerText(), prior);
+      await tap("Resume timer");
+      await p.locator(".addset").last().scrollIntoViewIfNeeded();
+      assert.ok((await p.locator(".rest").boundingBox()).y < 844);
+      await tap("Skip");
+    }
+    if (scene === "active") {
+      await tap("Undo set 1");
+      await tap("Complete set 1");
+      await tap("Set 4 details");
+      await p.locator(".sheet select").selectOption({ label: "9 · 1 RIR" });
+      await tap("Done");
+      await first.locator(".prior3").nth(3).click();
+      assert.match(await first.locator(".num").nth(3).innerText(), /@9/);
+      const field = first.getByLabel("Weight 4", { exact: true });
+      await field.fill("137.5");
+      assert.equal(await field.inputValue(), "137.5");
+      assert.ok(await first.locator(".prior3").nth(3).isDisabled());
+      await tap("Set 5 details");
+      await tap("Drop set");
+      await tap("Failure");
+      await tap("Done");
+      assert.match(await first.locator(".num").nth(4).innerText(), /D/);
+      await tap("Set 6 details");
+      await tap("Remove set");
+      assert.equal(await first.locator(".num").count(), 5);
+    }
+    if (scene === "collapsed") {
+      await tap("Expand exercise");
+      await first.locator(".setrow.labels").waitFor();
+      await p.waitForTimeout(450);
+      await tap("Undo set 1");
+      await tap("Complete set 1");
+      await first.locator(".recap3").waitFor();
+      await first.locator(".recap3").click();
+      await first.locator(".addset").click();
+      await first.getByLabel("Complete set 7", { exact: true }).waitFor();
+    }
+    assert.deepEqual(errors, []);
+    await p.close();
+  }
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}

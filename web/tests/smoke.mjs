@@ -32,7 +32,7 @@ try {
       await p.goto(
         process.env.PUBLIC_URL || "http://127.0.0.1:4173/AntigravityDev/",
       );
-      await visible("Tap to assign templates to dates");
+      await p.getByLabel("Workout Calendar").waitFor();
       await p.evaluate(() => document.fonts.ready);
       if (process.env.TEMP)
         await p.screenshot({
@@ -46,7 +46,7 @@ try {
           ),
         );
       }
-      await tap("Workout");
+      await tap("Empty workout");
       await tap("Launch");
       await tap("Add exercise");
       await p.getByRole("searchbox").fill("barbell bench press medium");
@@ -67,7 +67,7 @@ try {
       await p.reload();
       await p.getByLabel("Undo set 1").waitFor();
       await tap("Skip");
-      await tap("Hide suggestion");
+
       await tap("Complete set 2");
       await tap("Backoff");
       await tap("−25%");
@@ -89,11 +89,12 @@ try {
         await tap("Continue");
       await tap("Open menu");
       await tap("Profile");
-      await visible("100 kg × 5");
+      await visible("Best: 100 kg × 5");
+      await tap("Edit lifts");
       await tap("Lift goals");
       await p.getByLabel("Goal 1", { exact: true }).fill("140");
       await tap("Save goals");
-      await visible("100 kg / 140 kg");
+      await visible("71%");
       await tap("Open menu");
       await tap("Exercises");
       await p.getByRole("searchbox").fill("barbell bench press medium");
@@ -152,7 +153,8 @@ try {
           path: process.env.TEMP + "/forge-" + engine.name() + ".png",
         });
       await tap("Toggle Powerlifting");
-      await tap("Manage exercises");
+      await tap("Routine options");
+      await tap("Edit template & exercises");
       const exerciseNames = p.locator(".logger .ename");
       const first = await exerciseNames.first().textContent();
       const touch = engine === chromium ? await ctx.newCDPSession(p) : null;
@@ -189,7 +191,7 @@ try {
       await dragFirst();
       assert.equal(await exerciseNames.nth(1).textContent(), first);
       await tap("Cancel edit");
-      await tap("Workout");
+      await tap("Empty workout");
       await tap("Launch");
       await tap("Add exercise");
       await p.getByRole("searchbox").fill("barbell squat");
@@ -249,6 +251,7 @@ try {
       await p.reload();
       await p.getByLabel("Expand exercise").waitFor();
       assert.equal(await exerciseNames.nth(1).textContent(), legCurl);
+      await tap("Workout options");
       await tap("Discard workout");
       await tap("Open menu");
       await tap("Coach Chat");

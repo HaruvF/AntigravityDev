@@ -345,7 +345,7 @@ private fun WorkoutTemplatesDashboard(
 
     LazyColumn(
         contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
@@ -357,7 +357,7 @@ private fun WorkoutTemplatesDashboard(
                     if (todayScheduledTemplate != null) OverflowActions("Schedule options", listOf("Dismiss today" to { onClearScheduledDate(todayIso) }))
                 }
                 todayScheduledTemplate?.let { plan ->
-                    Text(plan.template.title, style=MaterialTheme.typography.headlineMedium, fontWeight=FontWeight.Black)
+                    Text(plan.template.title, style=MaterialTheme.typography.headlineMedium, fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Black)
                     Text(plan.exercises.sortedBy { it.orderIndex }.joinToString(", ") { it.exerciseName },
                         maxLines=2, overflow=TextOverflow.Ellipsis, color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -369,8 +369,8 @@ private fun WorkoutTemplatesDashboard(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(todayScheduledTemplate!=null) CyberOutlinedButton(onClick={showQuickStartDialog=true},modifier=Modifier.weight(1.2f)) { Text("Empty workout") }
-                    CyberOutlinedButton(onClick={destination=null;showCreateTemplateDialog=true},modifier=Modifier.weight(1f)) { Text("+ Template") }
+                    if(todayScheduledTemplate!=null) CyberOutlinedButton(onClick={showQuickStartDialog=true},modifier=Modifier.weight(1.2f).heightIn(min=46.dp)) { Text("Empty workout",fontFamily=FontFamily.SansSerif) }
+                    CyberOutlinedButton(onClick={destination=null;showCreateTemplateDialog=true},modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text("+ Template") }
                 }
             }
         }
@@ -391,8 +391,8 @@ private fun WorkoutTemplatesDashboard(
                 }
             }
             @Composable fun shortcuts(m:Modifier) {
-                shortcut(m,"Calendar","$days days planned",true){calendar=!calendar;coachExpanded=false}
-                shortcut(m,"Overload Coach",if(count==0) "No new targets" else "$count suggestions",false){coachExpanded=!coachExpanded;calendar=false}
+                shortcut(m,"Calendar",if(days==1) "1 day planned" else "$days days planned",true){calendar=!calendar;coachExpanded=false}
+                shortcut(m,"Overload Coach",if(count==0) "No new targets" else if(count==1) "1 suggestion" else "$count suggestions",false){coachExpanded=!coachExpanded;calendar=false}
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 if(maxWidth < 334.dp || LocalDensity.current.fontScale > 1.12f) Column(verticalArrangement=Arrangement.spacedBy(8.dp)) { shortcuts(Modifier.fillMaxWidth()) }
@@ -598,7 +598,7 @@ private fun WorkoutTemplatesDashboard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -657,7 +657,7 @@ private fun WorkoutTemplatesDashboard(
                 if (folderItems.isEmpty()) {
                     item(key = "empty_$folderName") {
                         Text(
-                            text = "Empty folder — tap & hold any routine to move it here.",
+                            text = "No routines yet",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp)
@@ -919,7 +919,7 @@ private fun TemplateRoutineCard(
     onDelete: () -> Unit
 ) {
     var preview by rememberSaveable(item.template.id) { mutableStateOf(false) }
-    Column {
+    Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
         Row(verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f).combinedClickable(onClick={preview=!preview},onLongClick=onMoveFolder).padding(6.dp)) {
@@ -2364,9 +2364,10 @@ private fun SessionMetricPill(
         ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall,
+                fontFamily = LocalRpeThemeTokens.current.numberFontFamily,
                 color = MaterialTheme.colorScheme.primary,
-                maxLines = 1
+                textAlign=TextAlign.Center
             )
             Text(
                 text = label,
@@ -2443,10 +2444,12 @@ private fun ExerciseCard(
     }
     val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
     var manual by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(false) }
-    var ready by remember(allCompleted) { mutableStateOf(false) }
+    // Recovered complete cards start folded. Only a live transition needs a grace period.
+    var ready by remember(sets.first().workoutId,exerciseName) { mutableStateOf(allCompleted) }
     var detailsId by remember { mutableStateOf<Long?>(null) }
     var focused by remember { mutableStateOf(false) }
     val collapsed = allCompleted && ready && !manual
+    val compactCard=LocalDensity.current.fontScale>1.15f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp<380
     fun toggleExpanded() { manual = collapsed; ready = true }
     val context = androidx.compose.ui.platform.LocalContext.current
     val workoutId = sets.first().workoutId
@@ -2466,7 +2469,7 @@ private fun ExerciseCard(
 
     val busy=blockCollapse || focused || showNoteDialog || showExerciseRestDialog || detailsId!=null || drag.source>=0
     LaunchedEffect(allCompleted,busy) {
-        if(allCompleted && !busy) { delay(320); ready=true }
+        if(!allCompleted) ready=false else if(!busy) { delay(320); ready=true }
     }
     ExerciseFinishAnimatedContainer(
         isAllCompleted = allCompleted,
@@ -2530,7 +2533,7 @@ private fun ExerciseCard(
                                 )
                             }
                         }
-                        if (allCompleted) {
+                        if (allCompleted && !collapsed && !compactCard) {
                             Spacer(Modifier.width(6.dp))
                             AnimatedCompletionStatusBadge(
                                 isAllCompleted = true,
@@ -2571,7 +2574,7 @@ private fun ExerciseCard(
 
             if (collapsed) {
                 val best=sets.filter { !it.isWarmup && it.reps>0 }.maxWithOrNull(compareBy<ExerciseSetEntity>{it.weightKg}.thenBy { it.reps })
-                val volume=weightUnit.format(sets.sumOf { it.weightKg*it.reps })
+                val volume=weightUnit.format(sets.filterNot { it.isWarmup }.sumOf { it.weightKg*it.reps })
                 Text("✓ ${sets.size}/${sets.size} sets" + (best?.let { " · Best "+weightUnit.format(it.weightKg)+" × "+it.reps } ?: "")+" · "+volume,
                     Modifier.fillMaxWidth().clickable { toggleExpanded() }.padding(vertical=5.dp),style=MaterialTheme.typography.bodySmall)
                 return@CyberCard
@@ -2665,7 +2668,7 @@ private fun ExerciseCard(
 
             CyberTonalButton(
                 onClick = onAddSet,
-                accentColor = badgeColor,
+                accentColor = MaterialTheme.colorScheme.primary,
                 contentPadding = PaddingValues(vertical = 8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2874,6 +2877,7 @@ private fun SetEditorRow(
     val label = when {
         set.isWarmup -> "W"
         set.tags and 2 != 0 -> "T"
+        set.tags and 64 != 0 -> "D"
         set.tags and 4 != 0 -> "B"
         else -> set.setNumber.toString()
     }

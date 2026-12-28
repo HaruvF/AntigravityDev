@@ -75,7 +75,7 @@ export function replacementSets(history, name, role = null) {
       ?.sets.filter(
         (s) =>
           s.done &&
-          (role == null ? !(s.t & 25) : (s.t & 31) === role) &&
+          (role == null ? !(s.t & 25) : (s.t & 95) === role) &&
           Number.isFinite(s.w) &&
           s.w >= 0 &&
           s.w <= 500 &&
