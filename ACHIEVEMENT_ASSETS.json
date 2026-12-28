@@ -1,0 +1,722 @@
+{
+  "bench_60": {
+    "cyberpunk": {
+      "path": "cyberpunk/bench_60.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/bench_60.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/bench_60.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/bench_60.png",
+      "available": false
+    }
+  },
+  "bench_80": {
+    "cyberpunk": {
+      "path": "cyberpunk/bench_80.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/bench_80.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/bench_80.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/bench_80.png",
+      "available": false
+    }
+  },
+  "bench_100": {
+    "cyberpunk": {
+      "path": "cyberpunk/bench_100.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/bench_100.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/bench_100.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/bench_100.png",
+      "available": false
+    }
+  },
+  "bench_120": {
+    "cyberpunk": {
+      "path": "cyberpunk/bench_120.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/bench_120.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/bench_120.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/bench_120.png",
+      "available": false
+    }
+  },
+  "squat_100": {
+    "cyberpunk": {
+      "path": "cyberpunk/squat_100.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/squat_100.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/squat_100.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/squat_100.png",
+      "available": false
+    }
+  },
+  "squat_120": {
+    "cyberpunk": {
+      "path": "cyberpunk/squat_120.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/squat_120.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/squat_120.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/squat_120.png",
+      "available": false
+    }
+  },
+  "squat_150": {
+    "cyberpunk": {
+      "path": "cyberpunk/squat_150.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/squat_150.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/squat_150.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/squat_150.png",
+      "available": false
+    }
+  },
+  "squat_180": {
+    "cyberpunk": {
+      "path": "cyberpunk/squat_180.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/squat_180.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/squat_180.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/squat_180.png",
+      "available": false
+    }
+  },
+  "deadlift_100": {
+    "cyberpunk": {
+      "path": "cyberpunk/deadlift_100.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/deadlift_100.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/deadlift_100.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/deadlift_100.png",
+      "available": false
+    }
+  },
+  "deadlift_140": {
+    "cyberpunk": {
+      "path": "cyberpunk/deadlift_140.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/deadlift_140.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/deadlift_140.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/deadlift_140.png",
+      "available": false
+    }
+  },
+  "deadlift_180": {
+    "cyberpunk": {
+      "path": "cyberpunk/deadlift_180.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/deadlift_180.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/deadlift_180.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/deadlift_180.png",
+      "available": false
+    }
+  },
+  "deadlift_200": {
+    "cyberpunk": {
+      "path": "cyberpunk/deadlift_200.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/deadlift_200.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/deadlift_200.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/deadlift_200.png",
+      "available": false
+    }
+  },
+  "ohp_40": {
+    "cyberpunk": {
+      "path": "cyberpunk/ohp_40.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/ohp_40.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/ohp_40.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/ohp_40.png",
+      "available": false
+    }
+  },
+  "ohp_60": {
+    "cyberpunk": {
+      "path": "cyberpunk/ohp_60.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/ohp_60.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/ohp_60.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/ohp_60.png",
+      "available": false
+    }
+  },
+  "ohp_80": {
+    "cyberpunk": {
+      "path": "cyberpunk/ohp_80.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/ohp_80.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/ohp_80.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/ohp_80.png",
+      "available": false
+    }
+  },
+  "steps_5k": {
+    "cyberpunk": {
+      "path": "cyberpunk/steps_5k.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/steps_5k.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/steps_5k.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/steps_5k.png",
+      "available": false
+    }
+  },
+  "steps_10k": {
+    "cyberpunk": {
+      "path": "cyberpunk/steps_10k.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/steps_10k.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/steps_10k.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/steps_10k.png",
+      "available": false
+    }
+  },
+  "steps_15k": {
+    "cyberpunk": {
+      "path": "cyberpunk/steps_15k.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/steps_15k.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/steps_15k.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/steps_15k.png",
+      "available": false
+    }
+  },
+  "steps_20k": {
+    "cyberpunk": {
+      "path": "cyberpunk/steps_20k.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/steps_20k.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/steps_20k.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/steps_20k.png",
+      "available": false
+    }
+  },
+  "wlog_3": {
+    "cyberpunk": {
+      "path": "cyberpunk/wlog_3.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wlog_3.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/wlog_3.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wlog_3.png",
+      "available": false
+    }
+  },
+  "wlog_7": {
+    "cyberpunk": {
+      "path": "cyberpunk/wlog_7.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wlog_7.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/wlog_7.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wlog_7.png",
+      "available": false
+    }
+  },
+  "wlog_14": {
+    "cyberpunk": {
+      "path": "cyberpunk/wlog_14.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wlog_14.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/wlog_14.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wlog_14.png",
+      "available": false
+    }
+  },
+  "wlog_30": {
+    "cyberpunk": {
+      "path": "cyberpunk/wlog_30.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wlog_30.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/wlog_30.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wlog_30.png",
+      "available": false
+    }
+  },
+  "cnt_10": {
+    "cyberpunk": {
+      "path": "cyberpunk/cnt_10.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/cnt_10.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/cnt_10.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/cnt_10.png",
+      "available": false
+    }
+  },
+  "cnt_50": {
+    "cyberpunk": {
+      "path": "cyberpunk/cnt_50.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/cnt_50.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/cnt_50.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/cnt_50.png",
+      "available": false
+    }
+  },
+  "cnt_100": {
+    "cyberpunk": {
+      "path": "cyberpunk/cnt_100.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/cnt_100.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/cnt_100.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/cnt_100.png",
+      "available": false
+    }
+  },
+  "cnt_250": {
+    "cyberpunk": {
+      "path": "cyberpunk/cnt_250.png",
+      "available": true
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/cnt_250.png",
+      "available": true
+    },
+    "forge": {
+      "path": "forge/cnt_250.png",
+      "available": true
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/cnt_250.png",
+      "available": true
+    }
+  },
+  "vol_50k": {
+    "cyberpunk": {
+      "path": "cyberpunk/vol_50k.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/vol_50k.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/vol_50k.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/vol_50k.png",
+      "available": false
+    }
+  },
+  "vol_250k": {
+    "cyberpunk": {
+      "path": "cyberpunk/vol_250k.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/vol_250k.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/vol_250k.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/vol_250k.png",
+      "available": false
+    }
+  },
+  "vol_500k": {
+    "cyberpunk": {
+      "path": "cyberpunk/vol_500k.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/vol_500k.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/vol_500k.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/vol_500k.png",
+      "available": false
+    }
+  },
+  "vol_1m": {
+    "cyberpunk": {
+      "path": "cyberpunk/vol_1m.png",
+      "available": true
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/vol_1m.png",
+      "available": true
+    },
+    "forge": {
+      "path": "forge/vol_1m.png",
+      "available": true
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/vol_1m.png",
+      "available": true
+    }
+  },
+  "wk_this_week": {
+    "cyberpunk": {
+      "path": "cyberpunk/wk_this_week.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wk_this_week.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/wk_this_week.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wk_this_week.png",
+      "available": false
+    }
+  },
+  "wk_streak_2": {
+    "cyberpunk": {
+      "path": "cyberpunk/wk_streak_2.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wk_streak_2.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/wk_streak_2.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wk_streak_2.png",
+      "available": false
+    }
+  },
+  "wk_streak_4": {
+    "cyberpunk": {
+      "path": "cyberpunk/wk_streak_4.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wk_streak_4.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/wk_streak_4.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wk_streak_4.png",
+      "available": false
+    }
+  },
+  "wk_streak_12": {
+    "cyberpunk": {
+      "path": "cyberpunk/wk_streak_12.png",
+      "available": true
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/wk_streak_12.png",
+      "available": true
+    },
+    "forge": {
+      "path": "forge/wk_streak_12.png",
+      "available": true
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/wk_streak_12.png",
+      "available": true
+    }
+  },
+  "phase_1w": {
+    "cyberpunk": {
+      "path": "cyberpunk/phase_1w.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/phase_1w.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/phase_1w.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/phase_1w.png",
+      "available": false
+    }
+  },
+  "phase_2w": {
+    "cyberpunk": {
+      "path": "cyberpunk/phase_2w.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/phase_2w.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/phase_2w.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/phase_2w.png",
+      "available": false
+    }
+  },
+  "phase_4w": {
+    "cyberpunk": {
+      "path": "cyberpunk/phase_4w.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/phase_4w.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/phase_4w.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/phase_4w.png",
+      "available": false
+    }
+  },
+  "phase_8w": {
+    "cyberpunk": {
+      "path": "cyberpunk/phase_8w.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/phase_8w.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/phase_8w.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/phase_8w.png",
+      "available": false
+    }
+  },
+  "rpe11_platinum": {
+    "cyberpunk": {
+      "path": "cyberpunk/rpe11_platinum.png",
+      "available": false
+    },
+    "pastel-pop": {
+      "path": "pastel-pop/rpe11_platinum.png",
+      "available": false
+    },
+    "forge": {
+      "path": "forge/rpe11_platinum.png",
+      "available": false
+    },
+    "abyssal-metal": {
+      "path": "abyssal-metal/rpe11_platinum.png",
+      "available": false
+    }
+  }
+}

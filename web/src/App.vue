@@ -375,7 +375,7 @@ async function chooseAvatar(e) {
   }
   e.target.value = "";
 }
-const artFiles = import.meta.glob("../../app/src/main/assets/emblems/*.png", {
+const artFiles = import.meta.glob("../../app/src/main/assets/achievements/*/*.png", {
   eager: true,
   query: "?url",
   import: "default",
@@ -383,8 +383,7 @@ const artFiles = import.meta.glob("../../app/src/main/assets/emblems/*.png", {
 function artwork(t, i = 0) {
   const key = theme.value.toLowerCase().replaceAll(" ", "-");
   return (
-    (t[2] === "Platinum" &&
-      artFiles[`../../app/src/main/assets/emblems/${key}-${t[4]}.png`]) ||
+    artFiles[`../../app/src/main/assets/achievements/${key}/${t[4]}.png`] ||
     baseUrl + "medal_" + t[2].toLowerCase() + "_" + (i % 3) + ".svg"
   );
 }

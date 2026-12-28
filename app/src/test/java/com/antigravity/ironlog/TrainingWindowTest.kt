@@ -46,7 +46,7 @@ class TrainingWindowTest {
         assertNull(Cycle(start,listOf(1,0),repeat=false).at(today))
     }
     @Test fun artwork(){
-        assertEquals(12,ThemeMode.entries.flatMap { theme->specialMedals.map { emblemPath(theme.dataThemeId,it,"Platinum") } }.toSet().size)
-        assertNull(emblemPath("forge","cnt_250","Gold"))
+        assertEquals(12,ThemeMode.entries.flatMap { theme->specialMedals.map { emblemPath(theme.dataThemeId,it) } }.toSet().size)
+        assertEquals("achievements/forge/ohp_60.png",emblemPath("forge","ohp_60"))
     }
 }

@@ -15,16 +15,22 @@ import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.AchievementItem
 
 internal val specialMedals=listOf("wk_streak_12","cnt_250","vol_1m")
-internal fun emblemPath(theme:String,id:String,tier:String) =
-    if(tier=="Platinum" && id in specialMedals) "emblems/$theme-$id.png" else null
+internal fun emblemPath(theme:String,id:String)="achievements/$theme/$id.png"
+
+private val badges=android.util.LruCache<String,androidx.compose.ui.graphics.ImageBitmap>(12)
+private val missing=mutableSetOf<String>()
 
 @Composable
 internal fun BadgeArt(t:AchievementItem,modifier:Modifier,slot:Int=Math.floorMod(t.id.hashCode(),3)) {
     val assets=LocalContext.current.assets
-    val path=emblemPath(LocalRpeThemeTokens.current.mode.dataThemeId,t.id,t.tier.label)
-    val bitmap=remember(path,assets) { path?.let { runCatching {
-        assets.open(it).use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap() }
-    }.getOrNull() } }
+    val path=emblemPath(LocalRpeThemeTokens.current.mode.dataThemeId,t.id)
+    val bitmap by rememberResult(badges.get(path),path) {
+        badges.get(path) ?: synchronized(missing) {
+            if(path in missing)null else runCatching {
+                assets.open(path).use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap() }
+            }.getOrNull()?.also { badges.put(path,it) } ?: run { missing.add(path);null }
+        }
+    }
     Box(modifier.alpha(if(t.isUnlocked) 1f else .48f),contentAlignment=Alignment.Center) {
         if(bitmap!=null) Image(bitmap,t.tier.label,Modifier.fillMaxSize())
         else Image(painterResource(medalAsset(t,slot)),t.tier.label,Modifier.fillMaxSize())

@@ -254,7 +254,7 @@ try {
         urls.every(
           (url) =>
             url &&
-            url.includes(d.theme.toLowerCase().replaceAll(" ", "-") + "-"),
+            d.medals.some(n=>url.includes(trophies.find(t=>t[0]===n)[4])),
         ),
       );
     }
@@ -263,7 +263,7 @@ try {
       await tap("Edit athlete");
       await p
         .locator(".sheet input[type=file]")
-        .setInputFiles("../app/src/main/assets/emblems/forge-cnt_250.png");
+        .setInputFiles("../app/src/main/assets/achievements/forge/cnt_250.png");
       await p.getByText("Remove photo").waitFor();
       await tap("Close");
       const original = await p.locator(".identity img").getAttribute("src");

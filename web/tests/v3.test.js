@@ -25,7 +25,7 @@ test("artwork, earned title, photo and rotation archive", () => {
       assert.equal(trophies.find((t) => t[4] === id)[2], "Platinum");
       assert.ok(
         fs.statSync(
-          "../app/src/main/assets/emblems/" + theme + "-" + id + ".png",
+          "../app/src/main/assets/achievements/" + theme + "/" + id + ".png",
         ).size > 10000,
       );
     }
