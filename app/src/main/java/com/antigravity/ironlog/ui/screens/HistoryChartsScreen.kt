@@ -58,7 +58,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.produceState
 import com.antigravity.ironlog.util.PerformedLiftSummary
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,23 +153,19 @@ fun HistoryChartsScreen(
     val trendSessions = remember(workouts, outlierSetIds) {
         workouts.map { w -> w.copy(sets = w.sets.filter { it.id !in outlierSetIds && it.tags and com.antigravity.ironlog.util.LiftingMath.VARIATIONS == 0 }) }
     }
-    val performedLifts by produceState<List<PerformedLiftSummary>>(emptyList(), trendSessions, outlierSetIds, prTimeRange, formula) {
-        value = withContext(Dispatchers.Default) {
-            StatsCalculator.buildPerformedLiftsIndex(trendSessions, outlierSetIds, prTimeRange = prTimeRange, formulaPreference = formula)
-        }
+    val performedLifts by rememberResult<List<PerformedLiftSummary>>(emptyList(), trendSessions, outlierSetIds, prTimeRange, formula) {
+        StatsCalculator.buildPerformedLiftsIndex(trendSessions, outlierSetIds, prTimeRange = prTimeRange, formulaPreference = formula)
     }
 
     val liftQuery = liftSearchQuery.trim()
     val lifts = performedLifts
-    val filteredPerformedLifts by produceState<List<PerformedLiftSummary>>(emptyList(), lifts, liftQuery) {
-        value = withContext(Dispatchers.Default) {
-            if (liftQuery.isEmpty()) lifts.take(25)
-            else lifts.asSequence().filter {
-                com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(
-                    liftQuery, it.exerciseName, it.muscleGroup.displayName
-                )
-            }.take(50).toList()
-        }
+    val filteredPerformedLifts by rememberResult<List<PerformedLiftSummary>>(emptyList(), lifts, liftQuery) {
+        if (liftQuery.isEmpty()) lifts.take(25)
+        else lifts.asSequence().filter {
+            com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(
+                liftQuery, it.exerciseName, it.muscleGroup.displayName
+            )
+        }.take(50).toList()
     }
 
     val selectedLiftProgress = remember(selectedLiftName, trendSessions, outlierSetIds, formula) {
@@ -185,13 +180,11 @@ fun HistoryChartsScreen(
     }
 
     val workoutQuery = searchQuery.trim()
-    val filteredWorkouts by produceState(workouts, workouts, workoutQuery) {
-        value = withContext(Dispatchers.Default) {
-            if (workoutQuery.isEmpty()) workouts
-            else workouts.filter { w ->
-                w.workout.name.contains(workoutQuery, ignoreCase = true) ||
-                    w.sets.any { it.exerciseName.contains(workoutQuery, ignoreCase = true) }
-            }
+    val filteredWorkouts by rememberResult(emptyList<WorkoutWithSets>(), workouts, workoutQuery) {
+        if (workoutQuery.isEmpty()) workouts
+        else workouts.filter { w ->
+            w.workout.name.contains(workoutQuery, ignoreCase = true) ||
+                w.sets.any { it.exerciseName.contains(workoutQuery, ignoreCase = true) }
         }
     }
 

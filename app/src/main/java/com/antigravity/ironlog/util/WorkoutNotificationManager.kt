@@ -37,6 +37,15 @@ object WorkoutNotificationManager {
         NotificationManagerCompat.from(context).cancel(REMINDER_ID)
     }
 
+    // Permission may be revoked between building a notification and handing it to Android.
+    private fun post(context: Context, id: Int, notification: android.app.Notification) {
+        try {
+            if (canPostNotifications(context)) NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (_: SecurityException) {
+            // Timers and reminders remain independent of notification permission.
+        }
+    }
+
     fun postReminder(context: Context, session: WorkoutWithSets) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
@@ -53,11 +62,10 @@ object WorkoutNotificationManager {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
-        NotificationManagerCompat.from(context).notify(REMINDER_ID, notification)
+        post(context, REMINDER_ID, notification)
     }
 
     fun ensureChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
         val activeChannel = NotificationChannel(
@@ -169,9 +177,7 @@ object WorkoutNotificationManager {
         }
         builder.setProgress(restTimerState.totalSeconds, restTimerState.remainingSeconds, false)
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIF_ID_ACTIVE_WORKOUT, builder.build())
-        }
+        post(context, NOTIF_ID_ACTIVE_WORKOUT, builder.build())
     }
 
     fun dismissRestDone(context: Context) {
@@ -211,8 +217,6 @@ object WorkoutNotificationManager {
             .setContentIntent(openAppPendingIntent(context))
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIF_ID_REST_DONE, notif)
-        }
+        post(context, NOTIF_ID_REST_DONE, notif)
     }
 }

@@ -19,8 +19,8 @@ internal fun StrengthCharts(workouts: List<WorkoutWithSets>, standard: List<Work
     weightLogs: List<com.antigravity.ironlog.data.local.WeightLogEntity>, unit: WeightUnit) {
     val equipment by LocalGym.current.equipment.collectAsState()
     val prefs = equipment
-    val estimates by produceState<Map<String, Double>>(emptyMap(), standard, prefs.formula) {
-        value = withContext(Dispatchers.Default) { StrengthAnalytics.currentMaxes(standard, prefs.formula) }
+    val estimates by rememberResult<Map<String, Double>>(emptyMap(), standard, prefs.formula) {
+        StrengthAnalytics.currentMaxes(standard, prefs.formula)
     }
     var expanded by remember { mutableStateOf(false) }
     CyberCard {
@@ -51,8 +51,8 @@ internal fun StrengthCharts(workouts: List<WorkoutWithSets>, standard: List<Work
     var selected by remember { mutableStateOf<String?>(null) }
     var muscle by remember { mutableStateOf<String?>(null) }
     val lift = selected
-    val points by produceState<List<StrengthAnalytics.Point>>(emptyList(), workouts, measurements, weightLogs, prefs, lift) {
-        value = withContext(Dispatchers.Default) { StrengthAnalytics.trends(workouts, measurements, prefs, true, lift, 0, weightLogs = weightLogs) }
+    val points by rememberResult<List<StrengthAnalytics.Point>>(emptyList(), workouts, measurements, weightLogs, prefs, lift) {
+        StrengthAnalytics.trends(workouts, measurements, prefs, true, lift, 0, weightLogs = weightLogs)
     }
     val names = remember(workouts) { workouts.flatMap { it.completedSets }.map { it.exerciseName }.distinct().sorted() }
     val visible = points.takeLast(12)

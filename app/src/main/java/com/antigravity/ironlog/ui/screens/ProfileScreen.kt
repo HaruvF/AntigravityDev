@@ -42,9 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -696,19 +693,15 @@ internal fun ReplaceLiftDialog(
 ) {
     var query by remember { mutableStateOf("") }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    val options by produceState<List<String>>(emptyList(), heaviestSets, catalog, pinned) {
-        value = withContext(Dispatchers.Default) {
-            val taken = pinned.map(StatsCalculator::profileKey).toSet()
-            (heaviestSets.values.map { it.exerciseName } + listOf("Bench Press", "Squat", "Deadlift") + catalog.map { it.name })
-                .distinctBy(StatsCalculator::profileKey).filterNot { StatsCalculator.profileKey(it) in taken }
-        }
+    val options by rememberResult<List<String>>(emptyList(), heaviestSets, catalog, pinned) {
+        val taken = pinned.map(StatsCalculator::profileKey).toSet()
+        (heaviestSets.values.map { it.exerciseName } + listOf("Bench Press", "Squat", "Deadlift") + catalog.map { it.name })
+            .distinctBy(StatsCalculator::profileKey).filterNot { StatsCalculator.profileKey(it) in taken }
     }
-    val filtered by produceState(options, options, query) {
-        value = withContext(Dispatchers.Default) {
-            val text = query.trim()
-            if (text.isEmpty()) options else options.filter {
-                com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(text, it)
-            }
+    val filtered by rememberResult(emptyList<String>(), options, query) {
+        val text = query.trim()
+        if (text.isEmpty()) options else options.filter {
+            com.antigravity.ironlog.util.ExerciseSearchEngine.matchesAllTokens(text, it)
         }
     }
     AlertDialog(

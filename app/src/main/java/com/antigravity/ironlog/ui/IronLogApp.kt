@@ -152,15 +152,17 @@ fun IronLogApp(viewModel: IronLogViewModel) {
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ -> }
-    var askedNotifPermission by rememberSaveable { mutableStateOf(false) }
+    val notificationPrefs = remember(appContext) {
+        appContext.getSharedPreferences("notification_permission", android.content.Context.MODE_PRIVATE)
+    }
     LaunchedEffect(isWorkoutLive) {
-        if (isWorkoutLive && !askedNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (isWorkoutLive && !notificationPrefs.getBoolean("asked", false) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 appContext,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
-                askedNotifPermission = true
+                notificationPrefs.edit().putBoolean("asked", true).apply()
                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
