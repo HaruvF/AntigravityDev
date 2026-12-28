@@ -173,7 +173,7 @@ fun WorkoutCalendarCard(
     onClearDate: (dateIso: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(true) }
     var visibleMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDateForPicker by remember { mutableStateOf<LocalDate?>(null) }
     var pendingRepeat by remember { mutableStateOf<PendingCalendarRepeat?>(null) }

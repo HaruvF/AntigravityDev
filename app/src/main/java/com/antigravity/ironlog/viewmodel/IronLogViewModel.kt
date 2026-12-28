@@ -742,6 +742,13 @@ class IronLogViewModel(
         }
     }
 
+    fun arrangeFolders(order: List<String>, old: String?, new: String?) {
+        viewModelScope.launch {
+            if (old != null && new != null) repository.renameFolder(old,new)
+            preferencesRepository.setFolderOrder(order)
+        }
+    }
+
     fun createTemplateFolder(folderName: String) {
         val cleaned = folderName.trim()
         if (cleaned.isEmpty()) return

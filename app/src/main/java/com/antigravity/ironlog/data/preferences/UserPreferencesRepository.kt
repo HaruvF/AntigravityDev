@@ -323,6 +323,10 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setFolderOrder(names: List<String>) {
+        context.dataStore.edit { it[Keys.TEMPLATE_FOLDERS] = names.joinToString("|") }
+    }
+
     suspend fun addTemplateFolder(folderName: String) {
         val cleaned = folderName.trim().replace("|", "").take(28)
         if (cleaned.isEmpty()) return

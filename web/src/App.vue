@@ -4,7 +4,7 @@ import {
   targetFor,
   applyRecommendation,
 } from "./progression.js";
-import {max} from "./core.js"; import { summary,readGoals, saveGoals } from "./goals.js";
+import {max} from "./core.js"; import { summary as bioSummary,readGoals, saveGoals } from "./goals.js";
 import { useExerciseOrder } from "./order.js";
 import { colors, cyberPalette } from "./palette.js";
 import { computed, ref, watch, nextTick, onMounted } from "vue";
@@ -220,6 +220,14 @@ function reorderPlan(p, n) {
     i = a.indexOf(p),
     j = a.indexOf(other);
   [a[i], a[j]] = [a[j], a[i]];
+}
+function renameFolder(f){
+const n=prompt('Rename folder',f)?.trim()
+if(!n||n===f)return
+if(folders.value.includes(n))return message('Choose a unique name.')
+d.value.folders=folders.value.map(x=>x===f?n:x)
+for(const p of routines(f))p.folder=n
+opened.value=opened.value.map(x=>x===f?n:x)
 }
 function erase(f) {
   if (!confirm("Delete folder " + f + "? Routines will move to Uncategorized."))
@@ -1028,7 +1036,7 @@ async function importFile(e) {
   }
 }
 const goals = computed(() => readGoals(d.value));
-const snapshot=computed(()=>summary(d.value,stats.value,today.value))
+const snapshot=computed(()=>bioSummary(d.value,stats.value,today.value))
 const selectedLift=ref(null)
 const short=n=>({"bench press":"Bench Press",squat:"Squat",deadlift:"Deadlift"})[key(n)]||n
 const goalRows = computed(() => {
@@ -1058,7 +1066,7 @@ function submitGoals() {
 const modalTitle = computed(
   () =>
     ({
-      backoffs: "Fill backoffs",
+      manageFolder:folder.value, routineActions:planView.value?.name,backoffs: "Fill backoffs",
       rest: "Exercise rest",
       quick: "Start workout",
       folder: "Create folder",
@@ -1140,6 +1148,8 @@ function dismissRest() {
       .catch(() => {});
 }
 const targets = computed(() => recommendations(d.value, lookup.value));
+const pendingCount=computed(()=>d.value.suggestions===false?0:[...targets.value.values()].filter(t=>t.canApply).length)
+const lastDates=computed(()=>new Map([...d.value.history].reverse().filter(w=>w.source).map(w=>[w.source,new Date(w.end).toLocaleDateString('en',{month:'short',day:'numeric'})])))
 function currentTarget(x) {
   return targetFor(workout.value, x, targets.value.get(x.name));
 }
@@ -1836,36 +1846,17 @@ watch(page, () => window.scrollTo(0, 0));
         </button>
       </template>
       <template v-else-if="tab === 'Train'">
-        <section class="box" v-if="scheduled(today)">
-          <small>TODAY'S WORKOUT · {{ date(today) }}</small>
-          <h2>{{ scheduled(today).name }}</h2>
-          <button class="primary" @click="launch(scheduled(today))">
-            Start workout
-          </button>
-        </section>
-        <section class="box actions row">
-          <button
-            class="primary"
-            @click="
-              draft = '';
-              modal = 'quick';
-            "
-          >
-            <Plus />Workout</button
-          ><button class="secondary" @click="edit()"><Plus />Template</button>
-        </section>
-        <section class="box">
-          <button class="fold" @click="calendar = !calendar">
-            <CalendarDays />
-            <div>
-              Workout Calendar<small>{{
-                Object.keys(d.schedule).length
-                  ? Object.keys(d.schedule).length + " scheduled"
-                  : "Tap to assign templates to dates"
-              }}</small>
-            </div>
-            <component :is="calendar ? ChevronUp : ChevronDown" />
-          </button>
+<section class="box panel3 today3">
+<div class="row heading"><CalendarDays/>{{new Date(today+'T12:00:00').toLocaleDateString('en',{weekday:'long',month:'short',day:'numeric'})}}<button style="margin-left:auto" aria-label="Schedule options" @click="schedule(today)"><Ellipsis/></button></div>
+<template v-if="scheduled(today)"><h1>{{scheduled(today).name}}</h1><p>{{scheduled(today).ex.map(x=>short(x.name)).join(', ')}}</p>
+<button class="primary" @click="launch(scheduled(today))"><Play/>Start workout</button></template>
+<div class="row"><button :class="scheduled(today)?'secondary':'primary'" @click="draft='';modal='quick'">Empty workout</button><button class="secondary" @click="folder='All';edit()"><Plus/>Template</button></div>
+</section>
+<div class="shortcuts3">
+<button class="box" aria-label="Workout Calendar" @click="calendar=!calendar;coach=false"><CalendarDays/><span>Calendar<small>{{Object.keys(d.schedule).filter(k=>k>=today&&scheduled(k)).length}} days planned</small></span><ChevronRight/></button>
+<button class="box" aria-label="Overload Coach" @click="coach=!coach;calendar=false"><Sparkles/><span>Overload Coach<small>{{pendingCount?pendingCount+' suggestions':'No new targets'}}</small></span><ChevronRight/></button>
+</div>
+<section v-if="calendar" class="box">
           <template v-if="calendar"
             ><div class="spread">
               <button
@@ -1899,12 +1890,7 @@ watch(page, () => window.scrollTo(0, 0));
               </button></div
           ></template>
         </section>
-        <section class="box coach">
-          <button class="fold" @click="coach = !coach">
-            <Sparkles />
-            <div>Overload Coach</div>
-            <component :is="coach ? ChevronUp : ChevronDown" />
-          </button>
+<section class="box coach" v-if="coach">
           <template v-if="coach"
             ><p>
               {{
@@ -1933,7 +1919,7 @@ watch(page, () => window.scrollTo(0, 0));
         <div class="spread folderhead">
           <div>
             <b>FOLDERS ({{ folders.length }})</b
-            ><small>Hold any routine to move between folders</small>
+            >
           </div>
           <button
             class="sub accent"
@@ -1951,34 +1937,11 @@ watch(page, () => window.scrollTo(0, 0));
               <Folder fill="currentColor" /><b>{{ f }}</b
               ><span>{{ routines(f).length }}</span>
             </button>
-            <button
-              v-if="f !== 'Uncategorized'"
-              aria-label="Remove folder"
-              @click="erase(f)"
-            >
-              <Trash2 /></button
-            ><button :aria-label="'Toggle ' + f" @click="toggle(f)">
+<button aria-label="Folder options" @click="folder=f;modal='manageFolder'"><Ellipsis/></button><button :aria-label="'Toggle ' + f" @click="toggle(f)">
               <component :is="opened.includes(f) ? ChevronUp : ChevronDown" />
             </button>
           </div>
-          <template v-if="opened.includes(f)">
-            <div class="spread">
-              <button class="sub" @click="reorderFolder(f, -1)">↑ Folder</button
-              ><button
-                class="sub"
-                @click="
-                  folder = f;
-                  edit();
-                "
-              >
-                + Template</button
-              ><button class="sub" @click="reorderFolder(f, 1)">
-                ↓ Folder
-              </button>
-            </div>
-            <p v-if="!routines(f).length">
-              Empty folder — tap & hold any routine to move it here.
-            </p>
+<template v-if="opened.includes(f)">
             <section
               class="box plan"
               v-for="p in routines(f)"
@@ -1992,31 +1955,9 @@ watch(page, () => window.scrollTo(0, 0));
                 modal = 'move';
               "
             >
-              <button class="ename" @click="!modal && openPlan(p)">
-                {{ p.name }}</button><small>{{
-                p.ex.map((x) => x.name).join(" • ")
-              }}</small>
-              <div class="row">
-                <button aria-label="Manage exercises" @click="edit(p)">
-                  <SquarePen /></button
-                ><button
-                  aria-label="Move to folder"
-                  @click="
-                    planView = p;
-                    modal = 'move';
-                  "
-                >
-                  <Folder /></button
-                ><button
-                  aria-label="Delete template"
-                  @click="
-                    planView = p;
-                    removePlan();
-                  "
-                >
-                  <Trash2 /></button
-                ><button class="mini" @click="launch(p)"><Play />Run</button>
-              </div>
+<button class="ename" @click="!modal&&openPlan(p)">{{p.name}}<small>{{p.ex.length}} exercises{{lastDates.has(p.id)?' · Last: '+lastDates.get(p.id):''}}</small></button>
+<button class="sub accent" @click="launch(p)">Start</button>
+<button aria-label="Routine options" @click="planView=p;modal='routineActions'"><Ellipsis/></button>
             </section>
           </template></template
         >
@@ -2351,7 +2292,13 @@ watch(page, () => window.scrollTo(0, 0));
           >
             {{ f }}
           </button></template
-        ><template v-if="modal === 'plan'">
+        ><template v-if="modal==='manageFolder'">
+<button class="secondary" @click="edit()">+ Template</button>
+<button class="secondary" @click="reorderFolder(folder,-1)">Move up</button><button class="secondary" @click="reorderFolder(folder,1)">Move down</button>
+<button class="secondary" v-if="folder!=='Uncategorized'" @click="renameFolder(folder);modal=''">Rename</button>
+<button class="danger" v-if="folder!=='Uncategorized'" @click="erase(folder);modal=''">Delete folder</button></template>
+<template v-if="modal==='routineActions'"><button class="secondary" @click="edit(planView)">Edit template &amp; exercises</button><button class="secondary" @click="modal='move'">Move to folder</button><button class="danger" @click="removePlan">Delete template</button></template>
+<template v-if="modal === 'plan'">
           <h1>{{ planView.name }}</h1>
           <p>Preset weights are examples. Adjust them for your workout.</p>
           <div v-for="x in planView.ex" class="line">

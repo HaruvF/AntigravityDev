@@ -1,4 +1,5 @@
 package com.antigravity.ironlog.ui.screens
+import androidx.compose.ui.unit.sp
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -84,6 +85,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,6 +154,7 @@ import java.time.LocalDate
 
 @Composable
 fun WorkoutScreen(
+    history: List<WorkoutWithSets>, arrangeFolders: (List<String>, String?, String?) -> Unit,
     previousPlans: Map<String, List<TemplateSetPlan>>,
     activeWorkout: WorkoutWithSets?,
     templates: List<WorkoutTemplateWithExercises>,
@@ -199,6 +205,7 @@ fun WorkoutScreen(
 ) {
     if (activeWorkout == null) {
         WorkoutTemplatesDashboard(
+            history = history, arrangeFolders = arrangeFolders,
             previousPlans = previousPlans,
             templates = templates,
             scheduledWorkouts = scheduledWorkouts,
@@ -260,6 +267,7 @@ fun WorkoutScreen(
 
 @Composable
 private fun WorkoutTemplatesDashboard(
+    history: List<WorkoutWithSets>, arrangeFolders: (List<String>, String?, String?) -> Unit,
     previousPlans: Map<String, List<TemplateSetPlan>>,
     templates: List<WorkoutTemplateWithExercises>,
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
@@ -295,7 +303,11 @@ private fun WorkoutTemplatesDashboard(
     var templateToDelete by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
     var folderToDelete by remember { mutableStateOf<String?>(null) }
     // Default all folders collapsed on launch; track only explicitly expanded folders
-    val expandedFolders = remember { mutableStateListOf<String>() }
+    var expandedFolders by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    var rename by remember { mutableStateOf<String?>(null) }
+    var destination by remember { mutableStateOf<String?>(null) }
+    val dates = remember(history) { history.groupBy { it.workout.sourceTemplateId }.mapValues { (_,w) -> w.mapNotNull { it.workout.finishedAtEpochMs }.maxOrNull() } }
 
     val todayIso = remember { LocalDate.now().toString() }
     // Clear today's workout highlight once the user has already completed a workout today
@@ -329,54 +341,58 @@ private fun WorkoutTemplatesDashboard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // HIGHLIGHTED FIRST: Today's scheduled workout from the Workout Calendar!
-        if (todayScheduledTemplate != null) {
-            item(key = "today_scheduled_workout") {
-                TodayScheduledWorkoutCard(
-                    template = todayScheduledTemplate,
-                    onStart = { onStartTemplate(todayScheduledTemplate) },
-                    onClearToday = { onClearScheduledDate(todayIso) }
-                )
-            }
-        }
-
-        // Quick actions card (equal width, identical height, optically centered icon + label)
         item {
-            CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    CyberButton(
-                        onClick = { showQuickStartDialog = true },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("WORKOUT", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    CyberTonalButton(
-                        onClick = { showCreateTemplateDialog = true },
-                        accentColor = MaterialTheme.colorScheme.secondary,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("TEMPLATE", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            CyberCard {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CalendarToday, null, tint=MaterialTheme.colorScheme.primary)
+                    Text(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d")).uppercase(),
+                        Modifier.weight(1f).padding(start=8.dp), color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
+                    if (todayScheduledTemplate != null) OverflowActions("Schedule options", listOf("Dismiss today" to { onClearScheduledDate(todayIso) }))
+                }
+                todayScheduledTemplate?.let { plan ->
+                    Text(plan.template.title, style=MaterialTheme.typography.headlineMedium, fontWeight=FontWeight.Black)
+                    Text(plan.exercises.sortedBy { it.orderIndex }.joinToString(", ") { it.exerciseName },
+                        maxLines=2, overflow=TextOverflow.Ellipsis, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(10.dp))
+                CyberButton(onClick={ if(todayScheduledTemplate!=null) onStartTemplate(todayScheduledTemplate) else showQuickStartDialog=true },
+                    modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
+                    Icon(Icons.Rounded.PlayArrow,null)
+                    Text(if(todayScheduledTemplate!=null) "START WORKOUT" else "EMPTY WORKOUT")
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(todayScheduledTemplate!=null) CyberOutlinedButton(onClick={showQuickStartDialog=true},modifier=Modifier.weight(1.2f)) { Text("Empty workout") }
+                    CyberOutlinedButton(onClick={destination=null;showCreateTemplateDialog=true},modifier=Modifier.weight(1f)) { Text("+ Template") }
                 }
             }
         }
-
-        // Interactive Workout Calendar (assign templates, repeat in +X days / whole month, copy week/month)
-        item(key = "workout_calendar_card") {
+        item {
+            val count = if(coachSuggestionsEnabled) overloadSuggestions.count { it.canApply } else 0
+            val days = scheduledWorkouts.filter { row -> row.dateIso >= todayIso && templates.any { it.template.id == row.templateId } }.distinctBy { it.dateIso }.size
+            @Composable fun shortcut(modifier: Modifier, title: String, sub: String, agenda: Boolean, click: ()->Unit) {
+                Surface(onClick=click,modifier=modifier,shape=CyberButtonShape,color=MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.5f))) {
+                    Row(Modifier.padding(8.dp).heightIn(min=48.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Icon(if(agenda) Icons.Rounded.CalendarMonth else Icons.Rounded.AutoAwesome,null,Modifier.size(19.dp),MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f).padding(horizontal=5.dp)) {
+                            Text(title, fontWeight=FontWeight.Bold, fontSize=13.sp)
+                            Text(sub,style=MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.Rounded.ChevronRight,null,Modifier.size(16.dp))
+                    }
+                }
+            }
+            @Composable fun shortcuts(m:Modifier) {
+                shortcut(m,"Calendar","$days days planned",true){calendar=!calendar;coachExpanded=false}
+                shortcut(m,"Overload Coach",if(count==0) "No new targets" else "$count suggestions",false){coachExpanded=!coachExpanded;calendar=false}
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if(maxWidth < 334.dp || LocalDensity.current.fontScale > 1.12f) Column(verticalArrangement=Arrangement.spacedBy(8.dp)) { shortcuts(Modifier.fillMaxWidth()) }
+                else Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){shortcuts(Modifier.weight(1f).fillMaxHeight())}
+            }
+        }
+        if(calendar) item(key="calendar") {
             WorkoutCalendarCard(
                 scheduledWorkouts = scheduledWorkouts,
                 templates = templates,
@@ -389,7 +405,7 @@ private fun WorkoutTemplatesDashboard(
         }
 
         // Progressive Overload Coach (collapsed by default)
-        item {
+        if(coachExpanded) item {
             val rpe11Active = overloadSuggestions.any { it.isRpe11Mode }
             val coachAccent = if (rpe11Active) accentInk(Color(0xFFFF1E3C)) else MaterialTheme.colorScheme.tertiary
             CyberCard(
@@ -542,12 +558,6 @@ private fun WorkoutTemplatesDashboard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "Hold any routine to move between folders",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        maxLines = 1
-                    )
                 }
                 Spacer(Modifier.width(8.dp))
                 CyberTonalButton(
@@ -575,8 +585,7 @@ private fun WorkoutTemplatesDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (isExpanded) expandedFolders.remove(folderName)
-                            else expandedFolders.add(folderName)
+                            expandedFolders = if (isExpanded) expandedFolders - folderName else expandedFolders + folderName
                         }
                 ) {
                     Row(
@@ -616,17 +625,17 @@ private fun WorkoutTemplatesDashboard(
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { folderToDelete = folderName },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Remove folder",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            OverflowActions("Manage $folderName", buildList {
+                                add("Add template" to { destination=folderName; showCreateTemplateDialog=true })
+                                add("Rename" to { rename=folderName })
+                                val pos=allFolderNames.indexOf(folderName)
+                                for (by in listOf(-1,1)) if(pos+by in allFolderNames.indices) {
+                                    add((if(by<0) "Move up" else "Move down") to {
+                                        arrangeFolders(allFolderNames.toMutableList().apply { add(pos+by, removeAt(pos)) },null,null)
+                                    })
+                                }
+                                add("Delete folder" to { folderToDelete=folderName })
+                            })
                             Icon(
                                 imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = if (isExpanded) "Collapse" else "Expand",
@@ -650,7 +659,7 @@ private fun WorkoutTemplatesDashboard(
                 } else {
                     items(folderItems, key = { it.template.id }) { item ->
                         TemplateRoutineCard(
-                            item = item,
+                            item = item, last = dates[item.template.id], unit = weightUnit,
                             onStart = { onStartTemplate(item) },
                             onMoveFolder = { templateToMove = item },
                             onManageExercises = { templateToManage = item },
@@ -673,7 +682,7 @@ private fun WorkoutTemplatesDashboard(
             }
             items(uncategorized, key = { it.template.id }) { item ->
                 TemplateRoutineCard(
-                    item = item,
+                    item = item, last = dates[item.template.id], unit = weightUnit,
                     onStart = { onStartTemplate(item) },
                     onMoveFolder = { templateToMove = item },
                     onManageExercises = { templateToManage = item },
@@ -709,6 +718,17 @@ private fun WorkoutTemplatesDashboard(
         )
     }
 
+    rename?.let { old ->
+        var name by remember(old) { mutableStateOf(old) }
+        AlertDialog(onDismissRequest={rename=null},title={Text("Rename folder")},
+            text={OutlinedTextField(name,{if(it.length<=28 && '|' !in it) name=it})},
+            confirmButton={TextButton({
+                arrangeFolders(allFolderNames.map { if(it==old) name.trim() else it },old,name.trim())
+                expandedFolders=expandedFolders.map { if(it==old) name.trim() else it }
+                rename=null
+            },enabled=name.isNotBlank() && allFolderNames.none { it.equals(name.trim(),true) }) {Text("Save")}},
+            dismissButton={TextButton({rename=null}) { Text("Cancel") }})
+    }
     if (showCreateFolderDialog) {
         var folderInput by remember { mutableStateOf("") }
         AlertDialog(
@@ -853,7 +873,7 @@ private fun WorkoutTemplatesDashboard(
                     contentColor = MaterialTheme.colorScheme.onError,
                     onClick = {
                         onDeleteFolder(folder)
-                        expandedFolders.remove(folder)
+                        expandedFolders = expandedFolders - folder
                         folderToDelete = null
                     }
                 ) { Text("DELETE") }
@@ -870,7 +890,7 @@ private fun WorkoutTemplatesDashboard(
             initialTemplate = null,
             catalog = exerciseCatalog,
             performedKeys = performedExerciseKeys,
-            folders = allFolderNames,
+            folders = (listOfNotNull(destination) + allFolderNames).distinct(),
             weightUnit = weightUnit,
             onDismiss = { showCreateTemplateDialog = false },
             onDeleteRoutine = null,
@@ -885,145 +905,31 @@ private fun WorkoutTemplatesDashboard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TemplateRoutineCard(
-    item: WorkoutTemplateWithExercises,
+    item: WorkoutTemplateWithExercises, last: Long?, unit: WeightUnit,
     onStart: () -> Unit,
     onMoveFolder: () -> Unit,
     onManageExercises: () -> Unit,
     onDelete: () -> Unit
 ) {
-    CyberCard(
-        accentColor = if (item.template.isCustom) {
-            MaterialTheme.colorScheme.secondary
-        } else {
-            MaterialTheme.colorScheme.primary
-        },
-        modifier = Modifier.combinedClickable(
-            onClick = onStart,
-            onLongClick = onMoveFolder
-        )
-    ) {
-        if (LocalRpeThemeTokens.current.showForgedMetalRidge) {
-            com.antigravity.ironlog.ui.components.ForgedPlanCrest()
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = item.template.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (item.template.isCustom) {
-                        Spacer(Modifier.width(6.dp))
-                        Surface(
-                            shape = CyberChipShape,
-                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
-                        ) {
-                            Text(
-                                text = "CUSTOM",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-                if (item.template.subtitle.isNotBlank()) {
-                    Text(
-                        text = item.template.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.height(5.dp))
-                val preview = item.exercises
-                    .sortedBy { it.orderIndex }
-                    .joinToString(" • ") { ex ->
-                        val plans = TemplateDefaultsHelper.decodeSetPlans(
-                            spec = ex.setPlanSpec,
-                            fallbackSets = ex.defaultSets,
-                            fallbackReps = ex.defaultReps,
-                            fallbackWeightKg = ex.defaultWeightKg
-                        )
-                        "${ex.exerciseName} (${TemplateDefaultsHelper.formatCompactSummary(plans)})"
-                    }
-                Text(
-                    text = preview.ifEmpty { "Empty template — add exercises during session" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+    var preview by rememberSaveable(item.template.id) { mutableStateOf(false) }
+    Column {
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).combinedClickable(onClick={preview=!preview},onLongClick=onMoveFolder).padding(6.dp)) {
+                Text(item.template.title, fontWeight=FontWeight.Bold)
+                Text("${item.exercises.size} exercises" + (last?.let { " · Last: " + java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(it)) } ?: ""),style=MaterialTheme.typography.bodySmall)
             }
-            val tokens = LocalRpeThemeTokens.current
-            val isPastel = tokens.mode == com.antigravity.ironlog.data.model.ThemeMode.PASTEL_POP
-            Spacer(Modifier.width(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                IconButton(
-                    onClick = onManageExercises,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Manage exercises",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onMoveFolder,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
-                        contentDescription = "Move to folder",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Delete template",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                if (isPastel) {
-                    CyberTonalButton(
-                        onClick = onStart,
-                        shapeOverride = CircleShape,
-                        pastelShadowX = 1.5.dp,
-                        pastelShadowY = 2.5.dp,
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Text("RUN", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
-                } else {
-                    CyberTonalButton(
-                        onClick = onStart,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text("RUN", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    }
+            TextButton(onStart) { Text("Start") }
+            OverflowActions("Routine options",listOf("Edit template & exercises" to onManageExercises,"Move to folder" to onMoveFolder,"Delete" to onDelete))
+        }
+        androidx.compose.animation.AnimatedVisibility(preview) {
+            Column {
+                if(item.template.subtitle.isNotBlank()) Text(item.template.subtitle)
+                item.exercises.sortedBy { it.orderIndex }.forEach { x ->
+                    Text(x.exerciseName,fontWeight=FontWeight.Bold)
+                    Text(TemplateDefaultsHelper.decodeSetPlans(x.setPlanSpec,x.defaultSets,x.defaultReps,x.defaultWeightKg).joinToString(" · ") {
+                        unit.format(it.weightKg)+" × "+it.reps
+                    }, style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -1031,7 +937,18 @@ private fun TemplateRoutineCard(
 }
 
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
+private fun OverflowActions(label:String, actions: List<Pair<String,()->Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({open=true}) { Icon(Icons.Rounded.MoreVert,label) }
+        DropdownMenu(open,{open=false}) {
+            actions.forEach { (title,run) -> DropdownMenuItem(text={Text(title)},onClick={open=false;run()}) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
 private fun TemplateEditorDialog(
     previousPlans: Map<String, List<TemplateSetPlan>>,
     initialTemplate: WorkoutTemplateWithExercises?,

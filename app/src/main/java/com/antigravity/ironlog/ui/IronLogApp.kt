@@ -281,6 +281,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                             )
 
                             SidebarTab.TEMPLATES -> WorkoutScreen(
+                                history = completedWorkouts, arrangeFolders = viewModel::arrangeFolders,
                                 previousPlans = viewModel.previousPlans.collectAsStateWithLifecycle().value,
                                 activeWorkout = activeWorkout,
                                 templates = templates,

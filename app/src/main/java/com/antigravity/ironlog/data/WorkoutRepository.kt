@@ -232,6 +232,8 @@ class WorkoutRepository(
         dao.updateTemplateFolder(templateId, folderName.trim())
     }
 
+    suspend fun renameFolder(old: String, new: String) = dao.renameTemplateFolder(old, new)
+
     suspend fun clearTemplateFolder(folderName: String) {
         dao.clearTemplateFolder(folderName.trim())
     }
