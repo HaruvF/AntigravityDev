@@ -4,7 +4,7 @@ import {
   targetFor,
   applyRecommendation,
 } from "./progression.js";
-import { readGoals, saveGoals } from "./goals.js";
+import {max} from "./core.js"; import { summary,readGoals, saveGoals } from "./goals.js";
 import { useExerciseOrder } from "./order.js";
 import { colors, cyberPalette } from "./palette.js";
 import { computed, ref, watch, nextTick, onMounted } from "vue";
@@ -1026,15 +1026,13 @@ async function importFile(e) {
   }
 }
 const goals = computed(() => readGoals(d.value));
+const snapshot=computed(()=>summary(d.value,stats.value,today.value))
+const selectedLift=ref(null)
+const short=n=>({"bench press":"Bench Press",squat:"Squat",deadlift:"Deadlift"})[key(n)]||n
 const goalRows = computed(() => {
   const pinned = d.value.pinned;
   const active = goals.value.slots.filter((g) => g.target > 0);
-  return [
-    ...pinned,
-    ...active
-      .filter((g) => !pinned.some((n) => key(n) === key(g.name)))
-      .map((g) => g.name),
-  ].map((name) => ({
+  return pinned.slice(0,3).map((name)=>({
     name,
     best: stats.value.best[key(name)],
     target: active.find((g) => key(g.name) === key(name))?.target,
@@ -1071,7 +1069,7 @@ const modalTitle = computed(
       custom: "Custom exercise",
       exercise: "Exercise options",
       schedule: "Training calendar",
-      pin: "Featured lifts",
+      pin: "Featured lifts", lift: selectedLift.value?.best?.name || selectedLift.value?.name, account:"Profile",
       goals: "Lift goals",
     })[modal.value],
 );
@@ -2244,76 +2242,22 @@ watch(page, () => window.scrollTo(0, 0));
         </button>
       </template>
       <template v-else-if="tab === 'Profile'"
-        ><section class="box">
-          <b>PRODUCTIVE EFFORT · RPE 7.5–9</b>
-          <h2>
-            {{
-              balance.rated
-                ? balance.productive +
-                  " / " +
-                  balance.rated +
-                  " rated sessions · " +
-                  Math.round((100 * balance.productive) / balance.rated) +
-                  "%"
-                : "Rate a working set to start tracking."
-            }}
-          </h2>
-          <progress
-            :value="balance.productive"
-            :max="balance.rated || 1"
-          /><small
-            >Goal 80% · {{ balance.high }} consecutive sessions at 9.5–10</small
-          >
-        </section>
-        <h1>{{ d.name || "Profile" }}</h1>
-        <section class="box">
-          <b>Current bio-stats</b>
-          <p>
-            {{ bio.w ? show(bio.w) : "—" }} · {{ bio.h || "—" }} cm ·
-            {{ bio.bf || "—" }}% fat
-          </p>
-          <button class="sub" @click="log()">Update measurements</button>
-        </section>
-        <section class="box stats">
-          <div>
-            <strong>{{ d.history.length }}</strong><small>Workouts</small>
-          </div>
-          <div>
-            <strong>{{ stats.totals.sets }}</strong><small>Sets</small>
-          </div>
-          <div>
-            <strong>{{ stats.totals.prs }}</strong><small>PR sets</small>
-          </div>
-        </section>
-        <div class="spread">
-          <h2>All-time highest weight</h2>
-          <button class="sub" @click="modal = 'pin'">Edit lifts</button>
-        </div>
-        <button class="sub" @click="openGoals()">
-          Lift goals{{ goals.due ? " · Due " + goals.due : "" }}
-        </button>
-        <div class="box" v-for="g in goalRows" :key="g.name">
-          <button class="spread" style="width: 100%" @click="openGoals()">
-            <b>{{ g.name }}</b>
-            <strong
-              >{{
-                g.best
-                  ? show(g.best.w) + (g.target ? "" : " × " + g.best.r)
-                  : "—"
-              }}{{
-                g.target
-                  ? " / " + show(g.target) + (g.best?.w >= g.target ? " ✓" : "")
-                  : ""
-              }}</strong
-            >
-          </button>
-          <progress
-            v-if="g.target"
-            style="height: 3px; width: 100%"
-            :value="g.best?.w || 0"
-            :max="g.target"
-          />
-        </div>
+        >
+<section class="box panel3">
+<button class="spread heading" aria-label="Edit profile" @click="modal='account'">Current bio-stats<SquarePen/></button>
+<div class="triplet">
+<button @click="go('Body')"><strong>{{snapshot.w?show(snapshot.w):'—'}}</strong>Weight<small v-if="snapshot.delta!=null">{{snapshot.delta>0?'+':''}}{{show(snapshot.delta)}} · 30d</small></button>
+<button @click="log()"><strong>{{bio.bf?bio.bf+'%':'—'}}</strong>Est. fat</button>
+<button @click="go('History')"><strong>{{snapshot.dots??'—'}}</strong>Est. DOTS</button>
+</div></section>
+<section class="box panel3">
+<button class="row heading" aria-label="Edit lifts" @click="modal='pin'"><Dumbbell/>Strength records<SquarePen style="margin-left:auto"/></button>
+<div v-if="snapshot.total" class="total3"><strong>{{show(snapshot.total)}}</strong>Combined best lifts<small v-if="snapshot.target">of {{show(snapshot.target)}} · {{show(Math.max(0,snapshot.target-snapshot.total))}} left</small></div>
+<button class="record3" v-for="g in goalRows" :key="g.name" @click="selectedLift=g;modal='lift'">
+<span class="spread"><b>{{short(g.name)}}</b><span v-if="g.target">Goal: <strong>{{show(g.target)}}</strong></span></span>
+<small>Best: {{g.best?show(g.best.w)+' × '+g.best.r:'—'}}</small>
+<span class="progress3" v-if="g.target&&g.best"><progress :value="g.best.w" :max="g.target"/>{{g.best.w>=g.target?'✓ 100':Math.min(99,Math.round(100*g.best.w/g.target))}}%</span>
+</button></section>
         <h2>Trophy showcase (3)</h2>
         <button
           v-for="[n, desc, tier] in earned.slice(0, 3)"
@@ -2762,8 +2706,47 @@ watch(page, () => window.scrollTo(0, 0));
           </div>
           <button class="primary">Save goals</button>
         </form>
-        <template v-if="modal === 'pin'"
-          ><select v-for="(_, i) in d.pinned" v-model="d.pinned[i]">
+<template v-if="modal==='account'"><section class="box">
+          <b>PRODUCTIVE EFFORT · RPE 7.5–9</b>
+          <h2>
+            {{
+              balance.rated
+                ? balance.productive +
+                  " / " +
+                  balance.rated +
+                  " rated sessions · " +
+                  Math.round((100 * balance.productive) / balance.rated) +
+                  "%"
+                : "Rate a working set to start tracking."
+            }}
+          </h2>
+          <progress
+            :value="balance.productive"
+            :max="balance.rated || 1"
+          /><small
+            >Goal 80% · {{ balance.high }} consecutive sessions at 9.5–10</small
+          >
+        </section>
+        <h1>{{ d.name || "Profile" }}</h1>
+        <section class="box stats">
+          <div>
+            <strong>{{ d.history.length }}</strong><small>Workouts</small>
+          </div>
+          <div>
+            <strong>{{ stats.totals.sets }}</strong><small>Sets</small>
+          </div>
+          <div>
+            <strong>{{ stats.totals.prs }}</strong><small>PR sets</small>
+          </div>
+        </section>
+<button class="secondary" @click="log()">Update measurements</button></template>
+<template v-if="modal==='lift'">
+<p v-if="selectedLift.best">Best: {{show(selectedLift.best.w)}} × {{selectedLift.best.r}} · Est. 1RM {{show(max(selectedLift.best,d.formula))}}</p>
+<p v-if="selectedLift.target">Demonstrated weight · {{show(selectedLift.target)}} · {{show(Math.max(0,selectedLift.target-(selectedLift.best?.w||0)))}} left {{goals.due?'· Due '+goals.due:''}}</p>
+<button class="primary" @click="openGoals()">Edit goal</button>
+<button class="secondary" @click="modal='pin'">Replace featured exercise</button>
+<b>Recent history</b><small v-for="w in d.history.filter(w=>working(w).some(s=>key(s.name)===key(selectedLift.name))).slice(0,6)">{{day(w.start)}} · {{working(w).filter(s=>key(s.name)===key(selectedLift.name)).map(s=>show(s.w)+' × '+s.r).join(', ')}}</small>
+</template><template v-if="modal === 'pin'"><button class="primary" @click="openGoals()">Lift goals</button><select v-for="(_, i) in d.pinned" v-model="d.pinned[i]">
             <option
               v-for="n in new Set([
                 ...big,

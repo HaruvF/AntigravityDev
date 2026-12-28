@@ -1,5 +1,13 @@
 package com.antigravity.ironlog.ui.screens
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.antigravity.ironlog.util.StrengthAnalytics
+import com.antigravity.ironlog.util.LiftingMath
+import com.antigravity.ironlog.data.local.WorkoutWithSets
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,8 +86,24 @@ import com.antigravity.ironlog.util.StatsCalculator
 import com.antigravity.ironlog.data.local.ExerciseSetEntity
 import kotlin.math.roundToInt
 
+internal fun weightSnapshot(entries: List<Pair<Long, Double>>, now: Long): Pair<Double?,Double?> {
+    val valid = entries.filter { it.first in 1..now && it.second.isFinite() && it.second > 0 }
+    val last = valid.maxByOrNull { it.first } ?: return null to null
+    val day = 86400000L
+    val then = last.first - 30 * day
+    val base = valid.minByOrNull { kotlin.math.abs(it.first - then) }
+        ?.takeIf { kotlin.math.abs(it.first - then) <= 2 * day && now - last.first <= 2 * day }
+    return last.second to base?.let { last.second - it.second }
+}
+
+internal fun combined(names: List<String>, kg: List<Double?>): Double? =
+    if (names.size == 3 && names.map { StrengthAnalytics.competitionLift(StatsCalculator.profileKey(it)) }.filterNotNull().distinct().size == 3 &&
+        kg.size == 3 && kg.all { it != null && it.isFinite() && it > 0 }) kg.filterNotNull().sum() else null
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
+    history: List<WorkoutWithSets>, onBody: () -> Unit, onHistory: () -> Unit,
     athleteName: String,
     measurements: List<BodyMeasurementEntity>,
     weightLogs: List<WeightLogEntity>,
@@ -103,20 +127,18 @@ fun ProfileScreen(
     var showEditTrophiesDialog by remember { mutableStateOf(false) }
 
     val latestBio = measurements.firstOrNull()
-    val latestWeightLog = weightLogs.firstOrNull()
-    val currentWeightKg = when {
-        latestWeightLog != null && latestBio != null ->
-            if (latestWeightLog.recordedAtEpochMs >= latestBio.recordedAtEpochMs) {
-                latestWeightLog.weightKg
-            } else {
-                latestBio.weightKg
-            }
-        latestWeightLog != null -> latestWeightLog.weightKg
-        latestBio != null -> latestBio.weightKg
-        else -> null
+    val (currentWeightKg, change) = remember(weightLogs, measurements) {
+        weightSnapshot(weightLogs.map { it.recordedAtEpochMs to it.weightKg } +
+            measurements.map { it.recordedAtEpochMs to it.weightKg }, System.currentTimeMillis())
     }
-    val currentHeightCm = latestBio?.heightCm
-    val currentBfPct = latestBio?.estimatedBodyFatPct
+    val currentBfPct = latestBio?.estimatedBodyFatPct?.takeIf { it.isFinite() && it > 0 }
+    val equipment by LocalGym.current.equipment.collectAsState()
+    val formula = equipment.formula
+    val maxes by rememberResult<Map<String,Double>>(emptyMap(), history, formula) { StrengthAnalytics.currentMaxes(history, formula) }
+    val dots = currentWeightKg?.takeIf { maxes.size == 3 }?.let { StrengthAnalytics.dots(maxes.values.sum(), it, equipment.female).roundToInt() }
+    var account by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<Int?>(null) }
+    var manage by remember { mutableStateOf(false) }
 
     val showcasedLifts = remember(pinnedLiftNames, heaviestSets) {
         pinnedLiftNames.take(3).map { label -> label to heaviestSets[StatsCalculator.profileKey(label)] }
@@ -144,76 +166,6 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // 1. Athlete Hero Banner with Dynamic Theme Profile Logo, Editable Name & Trophy Counts
-        item {
-            CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val avatarShape = tokens.cardShape
-                    val avatarBorder = when (tokens.mode) {
-                        ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
-                        ThemeMode.FORGE -> Color(0xFFFFB45C)
-                        ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
-                        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
-                    }
-                    ProfilePhoto(tokens.logoResId, avatarShape, avatarBorder)
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = athleteName.ifBlank { "RPE 11 ATHLETE" },
-                                fontFamily = tokens.headerFontFamily,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 18.sp,
-                                color = if (tokens.mode == ThemeMode.PASTEL_POP) CyberColors.PastelPlum else MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { showEditNameDialog = true }
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                onClick = { showEditNameDialog = true },
-                                shape = tokens.chipShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Edit athlete name",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = "Phase: ${calorieGoalMode.label} • ${achievements.unlockedCount}/${achievements.totalCount} Trophies",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MiniTrophyStat("P", achievements.platinumCount, accentInk(CyberColors.PlatinumTrophy))
-                            MiniTrophyStat("G", achievements.goldCount, accentInk(CyberColors.GoldTrophy))
-                            MiniTrophyStat("S", achievements.silverCount, accentInk(CyberColors.SilverTrophy))
-                            MiniTrophyStat("B", achievements.bronzeCount, accentInk(CyberColors.BronzeTrophy))
-                        }
-                    }
-                }
-            }
-        }
-
         // 2. Current Weight / Height / BF Estimate (tap BF tile or pencil to manually edit BF%)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.secondary) {
@@ -232,7 +184,7 @@ fun ProfileScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Surface(
-                        onClick = { showEditBfDialog = true },
+                        onClick = { account = true },
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.size(32.dp)
@@ -240,7 +192,7 @@ fun ProfileScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit BF percentage",
+                                contentDescription = "Edit profile",
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -253,24 +205,13 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     BioStatTile(
-                        label = "WEIGHT",
-                        value = currentWeightKg?.let { weightUnit.format(it) } ?: "--",
-                        accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BioStatTile(
-                        label = "HEIGHT",
-                        value = currentHeightCm?.let { "${it.roundToInt()} cm" } ?: "--",
-                        accent = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BioStatTile(
-                        label = "BF ESTIMATE",
-                        value = currentBfPct?.let { "$it%" } ?: "--",
-                        accent = MaterialTheme.colorScheme.secondary,
-                        onClick = { showEditBfDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
+                        label = "WEIGHT", value = currentWeightKg?.let(weightUnit::format) ?: "—",
+                        note = change?.let { (if (it > 0) "+" else "") + weightUnit.format(it) + " · 30d" },
+                        accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.12f), onClick = onBody)
+                    BioStatTile("EST. FAT", currentBfPct?.let { "${(it*10).roundToInt()/10.0}%" } ?: "—",
+                        MaterialTheme.colorScheme.primary, Modifier.weight(1f), onClick = { showEditBfDialog = true })
+                    BioStatTile("EST. DOTS", dots?.toString() ?: "—", MaterialTheme.colorScheme.primary,
+                        Modifier.weight(1f), onClick = onHistory)
                 }
             }
         }
@@ -278,87 +219,65 @@ fun ProfileScreen(
         // 3. Top 3 Lifts Showcase (default Bench / Squat / Deadlift — customizable!)
         item {
             CyberCard(accentColor = MaterialTheme.colorScheme.primary) {
-                LiftGoals(pinnedLiftNames, heaviestSets, exerciseCatalog, weightUnit) { goals, editGoals ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FitnessCenter,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "ALL-TIME HIGHEST WEIGHT",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        TextButton(onClick = editGoals) { Text("Lift goals") }
+                LiftGoals(pinnedLiftNames, heaviestSets, exerciseCatalog, weightUnit) { goals, period, editGoals ->
+                    val accent = MaterialTheme.colorScheme.primary
+                    val targets = showcasedLifts.map { (n, _) -> goals.firstOrNull { StatsCalculator.profileKey(it.name) == StatsCalculator.profileKey(n) } }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.FitnessCenter, null, tint = accent)
+                        Text("STRENGTH RECORDS", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold)
+                        IconButton({ manage = true }) { Icon(Icons.Rounded.Edit, "Edit lifts and goals", tint = accent) }
                     }
-                    Text("Tap a lift to replace it", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
-
+                    combined(pinnedLiftNames, showcasedLifts.map { it.second?.weightKg })?.let { total ->
+                        Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(weightUnit.format(total), fontSize = 31.sp, fontWeight = FontWeight.Black, color = accent, fontFamily = FontFamily.Monospace)
+                            Text("Combined best lifts")
+                            combined(pinnedLiftNames, targets.map { it?.kg })?.let {
+                                Text("of " + weightUnit.format(it) + " · " + weightUnit.format((it-total).coerceAtLeast(0.0)) + " left", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     showcasedLifts.forEachIndexed { idx, (label, pr) ->
-                        val goal = goals.firstOrNull { StatsCalculator.profileKey(it.name) == StatsCalculator.profileKey(label) }
-                        val current = pr?.weightKg ?: 0.0
-                        if (idx > 0) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
+                        val goal = targets[idx]
+                        val best = pr?.let { weightUnit.format(it.weightKg) + " × " + it.reps } ?: "—"
+                        val short = when (StatsCalculator.profileKey(label)) {
+                            "bench press" -> "Bench Press"
+                            "squat" -> "Squat"
+                            "deadlift" -> "Deadlift"
+                            else -> label
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth().clickable { editLiftIndex = idx }.padding(vertical = 6.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = pr?.exerciseName ?: label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (pr != null) {
-                                        if (pr.reps == 1) "1 rep" else "${pr.reps} reps"
-                                    } else {
-                                        "No weighted sets logged yet"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(Modifier.fillMaxWidth().clickable { detail = idx }.padding(vertical = 9.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(short, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                goal?.let { Text("Goal: " + weightUnit.format(it.kg), color = accent, style = MaterialTheme.typography.bodyMedium) }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.clickable(onClick = editGoals), horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = (if (goal != null && current >= goal.kg) "✓ " else "") +
-                                        (pr?.let { weightUnit.format(it.weightKg) } ?: "--") +
-                                        (goal?.let { " / " + weightUnit.format(it.kg) } ?: ""),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = if (goal == null) 18.sp else 14.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1
-                                )
+                            Text("Best: $best", style = MaterialTheme.typography.bodySmall)
+                            if (goal != null && pr != null) ProgressLine(goal.progress(pr.weightKg))
+                        }
+                        if (detail == idx) ModalBottomSheet(onDismissRequest = { detail = null }) {
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
+                                Text(pr?.exerciseName ?: label, style = MaterialTheme.typography.titleLarge)
+                                Text("Best: $best")
+                                pr?.let { row ->
+                                    row.completedAtEpochMs?.let { Text(java.text.DateFormat.getDateInstance().format(java.util.Date(it))) }
+                                    LiftingMath.estimate(row, formula).takeIf { it > 0 }?.let { Text("Est. 1RM: " + weightUnit.format(it)) }
+                                }
+                                goal?.let { Text("Demonstrated weight · $period\n" + weightUnit.format(it.kg) + " · " +
+                                    weightUnit.format((it.kg - (pr?.weightKg ?: 0.0)).coerceAtLeast(0.0)) + " left") }
+                                TextButton({ detail = null; editGoals() }) { Text("Edit goal") }
+                                TextButton({ detail = null; editLiftIndex = idx }) { Text("Replace featured exercise") }
+                                Text("Recent history", fontWeight = FontWeight.Bold)
+                                history.asSequence().mapNotNull { w ->
+                                    w.completedSets.filter { StatsCalculator.profileKey(it.exerciseName) == StatsCalculator.profileKey(label) && !it.isWarmup }
+                                        .maxByOrNull { it.weightKg }?.let { java.text.DateFormat.getDateInstance().format(java.util.Date(w.workout.startedAtEpochMs)) + " · " + weightUnit.format(it.weightKg) + " × " + it.reps }
+                                }.take(5).forEach { Text(it) }
+                                TextButton(onHistory) { Text("History") }
                             }
                         }
-                        if (goal != null) LinearProgressIndicator(progress = { goal.progress(current) },
-                            modifier = Modifier.fillMaxWidth().height(3.dp))
+                    }
+                    if (manage) ModalBottomSheet(onDismissRequest = { manage = false }) {
+                        TextButton({ manage = false; editGoals() }) { Text("Lift goals · $period") }
+                        showcasedLifts.forEachIndexed { i, row -> TextButton({ manage = false; editLiftIndex = i }) { Text("Replace " + row.first) } }
                     }
                     if (showcasedLifts.size < 3) {
                         TextButton(onClick = { editLiftIndex = showcasedLifts.size }) { Text("+ Add lift") }
@@ -490,6 +409,73 @@ fun ProfileScreen(
 
     }
 
+    if (account) ModalBottomSheet(onDismissRequest = { account = false }) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                    val avatarShape = tokens.cardShape
+                    val avatarBorder = when (tokens.mode) {
+                        ThemeMode.PASTEL_POP -> CyberColors.PastelPlum
+                        ThemeMode.FORGE -> Color(0xFFFFB45C)
+                        ThemeMode.ABYSSAL_METAL -> CyberColors.BloodGlow
+                        ThemeMode.CYBERPUNK -> MaterialTheme.colorScheme.primary
+                    }
+                    ProfilePhoto(tokens.logoResId, avatarShape, avatarBorder)
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = athleteName.ifBlank { "RPE 11 ATHLETE" },
+                                fontFamily = tokens.headerFontFamily,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 18.sp,
+                                color = if (tokens.mode == ThemeMode.PASTEL_POP) CyberColors.PastelPlum else MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { showEditNameDialog = true }
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                onClick = { showEditNameDialog = true },
+                                shape = tokens.chipShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Edit athlete name",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Phase: ${calorieGoalMode.label} • ${achievements.unlockedCount}/${achievements.totalCount} Trophies",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MiniTrophyStat("P", achievements.platinumCount, accentInk(CyberColors.PlatinumTrophy))
+                            MiniTrophyStat("G", achievements.goldCount, accentInk(CyberColors.GoldTrophy))
+                            MiniTrophyStat("S", achievements.silverCount, accentInk(CyberColors.SilverTrophy))
+                            MiniTrophyStat("B", achievements.bronzeCount, accentInk(CyberColors.BronzeTrophy))
+                        }
+                    }
+                }
+            TextButton(onClick = { account = false; showEditBfDialog = true }) { Text("Edit body fat") }
+            TextButton(onClick = onBody) { Text("Weight, height and measurements") }
+        }
+    }
     if (showEditNameDialog) {
         EditAthleteNameDialog(
             initialName = athleteName,
@@ -652,7 +638,7 @@ private fun BioStatTile(
     value: String,
     accent: Color,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
+    note: String? = null, onClick: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -667,9 +653,8 @@ private fun BioStatTile(
                 text = value,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Black,
-                fontSize = 18.sp,
-                color = accent,
-                maxLines = 1
+                fontSize = 16.sp,
+                color = accent
             )
             Text(
                 text = label,
@@ -678,6 +663,7 @@ private fun BioStatTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            note?.let { Text(it, fontSize = 11.sp) }
         }
     }
 }
@@ -795,4 +781,13 @@ private fun SelectThreeAchievementsDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+internal fun ProgressLine(fraction: Float) {
+    val progress by androidx.compose.animation.core.animateFloatAsState(fraction.coerceIn(0f, 1f), label = "Progress")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f).height(4.dp))
+        Text(if (fraction >= 1f) "✓ 100%" else "${(fraction*100).roundToInt().coerceAtMost(99)}%", Modifier.padding(start=10.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+    }
 }

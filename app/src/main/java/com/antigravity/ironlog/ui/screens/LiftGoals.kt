@@ -34,7 +34,7 @@ internal fun storedGoals(prefs: android.content.SharedPreferences, months: Int, 
 internal fun LiftGoals(
     pinned: List<String>, best: Map<String, ExerciseSetEntity>,
     catalog: List<ExerciseCatalogEntity>, unit: WeightUnit,
-    featured: @Composable (List<LiftGoal>, () -> Unit) -> Unit
+    featured: @Composable (List<LiftGoal>, String, () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("lift_goals", 0) }
@@ -49,20 +49,7 @@ internal fun LiftGoals(
     }
     val date = remember(months, revision) { prefs.getString("$months.due", null)?.let(LocalDate::parse) }
     val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-    featured(goals) { editing = true }
-    if (goals.isNotEmpty()) {
-        Text((if (months == 1) "Monthly" else "Yearly") + (date?.let { " • Due " + it.format(format) } ?: ""),
-            style = MaterialTheme.typography.labelSmall)
-        goals.filter { goal -> pinned.take(3).none { StatsCalculator.profileKey(it) == StatsCalculator.profileKey(goal.name) } }
-            .forEach { goal ->
-                val current = best[StatsCalculator.profileKey(goal.name)]?.weightKg ?: 0.0
-                Row(Modifier.fillMaxWidth().clickable { editing = true }.padding(vertical=6.dp)) {
-                    Text(goal.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text((if (current >= goal.kg) "✓ " else "") + unit.format(current) + " / " + unit.format(goal.kg))
-                }
-                LinearProgressIndicator(progress = { goal.progress(current) }, modifier = Modifier.fillMaxWidth().height(3.dp))
-            }
-    }
+    featured(goals, (if (months == 1) "Monthly" else "Yearly") + (date?.let { " · Due " + it.format(format) } ?: "")) { editing = true }
     if (!editing) return
     var period by remember { mutableIntStateOf(months) }
     val namesByPeriod = remember { mutableMapOf<Int, androidx.compose.runtime.snapshots.SnapshotStateList<String>>() }

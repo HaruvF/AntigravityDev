@@ -262,6 +262,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                     ) {
                         when (currentTab) {
                             SidebarTab.PROFILE -> ProfileScreen(
+                                history = completedWorkouts, onBody = { currentTab = SidebarTab.BODY_OVERVIEW }, onHistory = { currentTab = SidebarTab.HISTORY_CHARTS },
                                 athleteName = preferences.athleteName,
                                 measurements = bodyMeasurements,
                                 weightLogs = weightLogs,

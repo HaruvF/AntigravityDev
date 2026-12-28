@@ -95,7 +95,7 @@ object StrengthAnalytics {
         return latest
     }
 
-    private fun competitionLift(name: String): String? {
+    internal fun competitionLift(name: String): String? {
         val clean = name.lowercase().replace(Regex("[^a-z]+"), " ").trim()
             .replace("barbell ", "").removeSuffix(" barbell").removeSuffix(" medium grip")
 
