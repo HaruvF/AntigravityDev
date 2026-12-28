@@ -34,4 +34,25 @@ object TrainingTools {
         }
         return presets.getValue("Standard")
     }
+
+    fun repTarget(set:ExerciseSetEntity,history:List<WorkoutWithSets>,session:WorkoutWithSets,formula:String):Int? {
+        if(set.isCompleted || set.tags and (1 or 4 or 32 or 64)!=0 || set.weightKg<=0 || LiftingMath.assisted(set.exerciseName))return null
+        val notes=session.workout.notes+" "+set.notes
+        if(ProgressiveOverloadEngine.special.containsMatchIn(notes)||Regex("(?i)\\b(rpe|rir)\\b").containsMatchIn(notes))return null
+        val range=ProgressiveOverloadEngine.range(notes)
+        val prior=(history.filter { it.workout.finishedAtEpochMs!=null && it.workout.id!=session.workout.id }.sortedBy { it.workout.startedAtEpochMs }+session)
+            .flatMap { w->w.completedSets.filter { StatsCalculator.profileKey(it.exerciseName)==StatsCalculator.profileKey(set.exerciseName) }
+                .sortedWith(compareBy({it.completedAtEpochMs ?: Long.MAX_VALUE},{it.exerciseOrder},{it.setNumber},{it.id})) }
+        val index=PrEvaluator.Index(formula)
+        var best=0
+        for(row in prior){
+            val rated=index.add(row)
+            if(rated.estimate>0 && row.exerciseName==set.exerciseName && (row.tags xor set.tags) and LiftingMath.VARIATIONS==0 &&
+                abs(row.weightKg-set.weightKg)<.0001)best=maxOf(best,row.reps)
+        }
+        val next=best+1
+        if(best !in 1..11 || (range!=null && next !in range))return null
+        if(range==null && (next>set.reps || (set.targetReps ?: 0)>0 && next>set.targetReps!!))return null
+        return next.takeIf { index.add(set.copy(reps=next,isCompleted=true)).mask and 2!=0 }
+    }
 }

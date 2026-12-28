@@ -245,7 +245,7 @@ export function max(s, formula = "Auto") {
 }
 
 // One lifetime baseline per exercise and paused/beltless combination.
-function observe(index, s, formula) {
+export function observe(index, s, formula) {
   const value = max(s, formula);
   if (!value || s.done === false) return [];
   const k = key(s.name) + "|" + (s.t & 24);

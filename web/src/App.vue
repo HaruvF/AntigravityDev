@@ -84,6 +84,7 @@ import RotationEditor from "./RotationEditor.vue";
 import { at, planned, nextPlan } from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
+import {repTarget} from "./progression.js"
 import WarmupTool from "./WarmupTool.vue"
 import PlateTool from "./PlateTool.vue"
 import {barbell} from "./loading.js"
@@ -1341,6 +1342,7 @@ const lastDates = computed(
         ]),
     ),
 );
+const repHints=computed(()=>new Map((active.value?d.value.active.ex:[]).map(x=>[x,x.hideCoach||!currentTarget(x)?repTarget(d.value,x):null])))
 function currentTarget(x) {
   return targetFor(workout.value, x, targets.value.get(x.name));
 }
@@ -1943,6 +1945,7 @@ watch(page, () => window.scrollTo(0, 0));
                 <X />
               </button>
             </div>
+            <small class="accent" v-if="active&&repHints.get(x)">{{repHints.get(x)}} reps for a new PR</small>
             <small v-if="x.link"
               >Superset ·
               {{

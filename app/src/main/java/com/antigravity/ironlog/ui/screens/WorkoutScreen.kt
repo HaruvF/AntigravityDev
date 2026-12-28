@@ -2651,7 +2651,18 @@ private fun ExerciseCard(
             sets.first().originalExercise?.let { Text("Today only · replaces $it") }
             val gym = LocalGym.current
             val refs by gym.ghosts.collectAsStateWithLifecycle()
-            val nextId = sets.firstOrNull { !it.isCompleted }?.id
+            val next=sets.firstOrNull { !it.isCompleted }
+            val nextId = next?.id
+            if(next!=null && (hideCoach || suggestion==null) && next.weightKg>0 && !next.isWarmup){
+                val history by gym.history.collectAsStateWithLifecycle()
+                val workout by gym.active.collectAsStateWithLifecycle()
+                val equipment by gym.equipment.collectAsStateWithLifecycle()
+                val session=workout
+                val goal by rememberResult<Int?>(null,next,history,session,equipment.formula){
+                    session?.let { com.antigravity.ironlog.util.TrainingTools.repTarget(next,history,it,equipment.formula) }
+                }
+                goal?.let { Text("$it reps for a new PR",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary) }
+            }
             val compact = LocalDensity.current.fontScale > 1.2f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 355
             Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 @Composable fun heading(s:String,m:Modifier) = Text(s,m,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
