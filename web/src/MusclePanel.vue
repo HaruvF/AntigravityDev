@@ -1,5 +1,6 @@
 <script setup>
 import {ref,computed} from "vue"
+import {closed} from "./rotation.js"
 import Anatomy from "./Anatomy.vue"
 import {period,totals,day,iso} from "./analytics.js"
 import {muscles} from "./muscles.js"
@@ -7,7 +8,7 @@ const p=defineProps(["d","lookup","today","targets"])
 const names={CHEST:"Chest",ABS:"Core",BICEPS:"Biceps",TRICEPS:"Triceps",QUADS:"Quads",GLUTES_HAMS:"Glutes & hams",SHOULDERS:"Shoulders",CALVES:"Calves",UPPER_BACK:"Traps",LATS:"Lats"}
 const region=n=>({"middle back":"LATS","lower back":"LATS",neck:"UPPER_BACK",traps:"UPPER_BACK",abdominals:"ABS",quadriceps:"QUADS",glutes:"GLUTES_HAMS",hamstrings:"GLUTES_HAMS"}[n]||n.toUpperCase())
 const selected=ref(""),offset=ref(0),key=computed(()=>p.d.period||"7D"),mode=computed(()=>p.d.metric||"total")
-const range=computed(()=>period(key.value,Date.parse(p.today)/86400000-(key.value==="WEEK"?offset.value*7:0)))
+const range=computed(()=>period(key.value,Date.parse(p.today)/86400000-(key.value==="WEEK"?offset.value*7:0),closed(p.d.rotation,p.today)))
 const data=computed(()=>totals(p.d.history,p.lookup,range.value))
 const prev=computed(()=>{const r=range.value;if(r)return totals(p.d.history,p.lookup,{...r,start:r.start*2-r.end,end:r.start})[selected.value]?.total})
 const value=k=>data.value[k]?.[mode.value]||0

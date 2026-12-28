@@ -95,7 +95,7 @@ fun WeeklyBodyHeatmapCard(
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while(true){ clock=LocalDate.now() to ZoneId.systemDefault();kotlinx.coroutines.delay(30000) }
     }
-    val rotation:TrainingWindow?=null
+    val rotation=com.antigravity.ironlog.ui.screens.rotationState().first.closed(clock.first)
     val range=TrainingWindow.select(key,clock.first,weeklyRecords.getOrNull(safeIndex)?.weekStart,rotation)
     val currentRecord=remember(history,exerciseCatalog,range,clock){muscleTotals(history,exerciseCatalog,range,clock.second)}
     val peak=currentRecord.values.maxOfOrNull { it.value(mode) }?.coerceAtLeast(.01) ?: 1.0

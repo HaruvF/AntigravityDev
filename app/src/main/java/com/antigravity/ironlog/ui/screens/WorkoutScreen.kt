@@ -316,13 +316,28 @@ private fun WorkoutTemplatesDashboard(
     var destination by remember { mutableStateOf<String?>(null) }
     val dates = remember(history) { history.groupBy { it.workout.sourceTemplateId }.mapValues { (_,w) -> w.mapNotNull { it.workout.finishedAtEpochMs }.maxOrNull() } }
 
-    val todayIso = remember { LocalDate.now().toString() }
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    androidx.compose.runtime.LaunchedEffect(Unit){while(true){today=LocalDate.now();kotlinx.coroutines.delay(30000)}}
+    val todayIso=today.toString()
+    val (rotation,saveRotation)=rotationState()
+    fun clearDate(iso:String){
+        val date=LocalDate.parse(iso)
+        if(scheduledWorkouts.any { it.dateIso==iso })onClearScheduledDate(iso)
+        if(date>=today && rotation.at(date)!=null)saveRotation(rotation.copy(skip=rotation.skip+date))
+    }
+    val next=remember(rotation,templates,scheduledWorkouts,today){
+        (1L..365L).firstNotNullOfOrNull { n->
+            val date=today.plusDays(n)
+            val id=scheduledWorkouts.find { it.dateIso==date.toString() }?.templateId ?: rotation.at(date)
+            templates.find { it.template.id==id }?.let { "Next: "+it.template.title+" · "+if(n==1L)"Tomorrow" else date.toString() }
+        }
+    }
     // Clear today's workout highlight once the user has already completed a workout today
-    val todayScheduledTemplate = remember(scheduledWorkouts, templates, todayIso, hasCompletedWorkoutToday) {
+    val todayScheduledTemplate = remember(rotation, scheduledWorkouts, templates, todayIso, hasCompletedWorkoutToday) {
         if (hasCompletedWorkoutToday) {
             null
         } else {
-            val scheduledId = scheduledWorkouts.firstOrNull { it.dateIso == todayIso }?.templateId
+            val scheduledId = scheduledWorkouts.firstOrNull { it.dateIso == todayIso }?.templateId ?: rotation.at(today)
             if (scheduledId != null) templates.firstOrNull { it.template.id == scheduledId } else null
         }
     }
@@ -354,7 +369,11 @@ private fun WorkoutTemplatesDashboard(
                     Icon(Icons.Rounded.CalendarToday, null, tint=MaterialTheme.colorScheme.primary)
                     Text(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d")).uppercase(),
                         Modifier.weight(1f).padding(start=8.dp), color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
-                    if (todayScheduledTemplate != null) OverflowActions("Schedule options", listOf("Dismiss today" to { onClearScheduledDate(todayIso) }))
+                    if (todayScheduledTemplate != null) OverflowActions("Schedule options", listOf("Dismiss today" to { clearDate(todayIso) }))
+                }
+                if(todayScheduledTemplate==null && rotation.at(today)==0L && !hasCompletedWorkoutToday){
+                    Text("REST DAY",style=MaterialTheme.typography.titleLarge)
+                    next?.let { Text(it) }
                 }
                 todayScheduledTemplate?.let { plan ->
                     Text(plan.template.title, style=MaterialTheme.typography.headlineMedium, fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Black)
@@ -376,7 +395,7 @@ private fun WorkoutTemplatesDashboard(
         }
         item {
             val count = if(coachSuggestionsEnabled) overloadSuggestions.count { it.canApply } else 0
-            val days = scheduledWorkouts.filter { row -> row.dateIso >= todayIso && templates.any { it.template.id == row.templateId } }.distinctBy { it.dateIso }.size
+            val days = (scheduledWorkouts+(0L..27L).mapNotNull { n->val date=today.plusDays(n);rotation.at(date)?.let { ScheduledWorkoutEntity(date.toString(),it) } }).filter { row -> row.dateIso >= todayIso && templates.any { it.template.id == row.templateId } }.distinctBy { it.dateIso }.size
             @Composable fun shortcut(modifier: Modifier, title: String, sub: String, agenda: Boolean, click: ()->Unit) {
                 Surface(onClick=click,modifier=modifier,shape=CyberButtonShape,color=MaterialTheme.colorScheme.surfaceContainerHigh,
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.5f))) {
@@ -400,14 +419,16 @@ private fun WorkoutTemplatesDashboard(
             }
         }
         if(calendar) item(key="calendar") {
+            RotationEditor(rotation,saveRotation,today,templates,scheduledWorkouts,history,onStartTemplate)
             WorkoutCalendarCard(
+                rotation=rotation,
                 scheduledWorkouts = scheduledWorkouts,
                 templates = templates,
                 onAssignTemplate = onAssignScheduledDate,
                 onScheduleRepeat = onScheduleRepeat,
                 onCopyCurrentWeekToNextWeek = onCopyCurrentWeekToNextWeek,
                 onCopyPreviousMonthInto = onCopyPreviousMonthInto,
-                onClearDate = onClearScheduledDate
+                onClearDate = ::clearDate
             )
         }
 

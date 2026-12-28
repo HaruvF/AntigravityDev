@@ -164,6 +164,7 @@ fun TodayScheduledWorkoutCard(
  */
 @Composable
 fun WorkoutCalendarCard(
+    rotation:com.antigravity.ironlog.util.Rotation=com.antigravity.ironlog.util.Rotation(),
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
     templates: List<WorkoutTemplateWithExercises>,
     onAssignTemplate: (dateIso: String, templateId: Long) -> Unit,
@@ -282,7 +283,7 @@ fun WorkoutCalendarCard(
                             } else {
                                 val date = visibleMonth.atDay(dayNum)
                                 val iso = date.toString()
-                                val assigned = scheduledByDate[iso]?.let { templateById[it.templateId] }
+                                val assigned = templateById[scheduledByDate[iso]?.templateId ?: rotation.at(LocalDate.parse(iso))]
                                 val isToday = date == today
 
                                 val cellBg = when {
@@ -365,7 +366,7 @@ fun WorkoutCalendarCard(
     // 1. Date -> Template Picker Dialog
     selectedDateForPicker?.let { pickedDate ->
         val iso = pickedDate.toString()
-        val currentAssigned = scheduledByDate[iso]?.let { templateById[it.templateId] }
+        val currentAssigned = templateById[scheduledByDate[iso]?.templateId ?: rotation.at(LocalDate.parse(iso))]
         val prettyDate = pickedDate.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US))
 
         AlertDialog(

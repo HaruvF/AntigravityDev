@@ -79,6 +79,8 @@ import cues from "./cues.json";
 import { energy, coachPlan, phases, replacementSets } from "./native";
 import { importCsv, liftTrend } from "./history";
 import { phaseWeeks, streak } from "./core";
+import RotationEditor from "./RotationEditor.vue";
+import {at,planned,nextPlan} from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
 import MusclePanel from "./MusclePanel.vue";
 import Anatomy from "./Anatomy.vue";
@@ -581,7 +583,7 @@ function schedule(dateKey) {
   modal.value = "schedule";
 }
 function scheduled(k) {
-  return d.value.plans.find((p) => p.id === d.value.schedule[k]);
+  return planned(d.value,k);
 }
 function pick(replacing = false) {
   swap.value = replacing;
@@ -1251,9 +1253,10 @@ function dismissRest() {
       .catch(() => {});
 }
 const targets = computed(() => recommendations(d.value, lookup.value));
+const upcoming=computed(()=>nextPlan(d.value,today.value))
 const plannedDays = computed(
   () =>
-    Object.keys(d.value.schedule).filter(
+    [...new Set([...Object.keys(d.value.schedule),...Array.from({length:28},(_,i)=>new Date(Date.parse(today.value)+86400000*i).toISOString().slice(0,10))])].filter(
       (k) => k >= today.value && scheduled(k),
     ).length,
 );
@@ -2030,6 +2033,7 @@ watch(page, () => window.scrollTo(0, 0));
               <Ellipsis />
             </button>
           </div>
+          <template v-if="!scheduled(today)&&at(d.rotation,today)===null"><h2>REST DAY</h2><small>{{upcoming}}</small></template>
           <template v-if="scheduled(today)"
             ><h1>{{ scheduled(today).name }}</h1>
             <p>
@@ -2095,6 +2099,7 @@ watch(page, () => window.scrollTo(0, 0));
           </button>
         </div>
         <section v-if="calendar" class="box">
+          <RotationEditor :d="d" :today="today" @launch="launch"/>
           <template v-if="calendar"
             ><div class="spread">
               <button
@@ -2743,7 +2748,7 @@ watch(page, () => window.scrollTo(0, 0));
             v-for="p in d.plans"
             class="exercise spread"
             @click="
-              d.schedule[selection] = p.id;
+              d.schedule[selection] = p.id; if(d.rotation)d.rotation.skip=d.rotation.skip.filter(k=>k!==selection);
               modal = '';
             "
           >
@@ -2753,6 +2758,7 @@ watch(page, () => window.scrollTo(0, 0));
             class="danger"
             @click="
               delete d.schedule[selection];
+              if(selection>=today&&at(d.rotation,selection)!==undefined)d.rotation.skip.push(selection);
               modal = '';
             "
           >
