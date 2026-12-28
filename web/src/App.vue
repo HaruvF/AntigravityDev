@@ -354,6 +354,11 @@ async function chooseAvatar(e){
  }catch{message("Couldn’t open that photo.")}
  e.target.value=""
 }
+const artFiles=import.meta.glob("./emblems/*.png",{eager:true,query:"?url",import:"default"})
+function artwork(t,i=0){
+  const key=d.value.theme.toLowerCase().replaceAll(" ","-")
+  return (t[2]==="Platinum" && artFiles[`./emblems/${key}-${t[4]}.png`]) || baseUrl+"medal_"+t[2].toLowerCase()+"_"+(i%3)+".svg"
+}
 const medal = ref(null),
   showcase = computed(() => {
     const pins = (d.value.medals || [])
@@ -2535,7 +2540,7 @@ watch(page, () => window.scrollTo(0, 0));
             >
               <img
                 :src="
-                  baseUrl + 'medal_' + t[2].toLowerCase() + '_' + i + '.svg'
+                  artwork(t,i)
                 "
                 :alt="t[2]"
               />{{ t[0].replace(/\s*\([^)]*\)$/, "") }}
@@ -2558,11 +2563,11 @@ watch(page, () => window.scrollTo(0, 0));
           </select>
         </div>
         <div
-          v-for="[title, desc, rank] in achieved"
+          v-for="([title, desc, rank],i) in achieved" role="button" tabindex="0" @keydown.enter="$event.target.click()" @click="medal=achieved[i];modal='medal'"
           class="routine"
           :class="{ locked: !d.unlocks[title] }"
         >
-          <span class="icon"><Medal /></span>
+          <img :src="artwork(achieved[i],i)" width="48" alt="" />
           <div>
             <b>{{ title }}</b><small>{{ desc }}</small>
           </div>
@@ -3071,8 +3076,8 @@ watch(page, () => window.scrollTo(0, 0));
           <button class="primary">Save goals</button>
         </form>
         <template v-if="modal === 'medals'"
-          ><label v-for="[n] in earned"
-            ><input
+          ><label v-for="([n],i) in earned"
+            ><img :src="artwork(earned[i],i)" width="38" alt="" /><input
               type="checkbox"
               v-model="d.medals"
               :value="n"
@@ -3083,7 +3088,8 @@ watch(page, () => window.scrollTo(0, 0));
           </button></template
         >
         <template v-if="modal === 'medal'"
-          ><b>{{ medal[2] }}</b>
+          ><img :src="artwork(medal)" width="112" alt="" /><b>{{ medal[2] }}</b>
+          <button v-if="d.unlocks[medal[0]]" @click="d.titleId=d.titleId===medal[4]?'':medal[4];modal=''">{{d.titleId===medal[4]?'Remove title':'Equip title'}}</button>
           <p>{{ medal[1] }}</p>
           <small>{{
             Number.isFinite(d.unlocks[medal[0]])
@@ -3204,7 +3210,7 @@ watch(page, () => window.scrollTo(0, 0));
     <div class="shade" v-if="fresh.length">
       <section class="sheet recap">
         <Trophy /><small>Achievement unlocked</small>
-        <h1>{{ fresh[0] }}</h1>
+        <img v-if="trophies.some(t=>t[0]===fresh[0])" :src="artwork(trophies.find(t=>t[0]===fresh[0]))" class="newBadge" :data-style="d.theme" width="112" alt="" /><h1>{{ fresh[0] }}</h1>
         <button class="primary" @click="fresh.shift()">Continue</button>
       </section>
     </div>

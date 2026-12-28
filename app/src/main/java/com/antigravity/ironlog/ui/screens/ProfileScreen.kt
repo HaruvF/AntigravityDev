@@ -289,7 +289,7 @@ fun ProfileScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     showcasedTrophies.forEachIndexed { i, t ->
                         Column(Modifier.weight(1f).padding(horizontal=3.dp).clickable { medal = t }, horizontalAlignment=Alignment.CenterHorizontally) {
-                            Image(painterResource(medalAsset(t,i)), t.tier.label, Modifier.widthIn(max=104.dp).fillMaxWidth().aspectRatio(1f))
+                            BadgeArt(t,Modifier.widthIn(max=104.dp).fillMaxWidth().aspectRatio(1f),i)
                             Text(t.title.substringBefore(" ("), fontWeight=FontWeight.Bold, textAlign=androidx.compose.ui.text.style.TextAlign.Center, style=MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -297,12 +297,7 @@ fun ProfileScreen(
             }
         }
     }
-    medal?.let { t ->
-        AlertDialog(onDismissRequest={medal=null}, title={ Text(t.title) },
-            text={ Text(listOfNotNull(t.tier.label, t.description, t.currentValueLabel + " / " + t.targetValueLabel,
-                t.acquiredAt?.let { java.text.DateFormat.getDateInstance().format(java.util.Date(it)) }).joinToString("\n")) },
-            confirmButton={TextButton({medal=null}) { Text("Close") }})
-    }
+    medal?.let { MedalDetails(it){medal=null} }
     if (account) ModalBottomSheet(onDismissRequest = { account = false }) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -641,6 +636,7 @@ private fun SelectThreeAchievementsDialog(
                             }
                             .padding(vertical = 4.dp)
                     ) {
+                        BadgeArt(item,Modifier.size(42.dp))
                         Checkbox(
                             checked = isPicked,
                             onCheckedChange = { checked ->
@@ -685,11 +681,4 @@ internal fun ProgressLine(fraction: Float) {
         }
         Text(if (fraction >= 1f) "✓ 100%" else "${(fraction*100).roundToInt().coerceAtMost(99)}%", Modifier.padding(start=10.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
     }
-}
-
-private fun medalAsset(t: AchievementItem, slot: Int): Int = when (t.tier.label) {
-    "Bronze" -> intArrayOf(R.drawable.medal_bronze_0, R.drawable.medal_bronze_1, R.drawable.medal_bronze_2)[slot]
-    "Silver" -> intArrayOf(R.drawable.medal_silver_0, R.drawable.medal_silver_1, R.drawable.medal_silver_2)[slot]
-    "Gold" -> intArrayOf(R.drawable.medal_gold_0, R.drawable.medal_gold_1, R.drawable.medal_gold_2)[slot]
-    else -> intArrayOf(R.drawable.medal_platinum_0, R.drawable.medal_platinum_1, R.drawable.medal_platinum_2)[slot]
 }

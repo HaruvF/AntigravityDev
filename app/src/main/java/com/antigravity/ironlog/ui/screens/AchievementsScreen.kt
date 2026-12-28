@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +63,8 @@ import com.antigravity.ironlog.util.TrophyTier
 fun AchievementsScreen(
     overview: AchievementsOverview
 ) {
+    var detail by remember { mutableStateOf<AchievementItem?>(null) }
+    detail?.let { MedalDetails(it){detail=null} }
     var selectedCategory by remember { mutableStateOf<AchievementCategory?>(null) }
     var selectedTier by remember { mutableStateOf<TrophyTier?>(null) }
 
@@ -172,7 +175,7 @@ fun AchievementsScreen(
             val tierColor = accentInk(Color(item.tier.accentHex))
             val cardAccent = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.outline
 
-            CyberCard(accentColor = cardAccent) {
+            CyberCard(modifier=Modifier.clickable { detail=item },accentColor = cardAccent) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -182,20 +185,7 @@ fun AchievementsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (item.isUnlocked) tierColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (item.isUnlocked) Icons.Rounded.EmojiEvents else Icons.Rounded.Lock,
-                                    contentDescription = null,
-                                    tint = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
+                        BadgeArt(item,Modifier.size(52.dp))
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
@@ -271,7 +261,7 @@ fun AchievementsScreen(
 
                 Spacer(Modifier.height(4.dp))
 
-                LinearProgressIndicator(
+                if(!item.isUnlocked) LinearProgressIndicator(
                     progress = { item.progress },
                     color = if (item.isUnlocked) tierColor else MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -319,6 +309,7 @@ private fun TrophyCountPill(
 
 @Composable
 internal fun TrophyPopup(item: AchievementItem, remaining: Int, dismiss: () -> Unit) {
+    val style=com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens.current.mode.dataThemeId
     val burst = remember(item.id) { Animatable(0f) }
     val accent = Color(item.tier.accentHex)
     val colors = MaterialTheme.colorScheme
@@ -333,21 +324,35 @@ internal fun TrophyPopup(item: AchievementItem, remaining: Int, dismiss: () -> U
                     Canvas(Modifier.fillMaxSize()) {
                         val t = burst.value
                         drawCircle(accent.copy(alpha = .14f), 51.dp.toPx())
-                        repeat(24) { i ->
-                            val angle = i * Math.PI / 12
+                        repeat(if(style=="pastel-pop") 8 else 24) { i ->
+                            val angle = i * Math.PI / (if(style=="pastel-pop") 4 else 12)
                             val dir = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
                             val radius = (34 + t * (32 + 11 * (i % 3))).dp.toPx()
                             drawLine((if (i % 2 == 0) accent else colors.primary).copy(alpha = 1f - .8f*t),
                                 center + dir * radius, center + dir * (radius + 8.dp.toPx()), 3.dp.toPx())
                         }
                     }
-                    Icon(Icons.Rounded.EmojiEvents, null, tint = accent,
-                        modifier = Modifier.size(74.dp).graphicsLayer {
+                    BadgeArt(item,modifier = Modifier.size(108.dp).graphicsLayer {
                             val t = (burst.value * 2.4f).coerceAtMost(1f)
                             scaleX = t + .32f * kotlin.math.sin(t * Math.PI).toFloat()
                             scaleY = scaleX
                             rotationZ = -18f * (1f - t)
                         })
+                    Canvas(Modifier.size(106.dp)) {
+                        val t=burst.value
+                        if(t>0f && t<1f) {
+                            val ink=colors.primary.copy(alpha=.45f*kotlin.math.sin(t*Math.PI).toFloat())
+                            when(style){
+                                "abyssal-metal","pastel-pop" -> repeat(7){ i ->
+                                    val p=Offset(size.width*(i%4)/3f,size.height*((i*.37f+1-t)%1f))
+                                    drawCircle(ink,3.dp.toPx(),p)
+                                    if(style=="pastel-pop") drawLine(ink,p-Offset(0f,14f),p+Offset(0f,14f),4f)
+                                }
+                                else -> drawLine(if(style=="forge") Color.White.copy(alpha=ink.alpha) else ink,
+                                    Offset(size.width*t,0f),Offset(size.width*(t-.2f),size.height),8.dp.toPx())
+                            }
+                        }
+                    }
                 }
                 Surface(shape = CircleShape, color = accent) {
                     Text(item.tier.label.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
