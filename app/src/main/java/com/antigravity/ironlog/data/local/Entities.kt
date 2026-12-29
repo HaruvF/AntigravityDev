@@ -7,6 +7,10 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
+// A versioned immutable blueprint and dated plan, never a completed workout.
+@Entity(tableName = "training_blocks")
+data class BlockRecord(@PrimaryKey val id:String, val status:String, val payload:String)
+
 @Entity(tableName = "workouts")
 data class WorkoutEntity(
     @PrimaryKey(autoGenerate = true)

@@ -145,13 +145,14 @@ class ArchiveRoundTripTest {
                     it.execSQL("DROP TABLE saved")
                     definitions.drop(1).forEach { sql -> it.execSQL(sql) }
                 }
+                it.execSQL("DROP TABLE training_blocks")
                 it.version = 12
             }
             archive.restore(archive.validate(file))
             assertNull(dao.findSet(second)!!.targetReps)
             assertEquals(2,dao.getAllWorkoutsOnce().size)
             val migrated = Room.databaseBuilder(context, IronLogDatabase::class.java, "upgrade-test")
-                .createFromFile(file).addMigrations(IronLogDatabase.MIGRATION_12_13, IronLogDatabase.MIGRATION_13_14, IronLogDatabase.MIGRATION_14_15)
+                .createFromFile(file).addMigrations(IronLogDatabase.MIGRATION_12_13, IronLogDatabase.MIGRATION_13_14, IronLogDatabase.MIGRATION_14_15, IronLogDatabase.MIGRATION_15_16)
                 .allowMainThreadQueries().build()
             try {
                 assertNull(migrated.workoutDao().findSet(second)!!.targetReps)

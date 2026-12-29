@@ -11,6 +11,24 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WorkoutDao {
+    @Query("SELECT * FROM training_blocks")
+    fun blocks(): Flow<List<BlockRecord>>
+
+    @Query("SELECT * FROM training_blocks WHERE id=:id")
+    suspend fun block(id:String):BlockRecord?
+
+    @Query("SELECT id FROM training_blocks WHERE status IN ('active','paused') LIMIT 1")
+    suspend fun runningBlock():String?
+
+    @Insert(onConflict=OnConflictStrategy.REPLACE)
+    suspend fun writeBlock(record:BlockRecord)
+
+    @Query("SELECT exchangeId FROM workouts WHERE exchangeId LIKE 'block:%'")
+    suspend fun linkedDays():List<String>
+
+    @Query("SELECT dateIso FROM scheduled_workouts")
+    suspend fun manualDates():List<String>
+
     @Query("SELECT id FROM workouts WHERE finishedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
     suspend fun activeId(): Long?
 

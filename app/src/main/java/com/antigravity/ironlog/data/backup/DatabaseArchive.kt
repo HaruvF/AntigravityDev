@@ -21,7 +21,7 @@ class DatabaseArchive(private val room: IronLogDatabase, private val context: Co
     private val personal = PersonalArchive(context)
     private companion object { val lock = Mutex() }
 
-    private val tables = listOf("workouts", "exercise_catalog", "workout_templates", "equipment",
+    private val tables = listOf("training_blocks", "workouts", "exercise_catalog", "workout_templates", "equipment",
         "body_measurements", "weight_logs", "scheduled_workouts", "template_exercises", "exercise_sets")
     private val db get() = room.openHelper.writableDatabase
 
@@ -59,6 +59,10 @@ class DatabaseArchive(private val room: IronLogDatabase, private val context: Co
     private fun upgrade(data: JSONObject): JSONObject {
         val schema = data.getInt("schema")
         require(schema in 12..db.version) { "Unsupported database schema" }
+        if(schema<16) {
+            data.put("training_blocks",JSONArray())
+            data.put("schema",db.version)
+        }
         if (schema < 15) {
             IronLogDatabase.additions.forEach { (table, fields) ->
                 val records = data.getJSONArray(table)
@@ -163,6 +167,7 @@ class DatabaseArchive(private val room: IronLogDatabase, private val context: Co
             source.rawQuery("PRAGMA foreign_key_check", null).use { require(!it.moveToFirst()) }
             val result = JSONObject().put("schema", source.version)
             for (table in tables) {
+                if(table=="training_blocks" && source.version<16) continue
                 val expected = rows(db.query("PRAGMA table_info($table)"))
                 val actual = rows(source.rawQuery("PRAGMA table_info($table)", null))
                 fun signature(info: JSONArray) = (0 until info.length()).map {
