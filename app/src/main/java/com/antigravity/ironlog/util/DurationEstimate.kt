@@ -10,8 +10,12 @@ fun durationEstimate(plan:WorkoutTemplateWithExercises,history:List<WorkoutWithS
     val sets=plan.exercises.flatMap { TemplateDefaultsHelper.decodeSetPlans(it.setPlanSpec,it.defaultSets,it.defaultReps,it.defaultWeightKg) }
     val work=sets.count { !it.isWarmup }
     val warm=sets.size-work
+    return durationEstimate(exercises,work,warm,history.filter{it.workout.sourceTemplateId==plan.template.id})
+}
+
+fun durationEstimate(exercises:List<String>,work:Int,warm:Int,history:List<WorkoutWithSets>):String? {
     if(work==0)return null
-    val minutes=history.asSequence().filter { it.workout.sourceTemplateId==plan.template.id }.sortedByDescending { it.workout.startedAtEpochMs }.mapNotNull { w->
+    val minutes=history.asSequence().sortedByDescending { it.workout.startedAtEpochMs }.mapNotNull { w->
         val start=w.workout.startedAtEpochMs
         val end=w.workout.finishedAtEpochMs ?: return@mapNotNull null
         val elapsed=(end-start-(w.workout.excludedMs ?: 0L))/60000.0

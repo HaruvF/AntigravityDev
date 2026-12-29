@@ -136,8 +136,8 @@ object ProgressiveOverloadEngine {
         return eligible
     }
 
-    private fun nextLoad(name: String, kg: Double, equipment: Equipment, kind: String?, assisted: Boolean,
-                         history: List<Exposure>): Double? {
+    internal fun nextLoad(name: String, kg: Double, equipment: Equipment, kind: String?, assisted: Boolean,
+                         history: List<Double>): Double? {
         val step = equipment.incrementKg
         if (kg <= 0 || !step.isFinite() || step <= 0) return null
         val next = kg + if (assisted) -step else step
@@ -147,7 +147,7 @@ object ProgressiveOverloadEngine {
         if (barbell) return LiftingMath.load(next,equipment).total.takeIf { abs(it-next)<.001 }
         // For stacks and dumbbells, a previously demonstrated adjacent setting is stronger
         // evidence than a global step. Preserve the user's per-hand or combined convention.
-        val known = history.map { it.weight }.filter { if (assisted) it < kg else it > kg }
+        val known = history.filter { if (assisted) it < kg else it > kg }
             .minByOrNull { abs(it-kg) }
         if (known != null) return known.takeIf { abs(it-kg) <= maxOf(5.0,kg*.15) }
         return round(next*1000)/1000
@@ -227,7 +227,7 @@ object ProgressiveOverloadEngine {
             h.take(2).all { x -> x.rows.all { it.targetReps!=null } }
         val candidate=if (success && backed && !falling && !context && !rising && !uncertain &&
             (!a.failure || repeatedFailure) && (!cutting || gain || b.reps.all { it>=cap!! }))
-            nextLoad(name,a.weight,equipment,kind,assisted,h) else null
+            nextLoad(name,a.weight,equipment,kind,assisted,h.map{it.weight}) else null
         val band=a.range?.let{"${it.first}-${it.last}"}.orEmpty()
         val outcomes=evidence.mapNotNull { AcceptedTarget.attempt(it.rows,it.time,band) }
         val matching=outcomes.filter { candidate!=null && abs(it.first-abs(candidate-a.weight))<.001 }

@@ -12,7 +12,9 @@ import kotlin.math.*
 
 fun WorkoutEntity.programmed()=exchangeId?.startsWith("block:")==true
 @Serializable data class BlockTarget(val order:String,val text:String,val seconds:Int?,val deload:Boolean,
-    val plannedKg:Double,val plannedReps:Int,val role:Int,val suggestion:Double?=null){
+    val plannedKg:Double,val plannedReps:Int,val role:Int,val suggestion:Double?=null,
+    val originalKg:Double?=null,val stage:Int?=null,val targetRir:String="",val variation:String="",
+    val percent:Double?=null,val reference:Double?=null,val offerReps:Int?=null){
     fun encode()=Json.encodeToString(this)
 }
 fun ExerciseSetEntity.targetInfo()=blockTarget?.let{raw->
@@ -31,7 +33,7 @@ object BlockCoach {
     }
 
     fun scheduled(b:Block,s:Slot,unit:WeightUnit,history:List<WorkoutWithSets>,equipment:Equipment):List<OverloadSuggestion>{
-        val rows=b.prescribe(s,history,equipment,emptyMap())
+        val rows=b.prescribe(s,history,equipment,emptyMap(),true)
         return rows.groupBy{it.exerciseName}.map{(name,g)->
             val first=g.first()
             val headline=g.groupBy{it.blockTarget}.values.joinToString(" · "){group->
@@ -64,7 +66,7 @@ object BlockCoach {
     fun accessory(r:Rx,history:List<WorkoutWithSets>,e:Equipment,deload:Boolean,baseline:Boolean=false):Pair<Double,Int>{
         val samples=history.asSequence().map{w->
             w.sets.filter{it.exerciseName==r.key && it.isCompleted && !it.isWarmup && it.durationSeconds==0 &&
-                it.tags and 95==r.tags && it.weightKg in 0.0..500.0 && it.reps in 0..100}
+                it.originalExercise==null && it.tags and 95==r.tags && it.weightKg in 0.0..500.0 && it.reps in 0..100}
         }
         val rows=samples.firstOrNull{it.isNotEmpty()}?:return 0.0 to r.low
         if(rows.none{it.reps>0})return 0.0 to r.low
@@ -78,10 +80,10 @@ object BlockCoach {
         val effort=r.rir.bounds().firstOrNull()
         val hit=rows.size==r.sets && rows.all{it.reps>=r.high && it.weightKg==load && effort!=null &&
             it.rpe!=null && 10-it.rpe>=effort && !it.missedTarget && it.tags and 32==0}
-        val step=e.incrementKg
-        if(hit && load>0 && step<=load*.05) {
-            val next=load+if(inverse)-step else step
-            if(!r.key.contains("barbell",true) || abs(LiftingMath.load(next,e).total-next)<.001)return next to r.low
+        if(hit && load>0) {
+            val previous=samples.flatten().filter{it.reps>0 && !it.missedTarget}.take(36).map{it.weightKg}.toList()
+            val next=ProgressiveOverloadEngine.nextLoad(r.key,load,e,null,inverse,previous)
+            if(next!=null && abs(next-load)<=load*.10)return next to r.low
         }
         val reps=rows.minOf{it.reps}
         val add=rows.all{!it.missedTarget && it.tags and 32==0 && (it.rpe==null || 10-it.rpe>=(effort?:0.0))}
@@ -89,31 +91,7 @@ object BlockCoach {
     }
 
     fun hint(b:Block,base:String,history:List<WorkoutWithSets>,e:Equipment,today:String):Double?{
-        val m=b.plan.maxes[base]?:return null
-        val target=b.plan.slots.firstOrNull{it.date>=today && b.rows(it).any{r->r.base==base}}?:return null
-        val stage=b.rows(target).first().stage
-        if(stage>=4 || target.locked || b.source.custom)return null
-        val done=history.associateBy{it.workout.exchangeId}
-        val exposures=b.plan.slots.filter{it.date<target.date}.asReversed().mapNotNull{s->
-            val w=done[b.link(s)]?:return@mapNotNull null
-            val r=b.rows(s).firstOrNull{it.base==base && it.key==lifts[base]}?:return@mapNotNull null
-            val rows=w.sets.filter{it.exerciseName==r.key && it.tags and 95==r.tags && !it.isWarmup}
-            val rir=r.rir.bounds()
-            val outcome=when{
-                w.completedSets.any{it.exerciseName==r.key && it.missedTarget}->-1
-                rows.any{it.originalExercise!=null}->0
-                rows.any{it.isCompleted && (it.missedTarget || (it.rpe!=null && rir.isNotEmpty() && 10-it.rpe<rir.first()))}->-1
-                rows.size==r.sets && rir.isNotEmpty() && rows.all{it.isCompleted && it.targetReps==r.low && it.weightKg==s.weights[r.order] && it.rpe!=null && 10-it.rpe>=rir.last()+1 && it.tags and 32==0}->1
-                else->0
-            }
-            (r.role to r.reps) to outcome
-        }
-        val last=exposures.firstOrNull()?:return null
-        val pair=exposures.takeWhile{it.second*last.second>=0}.filter{it.first==last.first && it.second==last.second}
-        if(pair.size<2 || last.second==0)return null
-        val next=m.value+m.step*last.second
-        if(next<=0 || abs(LiftingMath.load(next/m.factor,e).total-next/m.factor)>.001)return null
-        return next
+        return b.evaluate(history,e,today).firstOrNull{it.base==base}?.after
     }
 }
 
@@ -123,28 +101,30 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
     val counts=mutableMapOf<String,Int>()
     return rows(slot).filterNot{it.recovery}.flatMap{r->
         val bodyDrop=source.mode=="bodybuilding" && !source.custom && r.stage==6
-        val (kg,reps)=slot.weights[r.order]?.let{it to r.low}?:if(r.percent!=null)0.0 to r.low else BlockCoach.accessory(r,newest,e,bodyDrop)
+        val (kg,reps)=slot.weights[r.order]?.let{it to r.low}?:if(r.percent!=null)0.0 to r.low else BlockCoach.accessory(r,newest,e,bodyDrop,adaptive=="Fixed" && !bodyDrop)
         val note=listOfNotNull(r.role,if(kg==0.0 && r.percent!=null)"Check plates · load unset" else null,r.reps+" reps",r.rir.takeIf{it.isNotBlank()}?.let{if(it.equals("Pump",true))it else "$it RIR"},
             r.rest.takeIf{it.isNotBlank()}?.let{"Rest $it"},if(bodyDrop)"Deload" else null,
             if((r.percent?:0.0)>=97.5)"Optional · lower or skip after a hard warmup" else null,
             r.cue.ifBlank{cues[r.base].orEmpty()}.takeIf{it.isNotEmpty()}).joinToString(" · ")
-        val prior=if(awaitAcceptance && r.load==null && r.percent==null)
+        val prior=if(awaitAcceptance && !bodyDrop && r.load==null && r.percent==null)
             BlockCoach.accessory(r,newest,e,bodyDrop,true) else kg to reps
-        val pending=abs(prior.first-kg)>.001
-        val target=BlockTarget(r.order,note,r.seconds,bodyDrop,kg,reps,r.tags,if(pending)kg else null).encode()
+        val pending=abs(prior.first-kg)>.001 && !bodyDrop && adaptive!="Fixed"
+        val prescribed=if(pending || adaptive=="Fixed" && !bodyDrop)prior.first else kg
+        val target=BlockTarget(r.order,note,r.seconds,isDeload(slot),prescribed,if(pending)prior.second else reps,r.tags,if(pending)kg else null,
+            slot.original[r.order]?:r.percent?.let{initial[r.base]?.weight(it,e)}?:prescribed,r.stage,r.rir,r.key,r.percent,plan.maxes[r.base]?.value,if(pending)reps else null).encode()
         val actualReps=if(pending)prior.second else reps
         List(r.sets){
             val n=(counts[r.key]?:0)+1
             counts[r.key]=n
             ExerciseSetEntity(workoutId=0,exerciseName=r.key,muscleGroup=groups[r.key]?:extraLifts[r.key]?:"FULL_BODY",
-                setNumber=n,reps=actualReps,targetReps=actualReps,weightKg=prior.first,blockTarget=target,exerciseOrder=names.getOrPut(r.key){names.size},
+                setNumber=n,reps=actualReps,targetReps=actualReps,weightKg=prescribed,blockTarget=target,exerciseOrder=names.getOrPut(r.key){names.size},
                 manualTarget=true,tags=r.tags)
         }
     }
 }
 fun List<ExerciseSetEntity>.drafts()=groupBy{it.exerciseName}.map{(name,g)->
-    TemplateExerciseDraft(name,MuscleGroup.fromNameOrDefault(g.first().muscleGroup),setPlans=g.map{TemplateSetPlan(it.reps,it.weightKg,workTag=it.tags)},
-        notes=g.map{it.targetInfo()?.text.orEmpty()}.distinct().joinToString("\n"))
+    TemplateExerciseDraft(name,MuscleGroup.fromNameOrDefault(g.first().muscleGroup),setPlans=g.map{TemplateSetPlan(it.reps,it.weightKg,isWarmup=it.isWarmup,workTag=it.tags)},
+        notes=g.map{it.targetInfo()?.text?:it.notes}.distinct().joinToString("\n"))
 }
 
 suspend fun IronLogDatabase.savePlan(old:Block?,b:Block)=withTransaction{
@@ -170,7 +150,7 @@ suspend fun IronLogDatabase.launchDay(b:Block,s:Slot,sets:List<ExerciseSetEntity
     require(sets.isNotEmpty())
     if(!standalone){
         require(dao.block(b.id)?.decode()==b && b.status=="active" && s in b.plan.slots)
-        require(s.date==LocalDate.now().toString() && s.date !in dao.manualDates()){"Move the session to a free date first"}
+        require(s.date !in dao.manualDates()){"Move the session to a free date first"}
     }
     val link=b.link(s)
     require(link !in dao.linkedDays() && dao.activeId()==null){"Already started. Check the active session or History."}

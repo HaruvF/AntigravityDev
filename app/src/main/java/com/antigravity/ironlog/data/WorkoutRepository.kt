@@ -305,34 +305,7 @@ class WorkoutRepository(
                 startedAtEpochMs = now,
                 sourceTemplateId = template.template.id
             )
-        val sets = buildList {
-            template.exercises.sortedBy { it.orderIndex }.forEachIndexed { exIdx, ex ->
-                val plans = com.antigravity.ironlog.util.TemplateDefaultsHelper.decodeSetPlans(
-                    spec = ex.setPlanSpec,
-                    fallbackSets = ex.defaultSets,
-                    fallbackReps = ex.defaultReps,
-                    fallbackWeightKg = ex.defaultWeightKg
-                )
-                plans.forEachIndexed { idx, plan ->
-                    add(
-                        ExerciseSetEntity(
-                            workoutId = 0,
-                            exerciseName = ex.exerciseName,
-                            muscleGroup = ex.muscleGroup,
-                            setNumber = idx + 1,
-                            reps = plan.reps,
-                            targetReps = plan.reps,
-                            weightKg = plan.weightKg,
-                            tags = plan.tags,
-                            notes = ex.notes,
-                            supersetGroupId = ex.linkGroup,
-                            exerciseOrder = exIdx,
-                            isCompleted = false
-                        )
-                    )
-                }
-            }
-        }
+        val sets = template.resolveSets()
         return dao.startOnce(parent, sets)
     }
 
@@ -915,3 +888,32 @@ class WorkoutRepository(
         }
     }
 }
+
+internal fun WorkoutTemplateWithExercises.resolveSets():List<ExerciseSetEntity> = buildList {
+            exercises.sortedBy { it.orderIndex }.forEachIndexed { exIdx, ex ->
+                val plans = com.antigravity.ironlog.util.TemplateDefaultsHelper.decodeSetPlans(
+                    spec = ex.setPlanSpec,
+                    fallbackSets = ex.defaultSets,
+                    fallbackReps = ex.defaultReps,
+                    fallbackWeightKg = ex.defaultWeightKg
+                )
+                plans.forEachIndexed { idx, plan ->
+                    add(
+                        ExerciseSetEntity(
+                            workoutId = 0,
+                            exerciseName = ex.exerciseName,
+                            muscleGroup = ex.muscleGroup,
+                            setNumber = idx + 1,
+                            reps = plan.reps,
+                            targetReps = plan.reps,
+                            weightKg = plan.weightKg,
+                            tags = plan.tags,
+                            notes = ex.notes,
+                            supersetGroupId = ex.linkGroup,
+                            exerciseOrder = exIdx,
+                            isCompleted = false
+                        )
+                    )
+                }
+            }
+        }

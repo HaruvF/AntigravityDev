@@ -95,10 +95,11 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
         if(row!=current || current.isCompleted)return@edit
         val target=current.targetInfo()?:return@edit
         val kg=target.suggestion?:return@edit
-        if(!kg.isFinite() || kg !in 0.0..500.0 || target.plannedReps !in 1..100)return@edit
+        val reps=target.offerReps?:target.plannedReps
+        if(!kg.isFinite() || kg !in 0.0..500.0 || reps !in 1..100)return@edit
         all.filter{it.exerciseName==row.exerciseName && it.blockTarget==current.blockTarget &&
             it.tags and 95==target.role && !it.isCompleted && it.weightKg==current.weightKg && it.reps==current.reps}.forEach{
-            dao.updateSet(it.copy(weightKg=kg,reps=target.plannedReps,targetReps=target.plannedReps,blockTarget=it.withoutOffer()))
+            dao.updateSet(it.copy(weightKg=kg,reps=reps,targetReps=reps,blockTarget=target.copy(plannedKg=kg,plannedReps=reps,suggestion=null,offerReps=null).encode()))
         }
     }
 

@@ -6,6 +6,8 @@ import com.antigravity.ironlog.blocks.*
 import com.antigravity.ironlog.data.local.*
 import com.antigravity.ironlog.data.backup.DatabaseArchive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import com.antigravity.ironlog.data.resolveSets
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -232,5 +234,174 @@ class BlockTest {
         assertNull(proposed.copy(blockTarget=proposed.withoutOffer()).targetInfo()!!.suggestion)
         assertEquals(150,proposed.blockRest())
         assertNull(proposed.rpe)
+    }
+    private fun benchPlan():Block{
+        val rx=Rx(1,1,"Bench","1","Bench","volume",3,"5","bench",80.0,"2","2 min",key=lifts.getValue("bench"))
+        val program=Program(mode="powerlifting",days=6,rotationDays=7,rows=(1..6).map{rx.copy(day=it,stage=if(it<=3)it else minOf(it,5),percent=if(it==6)75.0 else 80.0)})
+        return Block.create(program,today,mapOf("bench" to Max(100.0,2.5,"kg","typed")),e)
+    }
+    private fun Block.lift(i:Int,kg:Double=85.0,rpe:Double?=8.0,reps:Int=5):WorkoutWithSets {
+        val s=plan.slots[i]
+        val recorded=prescribe(s,emptyList(),e,emptyMap(),true).map{it.copy(isCompleted=true,reps=reps,rpe=rpe,weightKg=kg)}
+        return WorkoutWithSets(WorkoutEntity(i+1L,"Bench",startedAtEpochMs=i+1L,finishedAtEpochMs=i+2L,exchangeId=link(s)),recorded)
+    }
+    @Test fun assistedAutomaticAndUndo(){
+        val b=benchPlan()
+        val a=b.lift(0);val z=b.lift(1)
+        val links=setOf(b.link(b.plan.slots[0]),b.link(b.plan.slots[1]))
+        fun review(plan:Block)=plan.review(links.last(),listOf(z,a),e,today.toString(),links)
+        assertTrue(review(b.copy(adaptive="Fixed")).isEmpty())
+        assertTrue(review(b.copy(lockedLifts=setOf("bench"))).isEmpty())
+        val assisted=review(b).single()
+        assertFalse(assisted.applied)
+        assertEquals(b.plan,assisted.block.plan)
+        val auto=review(b.copy(adaptive="Automatic")).single()
+        assertTrue(auto.applied)
+        val changed=auto.block
+        assertEquals(102.5,auto.change.after,.001)
+        assertEquals(80.0,a.sets.first().targetInfo()!!.plannedKg,.01)
+        assertEquals(85.0,a.sets.first().weightKg,.01)
+        assertEquals(b.plan.slots.take(2),changed.plan.slots.take(2))
+        val next=changed.prescribe(changed.plan.slots[2],listOf(a,z),e,emptyMap(),true).first()
+        assertEquals(80.0,next.targetInfo()!!.originalKg!!,.001)
+        assertEquals(82.5,next.weightKg,.001)
+        assertEquals(next.weightKg,next.targetInfo()!!.plannedKg,.001)
+        assertEquals(b.plan,changed.revert(auto.change,today.toString(),links,e).plan)
+        assertEquals(changed,changed.record().decode())
+        assertTrue(review(changed).isEmpty())
+        val revised=changed.modify(mapOf("bench" to Max(105.0,2.5,"kg","manual")),today.toString(),links,e)
+        assertEquals(85.0,revised.plan.slots[2].weights.getValue("1"),.001)
+        assertEquals(80.0,revised.plan.slots.last().weights.getValue("1"),.001)
+        assertEquals(80.0,review(b.toggleLock(b.plan.slots[2]).copy(adaptive="Automatic")).single().block.plan.slots[2].weights.getValue("1"),.001)
+    }
+    @Test fun confidenceGates(){
+        val b=benchPlan()
+        val a=b.lift(0);val z=b.lift(1)
+        fun suggest(vararg sessions:WorkoutWithSets)=b.evaluate(sessions.toList(),e,today.toString())
+        assertTrue(suggest(a).isEmpty())
+        assertTrue(suggest(a,a).isEmpty())
+        assertTrue(suggest(a,b.lift(1,rpe=null)).isEmpty())
+        assertTrue(suggest(a,b.lift(1,rpe=10.0)).isEmpty())
+        assertTrue(suggest(a,b.lift(1,kg=120.0)).isEmpty())
+        assertTrue(suggest(a,z.copy(sets=z.sets.map{it.copy(tags=8)})).isEmpty())
+        assertTrue(suggest(a,z.copy(sets=z.sets.map{it.copy(notes="partial ROM")})).isEmpty())
+        assertTrue(suggest(a,b.lift(3)).isEmpty())
+        assertTrue(suggest(a,b.lift(4)).isEmpty())
+        assertTrue(suggest(a,b.lift(1,reps=3)).isEmpty())
+        assertEquals(97.5,suggest(b.lift(0,reps=3),b.lift(1,reps=4)).single().after,.001)
+        assertEquals(102.5,suggest(b.lift(0,80.0,8.0,6),b.lift(1,80.0,8.0,6)).single().after,.001)
+        assertTrue(b.evaluate(listOf(a,z),e.copy(plates="20:2"),today.toString()).isEmpty())
+    }
+    @Test fun historyAndCalendar(){
+        val b=benchPlan()
+        val date=today.plusDays(1)
+        val s=b.day(date)!!
+        val w=b.lift(1)
+        val t=WorkoutTemplateWithExercises(WorkoutTemplateEntity(12,"Manual"),emptyList())
+        val agenda=Agenda(b,com.antigravity.ironlog.util.Rotation(),mapOf(date.toString() to 12L),mapOf(12L to t),listOf(w),java.time.ZoneId.of("UTC"))
+        assertEquals("Manual",agenda.day(date).title)
+        assertTrue(agenda.day(date).pending)
+        assertFalse(agenda.day(date).missed(date))
+        assertTrue(agenda.day(date).missed(date.plusDays(1)))
+        assertEquals(w,agenda.day(date,true).completed)
+        assertFalse(agenda.copy(manual=emptyMap()).day(date).pending)
+        assertTrue(agenda.day(today.plusDays(5)).deload)
+        assertTrue(runCatching{b.moveOne(s,today,emptySet())}.isFailure)
+        assertEquals(s.token,b.moveOne(s,today.plusDays(12),emptySet()).plan.slots.last().token)
+        assertTrue(runCatching{b.moveOne(s,today.plusDays(12),setOf(b.link(s)))}.isFailure)
+        val r=agenda.copy(block=null,manual=emptyMap(),rotation=com.antigravity.ironlog.util.Rotation(listOf(com.antigravity.ironlog.util.Cycle(today,listOf(0L,12L)))))
+        assertTrue(r.day(today).rest)
+        assertEquals("Manual",r.day(date).title)
+        assertTrue(agenda.copy(live=w).activeOn(date))
+    }
+    @Test fun previewHasNoWritesAndEarlyStartIsUnique()=runBlocking{
+        val context=RuntimeEnvironment.getApplication()
+        val db=Room.inMemoryDatabaseBuilder(context,IronLogDatabase::class.java).allowMainThreadQueries().build()
+        try{
+            val dao=db.workoutDao()
+            val b=benchPlan().copy(adaptive="Automatic")
+            val auto=b.review(b.link(b.plan.slots[1]),listOf(b.lift(0),b.lift(1)),e,today.toString(),b.plan.slots.take(2).map{b.link(it)}.toSet()).single().block
+            db.savePlan(null,auto)
+            val slot=auto.plan.slots[2]
+            val preview=auto.prescribe(slot,emptyList(),e,emptyMap(),true)
+            assertNull(dao.activeId())
+            assertTrue(dao.getAllWorkoutsOnce().isEmpty())
+            val id=db.launchDay(auto,slot,preview,false)
+            val actual=dao.getWorkout(id)
+            assertEquals(preview.map{it.weightKg to it.reps},actual.sets.map{it.weightKg to it.reps})
+            assertTrue(runCatching{db.launchDay(auto,slot,preview,false)}.isFailure)
+            val archive=DatabaseArchive(db,context)
+            archive.restore(archive.snapshot())
+            assertEquals(auto,dao.block(b.id)!!.decode())
+            assertEquals(auto.link(slot),dao.getWorkout(id).workout.exchangeId)
+        }finally{db.close()}
+    }
+    @Test fun accessoryBaselines(){
+        val row=plan("bodybuilding").source.rows.first().copy(key="Dumbbell Incline Press",sets=3,reps="8-12",rir="1-2")
+        fun next(reps:List<Int>,name:String=row.key):Pair<Double,Int>{
+            val w=WorkoutWithSets(WorkoutEntity(1,"Push",startedAtEpochMs=1,finishedAtEpochMs=2),
+                reps.mapIndexed{i,n->ExerciseSetEntity(0,1,name,"CHEST",i+1,n,32.0,rpe=8.0,isCompleted=true)})
+            return BlockCoach.accessory(row,listOf(w),e.copy(incrementKg=2.0),false)
+        }
+        assertEquals(34.0 to 8,next(listOf(12,12,12)))
+        assertEquals(32.0 to 9,next(listOf(10,9,8)))
+        assertEquals(0.0 to 8,next(listOf(12,12,12),"Other"))
+    }
+
+    @Test fun copiesRespectAllManagedAndManualDays(){
+        val b=benchPlan()
+        val rotation=com.antigravity.ironlog.util.Rotation(listOf(com.antigravity.ironlog.util.Cycle(today.plusDays(10),listOf(0L,3L))))
+        fun entries(vararg offset:Long)=offset.map{ScheduledWorkoutEntity(today.plusDays(it).toString(),1)}
+        val manual=setOf(today.plusDays(8).toString())
+        assertTrue(canCopyCalendar(entries(6,7),manual,b,rotation))
+        for(n in listOf(0L,5L,6L,8L,10L,11L))assertFalse(canCopyCalendar(entries(6,n),manual,b,rotation))
+        assertEquals(setOf(b.link(b.plan.slots.first())),b.protectedLinks(listOf(today.toString())))
+    }
+
+    @Test fun localDateAndIdentity(){
+        val date=LocalDate.parse("2027-01-01")
+        val session=WorkoutWithSets(WorkoutEntity(10,"Morning",startedAtEpochMs=java.time.Instant.parse("2027-01-01T00:30:00Z").toEpochMilli(),
+            sourceTemplateId=12,exchangeId=calendarId(date.plusDays(1),12)),emptyList())
+        val agenda=Agenda(null,com.antigravity.ironlog.util.Rotation(),mapOf(date.plusDays(1).toString() to 12L),
+            mapOf(12L to WorkoutTemplateWithExercises(WorkoutTemplateEntity(12,"Morning"),emptyList())),listOf(session),java.time.ZoneId.of("UTC"))
+        assertEquals(session,agenda.day(date).sessions.single())
+        assertEquals(session,agenda.day(date.plusDays(1)).completed)
+        assertFalse(agenda.day(date.plusDays(1)).pending)
+        assertEquals(session,agenda.copy(zone=java.time.ZoneId.of("America/New_York")).day(date.minusDays(1)).sessions.single())
+    }
+
+    @Test fun libraryPrescriptionsAndFolderRoundTrip()=runBlocking{
+        val context=RuntimeEnvironment.getApplication()
+        val db=Room.inMemoryDatabaseBuilder(context,IronLogDatabase::class.java).allowMainThreadQueries().build()
+        try{
+            val dao=db.workoutDao()
+            val repo=com.antigravity.ironlog.data.WorkoutRepository(context,dao)
+            val b=plan("powerbuilding")
+            val one=b.source.quick(1,"Legs A")
+            assertEquals(listOf("squat"),one.required)
+            val quick=Block.create(one,today,b.initial.filterKeys{it=="squat"},e)
+            val preview=quick.prescribe(quick.plan.slots.first(),emptyList(),e,emptyMap(),true)
+            val id=repo.createCustomTemplate("Legs A","Powerbuilding",preview.drafts(),"Personal")
+            val saved=dao.observeTemplates().first().first{it.template.id==id}
+            assertEquals("Personal",saved.template.folderName)
+            assertEquals(preview.map{it.weightKg to it.reps},saved.resolveSets().map{it.weightKg to it.reps})
+            val work=dao.getWorkout(repo.startFromTemplate(saved))
+            assertEquals(preview.map{it.tags},work.sets.map{it.tags})
+            assertNull(dao.runningBlock())
+        }finally{db.close()}
+    }
+
+    @Test fun swapOnlyUnlockedRecovery(){
+        val b=plan("powerlifting")
+        val first=b.plan.slots.first()
+        val rest=b.plan.slots[2]
+        val to=today.plusDays(2)
+        val swapped=b.moveOne(first,to,emptySet())
+        assertEquals(first.token,swapped.day(to)!!.token)
+        assertEquals(rest.token,swapped.day(today)!!.token)
+        assertEquals(b.plan.slots[1],swapped.plan.slots[1])
+        assertEquals(b.plan,swapped.undo(today.toString(),emptySet()).plan)
+        assertTrue(runCatching{b.toggleLock(rest).moveOne(first,to,emptySet())}.isFailure)
+        assertTrue(runCatching{b.moveOne(first,to,b.protectedLinks(setOf(rest.date)))}.isFailure)
     }
 }

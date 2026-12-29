@@ -78,10 +78,12 @@ fun restSeconds(raw:String):Int? {
     }
 }
 @Serializable data class Slot(val date:String,val day:Int,val token:String=UUID.randomUUID().toString(),
-    val weights:Map<String,Double> = emptyMap(),val locked:Boolean=false)
+    val weights:Map<String,Double> = emptyMap(),val locked:Boolean=false,val original:Map<String,Double> = emptyMap())
 @Serializable data class Plan(val maxes:Map<String,Max>,val slots:List<Slot>)
 @Serializable data class Block(val source:Program,val initial:Map<String,Max>,val plan:Plan,
-    val id:String=UUID.randomUUID().toString(),val status:String="active",val previous:List<Plan> = emptyList(),val paused:String?=null){
+    val id:String=UUID.randomUUID().toString(),val status:String="active",val previous:List<Plan> = emptyList(),val paused:String?=null,
+    val adaptive:String="Assisted",val lockedLifts:Set<String> = emptySet(),
+    val adjustments:List<Adjustment> = emptyList(),val reviewed:Set<String> = emptySet()){
     fun link(s:Slot)="block:$id:${s.token}"
     fun rows(s:Slot)=if(s.day==0)listOf(Rx(0,1,"Recovery","1","Optional mobility","rest",0,"")) else source.rows.filter{it.day==s.day}
     fun recovery(date:String,done:Set<String>):Block{
@@ -122,6 +124,7 @@ fun restSeconds(raw:String):Int? {
     }
     fun checked():Block{
         source.checked()
+        require(adaptive in listOf("Fixed","Assisted","Automatic"))
         require((paused==null || LocalDate.parse(paused).year in 1900..2300) && (status!="paused" || paused!=null))
         require(status=="draft" || source.required.all{it in plan.maxes})
         require(status in listOf("active","paused","draft","archived") && id.isNotBlank())
@@ -149,7 +152,7 @@ fun restSeconds(raw:String):Int? {
                     kg?.let{r.order to it}
                 }.toMap())
             }
-            return Block(p,maxes,Plan(maxes,slots))
+            return Block(p,maxes,Plan(maxes,slots.map{it.copy(original=it.weights)}))
         }
     }
 }

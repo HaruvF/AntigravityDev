@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WorkoutDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM workouts WHERE exchangeId=:link)")
+    suspend fun hasLink(link:String):Boolean
+
     @Query("SELECT * FROM training_blocks")
     fun blocks(): Flow<List<BlockRecord>>
 
