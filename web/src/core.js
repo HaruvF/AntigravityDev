@@ -86,13 +86,20 @@ export function clearEx(list) {
     rest,
     link,
     sets: sets.map(({ w, r, t, targetReps, duration, restOverride }) => ({
-      w, r: targetReps > 0 ? targetReps : r, t: t & 95,
-      ...(duration ? {duration} : {}), ...(restOverride ? {restOverride} : {})
+      w,
+      r: targetReps > 0 ? targetReps : r,
+      t: t & 95,
+      ...(duration ? { duration } : {}),
+      ...(restOverride ? { restOverride } : {}),
     })),
   }));
 }
 export function templateEx(w) {
-  return clearEx(w.ex.filter((x) => !x.splitPart).map((x) => x.original || {...x,notes:x.programNotes || ""}));
+  return clearEx(
+    w.ex
+      .filter((x) => !x.splitPart)
+      .map((x) => x.original || { ...x, notes: x.programNotes || "" }),
+  );
 }
 export const prescribe = (s) => ({
   ...s,
@@ -289,10 +296,17 @@ export function refreshRecords(d, index = new Map(), exact = null) {
       (a, b) => (a.s.completedAt ?? Infinity) - (b.s.completedAt ?? Infinity),
     );
     for (const { s, name } of rows) {
-      const prev=index.get(key(name)+"|"+(s.t&24))?.lastLoad;
-      if(exact && s.done && max({...s,name},d.formula) && s.w<=500 && s.r<=100 && (!prev||s.w-prev<=100)){
-        const id=JSON.stringify([name,s.t&24,s.w]);
-        exact.set(id, Math.max(s.r, exact.get(id)||0));
+      const prev = index.get(key(name) + "|" + (s.t & 24))?.lastLoad;
+      if (
+        exact &&
+        s.done &&
+        max({ ...s, name }, d.formula) &&
+        s.w <= 500 &&
+        s.r <= 100 &&
+        (!prev || s.w - prev <= 100)
+      ) {
+        const id = JSON.stringify([name, s.t & 24, s.w]);
+        exact.set(id, Math.max(s.r, exact.get(id) || 0));
       }
       const badges = s.done ? observe(index, { ...s, name }, d.formula) : [];
       if (

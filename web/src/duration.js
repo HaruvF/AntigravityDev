@@ -14,7 +14,7 @@ export function duration(plan, history) {
   for (const w of history
     .filter((w) => w.source === plan.id)
     .sort((a, b) => b.start - a.start)) {
-    const elapsed = (w.end - w.start - (w.excludedMs||0)) / 60000;
+    const elapsed = (w.end - w.start - (w.excludedMs || 0)) / 60000;
     if (!(elapsed >= 5 && elapsed <= 300) || w.end > Date.now()) continue;
     const done = w.ex.flatMap((x) =>
       x.sets
@@ -30,13 +30,11 @@ export function duration(plan, history) {
     const timed = done
       .filter((s) => s.completedAt >= w.start && s.completedAt <= w.end)
       .sort((a, b) => a.completedAt - b.completedAt);
-    const gaps = timed
-      .slice(1)
-      .map((s, i) => ({
-        gap: (s.completedAt - timed[i].completedAt) / 60000,
-        same: s.name === timed[i].name,
-        warm: s.t & 1,
-      }));
+    const gaps = timed.slice(1).map((s, i) => ({
+      gap: (s.completedAt - timed[i].completedAt) / 60000,
+      same: s.name === timed[i].name,
+      warm: s.t & 1,
+    }));
     if (
       gaps.some((x) => x.gap > (x.same ? 15 : 25)) ||
       w.end - timed.at(-1)?.completedAt > 1200000

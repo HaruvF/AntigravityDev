@@ -234,6 +234,10 @@ try {
         ), theme + "/" + id);
       }
     }
+    // Decode profile medals before the capture and natural-width assertions.
+    await p.locator(".medals img").evaluateAll((els) =>
+      Promise.all(els.map((img) => { img.loading = "eager"; return img.decode(); })),
+    );
     await p.screenshot({
       path: directory + "/" + scene + ".png",
       fullPage: [

@@ -1,5 +1,6 @@
 import {
   initial,
+  completed,
   set,
   day,
   id,
@@ -89,8 +90,14 @@ function validate(d) {
       d.schedule &&
       d.unlocks,
   );
-  for (const list of [d.plans, [...d.history, ...(d.active ? [d.active] : [])]]) {
-    valid(list.every(w=>w.id?.trim()) && new Set(list.map(w=>w.id)).size===list.length);
+  for (const list of [
+    d.plans,
+    [...d.history, ...(d.active ? [d.active] : [])],
+  ]) {
+    valid(
+      list.every((w) => w.id?.trim()) &&
+        new Set(list.map((w) => w.id)).size === list.length,
+    );
   }
   for (const x of d.custom)
     valid(
@@ -110,9 +117,13 @@ function validate(d) {
         typeof w.id === "string" &&
         Array.isArray(w.ex),
     );
-    for (const x of w.ex) {
+    valid(w.resumeRows == null || Array.isArray(w.resumeRows));
+    for (const x of [...w.ex, ...(w.resumeRows || [])]) {
       valid(typeof x.name === "string" && Array.isArray(x.sets));
-      for (const s of x.sets)
+      for (const s of x.sets) {
+        if (s.durationSeconds != null && s.duration == null)
+          s.duration = s.durationSeconds;
+        valid(number(s.duration ?? 0));
         valid(
           number(s.w) &&
             number(s.r) &&
@@ -120,6 +131,7 @@ function validate(d) {
             (!s.rpe || (number(s.rpe) && s.rpe <= 10)) &&
             (!s.pr || Array.isArray(s.pr)),
         );
+      }
     }
   }
   for (const w of d.history) valid(number(w.start) && number(w.end));
@@ -134,7 +146,12 @@ function parsePlans(row) {
     .filter(Boolean)
     .map((p) => {
       const [r, w, t] = p.split(":");
-      return set(+w, +r, { w: 1, b: 4, t: 2, d: 68 }[t] || 0);
+      return set(
+        +w,
+        +r,
+        { w: 1, b: 4, t: 2, d: 68 }[t] ||
+          (t?.startsWith("v") ? Number(t.slice(1)) & 95 : 0),
+      );
     });
   return plans.length
     ? plans
@@ -173,11 +190,11 @@ export function restore(raw) {
   const workouts = new Set(raw.workouts.map((w) => w.id));
   const templates = new Set(raw.workout_templates.map((p) => p.id));
   valid(
-    [raw.exercise_sets,raw.template_exercises||[]].every(rows=>{
-      const ids=rows.filter(x=>x.id!=null).map(x=>x.id);
-      return ids.length===new Set(ids).size;
+    [raw.exercise_sets, raw.template_exercises || []].every((rows) => {
+      const ids = rows.filter((x) => x.id != null).map((x) => x.id);
+      return ids.length === new Set(ids).size;
     }) &&
-    workouts.size === raw.workouts.length &&
+      workouts.size === raw.workouts.length &&
       templates.size === raw.workout_templates.length &&
       raw.exercise_sets.every((s) => workouts.has(s.workoutId)) &&
       (raw.template_exercises || []).every((x) => templates.has(x.templateId)),
@@ -264,7 +281,7 @@ export function restore(raw) {
     .filter((x) => x.isCustom)
     .map((x) => ({
       name: x.name,
-      aliases:JSON.parse(views?.aliases||"{}")[x.name]||"",
+      aliases: JSON.parse(views?.aliases || "{}")[x.name] || "",
       compound: !!x.isCompound,
       group: x.muscleGroup,
       equipment: x.equipment,
@@ -282,7 +299,7 @@ export function restore(raw) {
       .map((x) => ({
         name: x.exerciseName,
         notes: x.notes,
-        link:x.linkGroup,
+        link: x.linkGroup,
         sets: parsePlans(x),
       })),
   }));
@@ -294,21 +311,21 @@ export function restore(raw) {
   for (const w of raw.workouts) {
     const work = {
       name: w.name,
-      id: w.exchangeId || "android-"+w.id+"-"+w.startedAtEpochMs,
+      id: w.exchangeId || "android-" + w.id + "-" + w.startedAtEpochMs,
       start: w.startedAtEpochMs,
       end: w.finishedAtEpochMs,
-      excludedMs:w.excludedMs||0,
+      excludedMs: w.excludedMs || 0,
       source: w.sourceTemplateId ? tid(w.sourceTemplateId) : null,
       ex: [],
       notes: w.notes,
     };
+    const plan = d.plans.find((p) => p.id === work.source)?.ex || [];
     let last;
     for (const s of (rows.get(w.id) || []).sort(
       (a, b) => a.exerciseOrder - b.exerciseOrder || a.setNumber - b.setNumber,
     )) {
       if (work.end && !s.isCompleted) {
         (work.skipped ??= []).push(s);
-        continue;
       }
       const k = s.exerciseOrder + "-" + s.exerciseName;
       if (k !== last) {
@@ -317,8 +334,14 @@ export function restore(raw) {
           group: s.muscleGroup,
           notes: s.notes,
           link: s.supersetGroupId,
-          ...(s.originalExercise ? {original:d.plans.find(p=>p.id===work.source)?.ex.find(x=>x.name===s.originalExercise),
-            splitPart:work.ex.some(x=>x.name===s.originalExercise) || !d.plans.find(p=>p.id===work.source)?.ex.some(x=>x.name===s.originalExercise)} : {}),
+          programNotes:
+            plan.find((x) => x.name === s.exerciseName)?.notes || "",
+          ...(s.originalExercise
+            ? {
+                originalExercise: s.originalExercise,
+                originalMuscle: s.originalMuscle,
+              }
+            : {}),
           sets: [],
         });
         last = k;
@@ -330,15 +353,34 @@ export function restore(raw) {
         manualTarget: s.manualTarget == null ? null : !!s.manualTarget,
         completedAt: s.completedAtEpochMs,
         duration: s.durationSeconds || 0,
-        ...(s.intent ? {id:String(s.id),intent:JSON.parse(s.intent)} : {}),
+        restOverride:
+          raw.personal?.session_rest?.[w.id + ":" + s.id] || undefined,
+        ...(s.intent ? { id: String(s.id), intent: JSON.parse(s.intent) } : {}),
         done: !!s.isCompleted,
         pr: ["e1RM", s.reps + "RM", "Volume"].filter(
           (_, i) => s.prMask & (1 << i),
         ),
       });
     }
-    if (work.end) d.history.push(work);
-    else {
+    // A split substitute and retained completed rows represent one template slot.
+    for (const x of work.ex) {
+      if (!x.originalExercise) continue;
+      const original = plan.find((e) => e.name === x.originalExercise);
+      const owner = work.ex.find(
+        (e) =>
+          e.name === x.originalExercise ||
+          e.originalExercise === x.originalExercise,
+      );
+      if (original) owner.original = structuredClone(original);
+      x.splitPart = !original || owner !== x;
+    }
+    if (work.end) {
+      if (work.skipped) {
+        work.resumeRows = work.ex;
+        work.ex = completed(work);
+      }
+      d.history.push(work);
+    } else {
       valid(!d.active);
       if (w.restPaused > 0) work.pause = w.restPaused;
       if (w.restEndsAt > Date.now()) work.until = w.restEndsAt;
@@ -388,7 +430,12 @@ export function csv(history) {
           s.rpe,
           s.t,
           x.notes,
-          s.targetReps,w.id,w.start,w.end,s.duration||0,x.link,
+          s.targetReps,
+          w.id,
+          w.start,
+          w.end,
+          s.duration || 0,
+          x.link,
         ]),
     ),
   );
@@ -403,7 +450,12 @@ export function csv(history) {
       "RPE",
       "Tag mask",
       "Notes",
-      "target_reps","session_id","start_ms","end_ms","seconds","superset",
+      "target_reps",
+      "session_id",
+      "start_ms",
+      "end_ms",
+      "seconds",
+      "superset",
     ],
     ...rows,
   ]

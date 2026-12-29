@@ -93,7 +93,9 @@ export function replacePending(workout, focus, item, active) {
   if (active && done.length === focus.sets.length) return false;
   item.link = focus.link;
   if (active) {
-    item.original = focus.original || JSON.parse(JSON.stringify(focus));
+    item.original =
+      focus.original ||
+      JSON.parse(JSON.stringify({ ...focus, notes: focus.programNotes || "" }));
     if (done.length) {
       const retained = { ...focus, sets: done, splitPart: true };
       workout.ex.splice(i, 1, retained, item);
@@ -104,30 +106,79 @@ export function replacePending(workout, focus, item, active) {
   return true;
 }
 
-export function searchCatalog(data,query,group){
- const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim().replace(/\bpull down\b/g,"pulldown").split(/ +/).map(t=>({db:"dumbbell",bb:"barbell",kb:"kettlebell",rdl:"romanian deadlift",ohp:"overhead press"})[t]||t).join(" ");
- const q=norm(query),terms=q.split(" ");
- return data.filter(x=>group==="All"||x.group===group).map(x=>{
- const n=norm(x.name),alias=norm(x.aliases||"");
- const fields=[n,alias,x.equipment,x.primary,x.secondary,x.group].join(" ").toLowerCase()
- return {x,rank:!q?0:n===q?0:alias===q?1:n.startsWith(q)?2:terms.every(t=>n.includes(t))?3:terms.every(t=>fields.includes(t))?4:5}
- }).filter(v=>v.rank<5).sort((a,b)=>a.rank-b.rank).map(v=>v.x)
+export function searchCatalog(data, query, group) {
+  const norm = (s) =>
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+      .replace(/\bpull down\b/g, "pulldown")
+      .split(/ +/)
+      .map(
+        (t) =>
+          ({
+            db: "dumbbell",
+            bb: "barbell",
+            kb: "kettlebell",
+            rdl: "romanian deadlift",
+            ohp: "overhead press",
+          })[t] || t,
+      )
+      .join(" ");
+  const q = norm(query),
+    terms = q.split(" ");
+  return data
+    .filter((x) => group === "All" || x.group === group)
+    .map((x) => {
+      const n = norm(x.name),
+        alias = norm(x.aliases || "");
+      const fields = [n, alias, x.equipment, x.primary, x.secondary, x.group]
+        .join(" ")
+        .toLowerCase();
+      return {
+        x,
+        rank: !q
+          ? 0
+          : n === q
+            ? 0
+            : alias === q
+              ? 1
+              : n.startsWith(q)
+                ? 2
+                : terms.every((t) => n.includes(t))
+                  ? 3
+                  : terms.every((t) => fields.includes(t))
+                    ? 4
+                    : 5,
+      };
+    })
+    .filter((v) => v.rank < 5)
+    .sort((a, b) => a.rank - b.rank)
+    .map((v) => v.x);
 }
 
-export function nextInGroup(ex,link){
- const members=ex.filter(x=>x.link===link)
- for(const warm of [true,false]){
-  const lanes=members.map(x=>x.sets.filter(s=>!!(s.t&1)===warm))
-  for(let i=0;i<Math.max(...lanes.map(l=>l.length));i++){
-   const lane=lanes.findIndex(l=>l[i]&&!l[i].done)
-   if(lane>=0){const x=members[lane],s=lanes[lane][i];return {s,name:x.name,index:x.sets.indexOf(s)}}
+export function nextInGroup(ex, link) {
+  const members = ex.filter((x) => x.link === link);
+  for (const warm of [true, false]) {
+    const lanes = members.map((x) =>
+      x.sets.filter((s) => !!(s.t & 1) === warm),
+    );
+    for (let i = 0; i < Math.max(...lanes.map((l) => l.length)); i++) {
+      const lane = lanes.findIndex((l) => l[i] && !l[i].done);
+      if (lane >= 0) {
+        const x = members[lane],
+          s = lanes[lane][i];
+        return { s, name: x.name, index: x.sets.indexOf(s) };
+      }
+    }
   }
- }
 }
-export function roundRest(ex,x,s){
- if(!x.link||s.restOverride>=5&&s.restOverride<=600)return true
- if(s.t&1)return false
- const work=x=>x.sets.filter(r=>!(r.t&1))
- const round=work(x).indexOf(s)
- return ex.filter(y=>y.link===x.link).every(y=>!work(y)[round]||work(y)[round].done)
+export function roundRest(ex, x, s) {
+  if (!x.link || (s.restOverride >= 5 && s.restOverride <= 600)) return true;
+  if (s.t & 1) return false;
+  const work = (x) => x.sets.filter((r) => !(r.t & 1));
+  const round = work(x).indexOf(s);
+  return ex
+    .filter((y) => y.link === x.link)
+    .every((y) => y === x || !work(y)[round] || work(y)[round].done);
 }

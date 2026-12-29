@@ -8,7 +8,7 @@ import { max } from "./core.js";
 import { summary as bioSummary, readGoals, saveGoals } from "./goals.js";
 import { useExerciseOrder } from "./order.js";
 import { colors, cyberPalette } from "./palette.js";
-import { computed, ref, watch, nextTick, onMounted } from "vue";
+import { computed, ref, watch, nextTick, onMounted, toRaw } from "vue";
 import {
   Dumbbell,
   CalendarDays,
@@ -73,20 +73,31 @@ import {
   templateEx,
 } from "./core";
 import { save, verifyBackup, localBackup } from "./storage";
-const verified=ref(localStorage.getItem("lastVerified")||"");
-async function checkpoint(){
- try {
-   const stamp=await verifyBackup(backup(d.value),restore);
-   verified.value="Verified local backup · "+stamp;
-   localStorage.setItem("lastVerified",verified.value);
- } catch {verified.value="Verification failed. Previous local backup retained.";message(verified.value)}
+const verified = ref("");
+localBackup(true)
+  .then((raw) => {
+    if (raw) verified.value = "Verified local backup";
+  })
+  .catch(() => {});
+async function checkpoint() {
+  try {
+    const stamp = await verifyBackup(backup(d.value), restore);
+    verified.value = "Verified local backup · " + stamp;
+  } catch {
+    verified.value = "Verification failed. Previous local backup retained.";
+    message(verified.value);
+  }
 }
-async function exportVerified(){
- const data=await localBackup();
- if(!data)return message("No verified backup yet.");
- const link=document.createElement("a");
- link.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
- link.download="RPE11-verified.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+async function exportVerified() {
+  const data = await localBackup();
+  if (!data) return message("No verified backup yet.");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([data], { type: "application/json" }),
+  );
+  link.download = "RPE11-verified.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 import { backup, restore, csv } from "./backup";
 import catalog from "./catalog.json";
@@ -104,23 +115,40 @@ import { duration } from "./duration.js";
 import WarmupTool from "./WarmupTool.vue";
 import PlateTool from "./PlateTool.vue";
 import { barbell } from "./loading.js";
-import {searchCatalog,nextInGroup,roundRest} from "./session.js";
+import { searchCatalog, nextInGroup, roundRest } from "./session.js";
 import SessionCard from "./SessionCard.vue";
 import Collection from "./Collection.vue";
 import catalogAwards from "../../ACHIEVEMENT_CATALOG.json";
 import Anatomy from "./Anatomy.vue";
 const props = defineProps(["saved"]);
 const d = ref(props.saved || initial(copy(presets)));
-refreshRecords(d.value);
-const lifetime = computed(()=>{
- const index=new Map(),exact=new Map();
- refreshRecords({history:d.value.history, formula:d.value.formula},index,exact);
- return {index,exact};
+const historyVersion = ref(0);
+watch(
+  () => d.value.history,
+  () => historyVersion.value++,
+  { deep: true },
+);
+const lifetime = computed(() => {
+  void historyVersion.value;
+  const index = new Map(),
+    exact = new Map();
+  refreshRecords(
+    { history: toRaw(d.value.history), formula: d.value.formula },
+    index,
+    exact,
+  );
+  return { index, exact };
 });
-function rateActive(){
- const state=d.value;
- if(state.active && state.history[0]?.start>state.active.start) return refreshRecords(state);
- refreshRecords({active:state.active,history:[],formula:state.formula},structuredClone(lifetime.value.index));
+if (d.value.active) rateActive();
+else void lifetime.value;
+function rateActive() {
+  const state = d.value;
+  if (state.active && state.history[0]?.start > state.active.start)
+    return refreshRecords(state);
+  refreshRecords(
+    { active: state.active, history: [], formula: state.formula },
+    structuredClone(lifetime.value.index),
+  );
 }
 watch(
   () => d.value.formula,
@@ -153,7 +181,8 @@ const chosen = ref(),
   selection = ref(null),
   summary = ref(),
   fresh = ref([]),
-  alias=ref(""),custom = ref(""),
+  alias = ref(""),
+  custom = ref(""),
   newGroup = ref("CHEST"),
   compound = ref(true);
 const top = ref(0),
@@ -380,7 +409,9 @@ const earned = computed(() =>
   achieved.value.filter(([n]) => d.value.unlocks[n]),
 );
 
-const titleAward = computed(() => earned.value.find(t => t[4] === d.value.titleId));
+const titleAward = computed(() =>
+  earned.value.find((t) => t[4] === d.value.titleId),
+);
 const avatar = ref();
 async function chooseAvatar(e) {
   const file = e.target.files[0];
@@ -470,20 +501,27 @@ const last = computed(() => {
     for (const x of w.ex) if (!m.has(x.name)) m.set(x.name, x);
   return m;
 });
-const priorSessions=computed(()=>{
- const byName=new Map();
- for(const session of d.value.history) for(const ex of session.ex){
-   const k=ex.name.trim().toLowerCase();
-   if(!byName.has(k)) byName.set(k,[]);
-   const list=byName.get(k);
-   if(list.length<32) list.push({ex:[ex]});
- }
- return byName;
+const priorSessions = computed(() => {
+  const byName = new Map();
+  for (const session of d.value.history)
+    for (const ex of session.ex) {
+      const k = ex.name.trim().toLowerCase();
+      if (!byName.has(k)) byName.set(k, []);
+      const list = byName.get(k);
+      if (list.length < 32) list.push({ ex: [ex] });
+    }
+  return byName;
 });
 const comparisons = computed(
   () =>
     new Map(
-      (workout.value?.ex || []).map((x) => [x, references(priorSessions.value.get(x.name.trim().toLowerCase())||[], x)]),
+      (workout.value?.ex || []).map((x) => [
+        x,
+        references(
+          priorSessions.value.get(x.name.trim().toLowerCase()) || [],
+          x,
+        ),
+      ]),
     ),
 );
 const prior = (x, i) => comparisons.value.get(x)?.[i];
@@ -497,7 +535,7 @@ function lastWork(name) {
     ?.sets.find((s) => s.done && !(s.t & 1) && s.r > 0);
 }
 const searches = computed(() => {
-  const list=searchCatalog(data.value,text.value,group.value);
+  const list = searchCatalog(data.value, text.value, group.value);
   return swap.value
     ? replacements(
         list,
@@ -544,7 +582,7 @@ const chartMax = computed(() =>
   Math.max(...weekly.value.map((x) => x.value), 1),
 );
 watch(
-  () => [d.value.history, d.value.logs, d.value.goal, d.value.phase],
+  () => [historyVersion.value, d.value.logs, d.value.goal, d.value.phase],
   () => unlock(d.value, stats.value),
   { deep: true },
 );
@@ -574,7 +612,12 @@ const elapsed = computed(() =>
   fmtTime(
     Math.max(
       0,
-      Math.floor((now.value - (d.value.active?.start || now.value) - (d.value.active?.excludedMs||0)) / 1000),
+      Math.floor(
+        (now.value -
+          (d.value.active?.start || now.value) -
+          (d.value.active?.excludedMs || 0)) /
+          1000,
+      ),
     ),
   ),
 );
@@ -587,19 +630,23 @@ const message = (() => {
   };
 })();
 let queue = Promise.resolve();
-const historyVersion=ref(0);
-watch(()=>d.value.history,()=>historyVersion.value++,{deep:true});
-let persisted=0;
+
+let persisted = 0,
+  queued = 0;
 watch(
-  ()=>{const {history,...state}=d.value;return [historyVersion.value,state]},
-  ([version,state]) => {
-    const snapshot = copy(version!==persisted?d.value:state);
-    persisted=version;
+  () => {
+    const { history, ...state } = d.value;
+    return [historyVersion.value, state];
+  },
+  ([version, state]) => {
+    const snapshot = copy(version !== persisted ? d.value : state);
+    const job = ++queued;
     saving.value = true;
     queue = queue
       .then(() => save(snapshot))
       .then(() => {
-        saving.value = false;
+        persisted = version;
+        if (job === queued) saving.value = false;
       })
       .catch((e) => {
         failure.value =
@@ -711,11 +758,13 @@ function create() {
   const entry = {
     name,
     group: newGroup.value,
-    aliases:alias.value.trim(),equipment: "Custom",
+    aliases: alias.value.trim(),
+    equipment: "Custom",
     compound: compound.value,
   };
   d.value.custom.unshift(entry);
-  custom.value = "";alias.value="";
+  custom.value = "";
+  alias.value = "";
   modal.value = "";
   if (adding.value) setup(entry);
   else details(name);
@@ -840,13 +889,17 @@ function toggleTag(bit) {
   if (!s.done && bit === 2 && s.t & 2 && !s.r) s.r = 5;
   if (s.done) rateActive();
 }
-const warning=ref(null);
-function suspicious(x,s,i){
- const prev=prior(x,i);
- return !s.done && (s.w>500 || (prev?.w>0 && s.w-prev.w>100 && !/assist/i.test(x.name)));
+const warning = ref(null);
+function suspicious(x, s, i) {
+  const prev = prior(x, i);
+  return (
+    !s.done &&
+    (s.w > 500 ||
+      (prev?.w > 0 && s.w - prev.w > 100 && !/assist/i.test(x.name)))
+  );
 }
 function update(s, k, v) {
-  warning.value=null;
+  warning.value = null;
   s.t &= ~128;
   s.manualTarget = true;
   if (!Number.isFinite(+v) || +v < 0) {
@@ -963,43 +1016,71 @@ onMounted(() => {
   navigator.serviceWorker?.ready.then(() => (offline.value = true));
   if (d.value.active) tab.value = "Train";
 });
-const removed=ref([]);
-function removeSet(x,s){
- const index=x.sets.indexOf(s);
- if(index<0)return;
- x.sets.splice(index,1);modal.value="";
- if(!active.value)return;
- const w=d.value.active;
- removed.value.push({w,x,s,index});
- if(removed.value.length>10)removed.value.shift();
- rateActive()
+const removed = ref([]);
+function removeSet(x, s) {
+  const index = x.sets.indexOf(s);
+  if (index < 0) return;
+  x.sets.splice(index, 1);
+  modal.value = "";
+  if (!active.value) return;
+  const w = d.value.active;
+  removed.value.push({ w, x, s, index });
+  if (removed.value.length > 10) removed.value.shift();
+  rateActive();
 }
-const undoable=computed(()=>removed.value.at(-1)?.w===d.value.active && removed.value.length);
-function undoSet(){
- const entry=removed.value.pop();if(!entry)return;
- const {w,x,s,index}=entry;
- if(w!==d.value.active||!w.ex.includes(x)||x.sets.includes(s))return;
- x.sets.splice(index,0,s);x.expanded=true;rateActive()
+const undoable = computed(
+  () => removed.value.at(-1)?.w === d.value.active && removed.value.length,
+);
+watch(
+  () => d.value.active?.id,
+  () => {
+    removed.value = [];
+    warning.value = null;
+  },
+);
+function undoSet() {
+  const entry = removed.value.pop();
+  if (!entry) return;
+  const { w, x, s, index } = entry;
+  if (w !== d.value.active || !w.ex.includes(x) || x.sets.includes(s)) return;
+  x.sets.splice(index, 0, s);
+  x.expanded = true;
+  rateActive();
 }
-function duplicateLast(x){
- const s=x.sets.at(-1);if(!s)return;
- x.sets.push({...prescribe(set(s.intent?.load??s.w,s.targetReps||s.r,s.t&95)),id:id(),manualTarget:true,
- duration:s.duration||0,restOverride:s.restOverride});x.expanded=true
+function duplicateLast(x) {
+  const s = x.sets.at(-1);
+  if (!s) return;
+  x.sets.push({
+    ...prescribe(set(s.intent?.load ?? s.w, s.targetReps || s.r, s.t & 95)),
+    id: id(),
+    manualTarget: true,
+    duration: s.duration || 0,
+    restOverride: s.restOverride,
+  });
+  x.expanded = true;
 }
-function resume(w){
- if(d.value.active)return message("Finish or discard the active session first.");
- if(w.id!==d.value.history[0]?.id)return message("Only the latest workout can be resumed.");
- const reopened=copy(w);
- reopened.ex=reopened.resumeRows||reopened.ex;
- delete reopened.resumeRows;
- reopened.excludedMs=(w.excludedMs||0)+Math.max(0,Date.now()-w.end);
- delete reopened.end;
- d.value.history.shift();d.value.active=reopened;summary.value=null;
- refreshRecords(d.value);go("Train");
+function resume(w) {
+  if (d.value.active)
+    return message("Finish or discard the active session first.");
+  if (w.id !== d.value.history[0]?.id)
+    return message("Only the latest workout can be resumed.");
+  const reopened = copy(w);
+  reopened.ex = reopened.resumeRows || reopened.ex;
+  delete reopened.resumeRows;
+  reopened.excludedMs = (w.excludedMs || 0) + Math.max(0, Date.now() - w.end);
+  delete reopened.end;
+  d.value.history.shift();
+  d.value.active = reopened;
+  summary.value = null;
+  refreshRecords(d.value);
+  go("Train");
 }
-function complete(x,s,i,keep=false) {
-  if(!keep && suspicious(x,s,i)){warning.value=s;return}
-  warning.value=null;
+function complete(x, s, i, keep = false) {
+  if (!keep && suspicious(x, s, i)) {
+    warning.value = s;
+    return;
+  }
+  warning.value = null;
   dismissRest();
   if (!s.done && x.sets.every((t) => t === s || t.done)) {
     x.manualOpen = false;
@@ -1030,10 +1111,15 @@ function complete(x,s,i,keep=false) {
     s.done = false;
     delete s.completedAt;
     rateActive();
-    if(s.timerId===workout.value.timerId)rest(0);
+    if (s.timerId === workout.value.timerId) rest(0);
     return;
   }
-  if (!Number.isInteger(s.r) || s.r < 0 || (!s.r && !s.duration && !(s.t & 32)) || s.w < 0)
+  if (
+    !Number.isInteger(s.r) ||
+    s.r < 0 ||
+    (!s.r && !s.duration && !(s.t & 32)) ||
+    s.w < 0
+  )
     return message("Enter the reps you completed.");
   unlockSound();
   s.done = true;
@@ -1042,9 +1128,7 @@ function complete(x,s,i,keep=false) {
   rateActive();
   cue(s.pr.length ? "pr" : x.sets.every((v) => v.done) ? "complete" : "set");
 
-  if (
-    roundRest(workout.value.ex,x,s)
-  ) {
+  if (roundRest(workout.value.ex, x, s)) {
     s.timerId = id();
     workout.value.timerId = s.timerId;
     rest(
@@ -1062,7 +1146,13 @@ function finish() {
 }
 function commit(mode) {
   const w = d.value.active;
-  if(!w) return;
+  if (
+    !w ||
+    !completed(w).some((x) =>
+      x.sets.some((s) => s.r > 0 || s.duration > 0 || s.t & 32),
+    )
+  )
+    return message("Complete a set before finishing.");
   if (target.value && mode !== "keep") {
     const exercises = templateEx(
       mode === "trim"
@@ -1085,15 +1175,15 @@ function commit(mode) {
     name: w.name,
     source: w.source,
     start: w.start,
-    excludedMs:w.excludedMs||0,
-    resumeRows:copy(w.ex),
+    excludedMs: w.excludedMs || 0,
+    resumeRows: copy(w.ex),
     end: Date.now(),
     ex: completed(w),
     notes: w.notes,
   };
   if (w.source && w.nextNote?.trim())
     d.value.nextNotes = { ...d.value.nextNotes, [w.source]: w.nextNote.trim() };
-  if(d.value.history[0])delete d.value.history[0].resumeRows;
+  if (d.value.history[0]) delete d.value.history[0].resumeRows;
   d.value.history.unshift(result);
   recovery.value = balance.value.recovery;
   d.value.active = null;
@@ -1116,10 +1206,10 @@ function discard() {
   }
 }
 function repeat(w) {
-  launch({ name: w.name, ex: w.ex, end:w.end, id: w.source });
+  launch({ name: w.name, ex: w.ex, end: w.end, id: w.source });
 }
-const previewCard=ref(false);
-watch(summary,()=>previewCard.value=false);
+const previewCard = ref(false);
+watch(summary, () => (previewCard.value = false));
 function log(l) {
   record.value = l ? { ...l, w: l.w ? weight(l.w) : "" } : { day: today.value };
   modal.value = "body";
@@ -1142,11 +1232,21 @@ function saveLog() {
   fresh.value = unlock(d.value, stats.value);
   message("Check-in saved");
 }
-function download(type) {
+async function download(type) {
   const json = type === "json";
+  const payload = json ? backup(d.value) : csv(d.value.history);
+  if (json) {
+    try {
+      restore(JSON.parse(payload));
+    } catch {
+      return message(
+        "Could not verify this archive. Previous backup retained.",
+      );
+    }
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([json ? backup(d.value) : csv(d.value.history)], {
+    new Blob([payload], {
       type: json ? "application/json" : "text/csv",
     }),
   );
@@ -1165,9 +1265,21 @@ async function importFile(e) {
   reading.value = true;
   try {
     if (fileType.value === "csv") {
-      const raw=await file.text();
+      const raw = await file.text();
       const rows = importCsv(raw, d.value.history);
-      if (!raw.split("\n")[0].includes("session_id") && !confirm("Legacy CSV groups matching names and dates and can skip overlaps. Preview "+rows.length+" sessions\n"+rows.slice(0,5).map(w=>w.name+" · "+new Date(w.start).toLocaleString()).join("\n"))) return;
+      if (
+        !raw.split("\n")[0].includes("session_id") &&
+        !confirm(
+          "Legacy CSV groups matching names and dates and can skip overlaps. Preview " +
+            rows.length +
+            " sessions\n" +
+            rows
+              .slice(0, 5)
+              .map((w) => w.name + " · " + new Date(w.start).toLocaleString())
+              .join("\n"),
+        )
+      )
+        return;
       if (!rows.length) throw Error("No new completed workouts.");
       if (!confirm("Add " + rows.length + " workouts to your log?")) return;
       d.value.history = [...d.value.history, ...rows].sort(
@@ -1386,7 +1498,18 @@ function dismissRest() {
       .then((items) => items.forEach((n) => n.close()))
       .catch(() => {});
 }
-const targets = computed(() => recommendations(d.value, lookup.value));
+const targets = computed(() => {
+  void historyVersion.value;
+  return recommendations(
+    {
+      ...d.value,
+      history: toRaw(d.value.history).filter(
+        (w) => w.start >= Date.now() - 120 * 86400000,
+      ),
+    },
+    lookup.value,
+  );
+});
 const todayDuration = computed(() =>
   duration(scheduled(today.value), d.value.history),
 );
@@ -1439,7 +1562,9 @@ const repHints = computed(
     new Map(
       (active.value ? d.value.active.ex : []).map((x) => [
         x,
-        x.hideCoach || !currentTarget(x) ? repTarget(d.value, x, lifetime.value) : null,
+        x.hideCoach || !currentTarget(x)
+          ? repTarget(d.value, x, lifetime.value)
+          : null,
       ]),
     ),
 );
@@ -1677,7 +1802,9 @@ watch(page, () => window.scrollTo(0, 0));
           </p>
         </section>
         <h2>Data & backup</h2>
-        <button v-if="verified" class="secondary" @click="exportVerified">{{verified}} · Download</button>
+        <button v-if="verified" class="secondary" @click="exportVerified">
+          {{ verified }} · Download
+        </button>
         <section class="box stack">
           <p>
             Stored on this device. Export regularly and before clearing website
@@ -1867,18 +1994,31 @@ watch(page, () => window.scrollTo(0, 0));
             >{{ date(summary.start) }} ·
             {{
               fmtTime(
-                Math.max(0, Math.floor((summary.end - summary.start - (summary.excludedMs||0)) / 1000)),
+                Math.max(
+                  0,
+                  Math.floor(
+                    (summary.end - summary.start - (summary.excludedMs || 0)) /
+                      1000,
+                  ),
+                ),
               )
             }}</small
           >
           <h1>{{ summary.name }}</h1>
-          <strong v-if="working(summary).some(s=>s.pr?.length)">PR · {{working(summary).find(s=>s.pr?.length).name}}</strong>
+          <strong v-if="working(summary).some((s) => s.pr?.length)"
+            >PR · {{ working(summary).find((s) => s.pr?.length).name }}</strong
+          >
           <div class="stats">
             <div>
               <strong>{{ show(volume(summary)) }}</strong><small>Volume</small>
             </div>
             <div>
-              <strong>{{ working(summary).length }}</strong><small>Sets</small>
+              <strong>{{
+                summary.ex.reduce(
+                  (n, x) => n + x.sets.filter((s) => s.done).length,
+                  0,
+                )
+              }}</strong><small>Sets</small>
             </div>
             <div>
               <strong>{{
@@ -1887,28 +2027,45 @@ watch(page, () => window.scrollTo(0, 0));
             </div>
           </div>
         </section>
-        <details><summary>Exercise breakdown</summary><p>{{ summary.notes }}</p>
-        <section class="box" v-for="x of summary.ex">
-          <b>{{ x.name }}</b>
-          <p v-if="x.notes">{{ x.notes }}</p>
-          <div class="spread line" v-for="s of x.sets">
-            <span
-              >{{ s.duration?fmtTime(s.duration):show(s.w)+" × "+s.r }} {{ s.rpe ? "@ " + s.rpe : "" }}</span
-            ><small>{{
-              names.filter((_, i) => s.t & (2 ** i)).join(" · ")
-            }}</small
-            ><em v-if="s.pr?.length">{{ s.pr.join(" + ") }} PR</em>
-          </div>
-        </section>
+        <details>
+          <summary>Exercise breakdown</summary>
+          <p>{{ summary.notes }}</p>
+          <section class="box" v-for="x of summary.ex">
+            <b>{{ x.name }}</b>
+            <p v-if="x.notes">{{ x.notes }}</p>
+            <div class="spread line" v-for="s of x.sets">
+              <span
+                >{{
+                  s.duration ? fmtTime(s.duration) : show(s.w) + " × " + s.r
+                }}
+                {{ s.rpe ? "@ " + s.rpe : "" }}</span
+              ><small>{{
+                names.filter((_, i) => s.t & (2 ** i)).join(" · ")
+              }}</small
+              ><em v-if="s.pr?.length">{{ s.pr.join(" + ") }} PR</em>
+            </div>
+          </section>
         </details>
-        <button class="secondary" v-if="summary.id===d.history[0]?.id" @click="resume(summary)">Resume workout</button>
+        <button
+          class="secondary"
+          v-if="summary.id === d.history[0]?.id"
+          @click="resume(summary)"
+        >
+          Resume workout
+        </button>
         <button class="primary" v-if="!d.active" @click="repeat(summary)">
           <Repeat2 />Repeat workout
         </button>
-        <button class="secondary" @click="previewCard=!previewCard">
-          <Share2 />{{previewCard?"Close preview":"Share summary"}}
+        <button class="secondary" @click="previewCard = !previewCard">
+          <Share2 />{{ previewCard ? "Close preview" : "Share summary" }}
         </button>
-        <SessionCard v-if="previewCard" :session="summary" :theme="theme" :unit="d.unit" :logo="logo"/>
+        <SessionCard
+          v-if="previewCard"
+          :session="summary"
+          :theme="theme"
+          :unit="d.unit"
+          :logo="logo"
+        />
         <button
           class="secondary"
           v-if="!d.active"
@@ -2060,7 +2217,10 @@ watch(page, () => window.scrollTo(0, 0));
             <small class="accent" v-if="active && repHints.get(x)"
               >{{ repHints.get(x) }} reps for a new PR</small
             >
-            <small v-if="active && x.link && nextInGroup(workout.ex,x.link)">Next · {{nextInGroup(workout.ex,x.link).name}} · set {{nextInGroup(workout.ex,x.link).index+1}}</small>
+            <small v-if="active && x.link && nextInGroup(workout.ex, x.link)"
+              >Next · {{ nextInGroup(workout.ex, x.link).name }} · set
+              {{ nextInGroup(workout.ex, x.link).index + 1 }}</small
+            >
             <small v-else-if="x.link"
               >Superset ·
               {{
@@ -2095,7 +2255,12 @@ watch(page, () => window.scrollTo(0, 0));
                   {
                     done: s.done,
                     editing,
-                    next3: active && s === (x.link ? nextInGroup(workout.ex,x.link)?.s : x.sets.find((y) => !y.done)),
+                    next3:
+                      active &&
+                      s ===
+                        (x.link
+                          ? nextInGroup(workout.ex, x.link)?.s
+                          : x.sets.find((y) => !y.done)),
                   },
                 ]"
                 @touchstart.passive="swipe = $event.touches[0]"
@@ -2145,7 +2310,7 @@ watch(page, () => window.scrollTo(0, 0));
                   :value="weight(s.w)"
                   :disabled="s.done"
                   @focus="$event.target.select()"
-                  @blur="active && suspicious(x,s,i) && (warning=s)"
+                  @blur="active && suspicious(x, s, i) && (warning = s)"
                   @input="update(s, 'w', $event.target.value)"
                 />
                 <input
@@ -2170,10 +2335,22 @@ watch(page, () => window.scrollTo(0, 0));
                   <Check />
                 </button>
               </div>
-              <div class="wrap" v-if="active && warning===s">
-                Check {{show(s.w)}}
-                <button class="chip" @click="warning=null;$event.currentTarget.parentElement.previousElementSibling.querySelector('input').focus()">Edit</button>
-                <button class="chip" @click="complete(x,s,i,true)">Keep & log</button>
+              <div class="wrap" v-if="active && warning === s">
+                Check {{ show(s.w) }}
+                <button
+                  class="chip"
+                  @click="
+                    warning = null;
+                    $event.currentTarget.parentElement.previousElementSibling
+                      .querySelector('input')
+                      .focus();
+                  "
+                >
+                  Edit
+                </button>
+                <button class="chip" @click="complete(x, s, i, true)">
+                  Keep & log
+                </button>
               </div>
               <button
                 class="sub accent"
@@ -2183,22 +2360,29 @@ watch(page, () => window.scrollTo(0, 0));
                 Backoff
               </button>
             </template>
-            <div style="display:flex;gap:6px;align-items:baseline">
-            <button
-              class="addset"
-              @click="
-                x.sets.push(
-                  active
-                    ? prescribe(
-                        set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5),
-                      )
-                    : set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5),
-                )
-              "
-            >
-              <Plus />Add set
-            </button>
-            <button v-if="active" class="chip" style="flex-shrink:0" @click="duplicateLast(x)">Duplicate last</button>
+            <div style="display: flex; gap: 6px; align-items: baseline">
+              <button
+                class="addset"
+                @click="
+                  x.sets.push(
+                    active
+                      ? prescribe(
+                          set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5),
+                        )
+                      : set(x.sets.at(-1)?.w || 0, x.sets.at(-1)?.r || 5),
+                  )
+                "
+              >
+                <Plus />Add set
+              </button>
+              <button
+                v-if="active"
+                class="chip"
+                style="flex-shrink: 0"
+                @click="duplicateLast(x)"
+              >
+                Duplicate last
+              </button>
             </div></template
           >
         </section>
@@ -2251,8 +2435,7 @@ watch(page, () => window.scrollTo(0, 0));
             <button class="primary" @click="launch(scheduled(today))">
               <Play />Start workout
             </button>
-            </template
-          >
+          </template>
           <div class="row">
             <button
               :class="
@@ -2365,8 +2548,7 @@ watch(page, () => window.scrollTo(0, 0));
             <button class="secondary" @click="go('Coach')">
               Open Coach Chat
             </button>
-            </template
-          >
+          </template>
         </section>
         <div class="spread folderhead">
           <div>
@@ -3024,7 +3206,10 @@ watch(page, () => window.scrollTo(0, 0));
             v-model="custom"
             placeholder="Exercise name"
             maxlength="80"
-          /><input v-model="alias" placeholder="Search aliases (optional)"/><select v-model="newGroup">
+          /><input
+            v-model="alias"
+            placeholder="Search aliases (optional)"
+          /><select v-model="newGroup">
             <option v-for="g in groups">{{ g }}</option></select
           ><label class="spread"
             >Compound movement<input
@@ -3139,10 +3324,16 @@ watch(page, () => window.scrollTo(0, 0));
             View form cues
           </button>
           <button
-            v-if="!active && lookup.get(focus.name)?.compound && !focus.sets.some(s => s.done || (s.t & 5))"
+            v-if="
+              !active &&
+              lookup.get(focus.name)?.compound &&
+              !focus.sets.some((s) => s.done || s.t & 5)
+            "
             class="secondary"
             @click="setup(lookup.get(focus.name), true)"
-          >Build warmup sets</button>
+          >
+            Build warmup sets
+          </button>
           <WarmupTool
             v-if="active"
             :x="focus"
@@ -3247,7 +3438,7 @@ watch(page, () => window.scrollTo(0, 0));
             v-if="focus.sets.length > 1"
             class="danger"
             @click="
-              removeSet(focus,currentSet);
+              removeSet(focus, currentSet);
               modal = '';
             "
           >
@@ -3274,8 +3465,7 @@ watch(page, () => window.scrollTo(0, 0));
             >
               Update and remove unfinished sets
             </button>
-            </template
-          >
+          </template>
         </template>
         <form v-if="modal === 'body'" @submit.prevent="saveLog">
           <input type="date" v-model="record.day" :max="today" required />
@@ -3353,7 +3543,14 @@ watch(page, () => window.scrollTo(0, 0));
         </form>
         <template v-if="modal === 'medals'"
           ><label v-for="([n], i) in earned"
-            ><img :src="artwork(earned[i], i)" loading="lazy" decoding="async" width="38" height="38" alt="" /><input
+            ><img
+              :src="artwork(earned[i], i)"
+              loading="lazy"
+              decoding="async"
+              width="38"
+              height="38"
+              alt=""
+            /><input
               type="checkbox"
               v-model="d.medals"
               :value="n"
@@ -3447,7 +3644,13 @@ watch(page, () => window.scrollTo(0, 0));
           </button>
           <label
             >Athlete title
-            <img v-if="titleAward" :src="artwork(titleAward)" width="40" height="40" alt="" />
+            <img
+              v-if="titleAward"
+              :src="artwork(titleAward)"
+              width="40"
+              height="40"
+              alt=""
+            />
             <select v-model="d.titleId">
               <option value="">None</option>
               <option v-for="t in earned" :value="t[4]">{{ t[0] }}</option>
@@ -3551,7 +3754,20 @@ watch(page, () => window.scrollTo(0, 0));
         <button class="primary" @click="fresh.shift()">Continue</button>
       </section>
     </div>
-    <button v-if="undoable" class="chip" style="position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));right:12px;z-index:15;background:var(--bg)" @click="undoSet">Undo deleted set</button>
+    <button
+      v-if="undoable"
+      class="chip"
+      style="
+        position: fixed;
+        bottom: calc(100px + env(safe-area-inset-bottom));
+        right: 12px;
+        z-index: 15;
+        background: var(--bg);
+      "
+      @click="undoSet"
+    >
+      Undo deleted set
+    </button>
     <div class="toast" role="status" v-if="toast || reading">
       {{ reading ? "Reading local file…" : toast }}
     </div>
