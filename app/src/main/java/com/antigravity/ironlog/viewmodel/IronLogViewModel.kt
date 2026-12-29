@@ -2,6 +2,8 @@ package com.antigravity.ironlog.viewmodel
 
 import android.app.Application
 import androidx.room.withTransaction
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -92,6 +94,7 @@ data class PostWorkoutSummaryData(
     val weeklyGoal: Int,
     val workoutsRemainingThisWeek: Int,
     val hardestSet: ExerciseSetEntity?,
+    val reviews:List<Review> = emptyList(),
     val wasFromTemplate: Boolean
 )
 
@@ -460,6 +463,53 @@ class IronLogViewModel(
         }
     }
 
+    private suspend fun copyFree(entries:List<ScheduledWorkoutEntity>):Boolean {
+        val rule=com.antigravity.ironlog.util.Rotation.decode(blockPrefs.getString("rotation","").orEmpty())
+        val saved=database.withTransaction {
+            val dao=database.workoutDao()
+            val block=dao.runningBlock()?.let{dao.block(it)?.decode()}
+            val busy=dao.manualDates().toSet()
+            if(!canCopyCalendar(entries,busy,block,rule))false
+            else { dao.upsertScheduledWorkouts(entries);true }
+        }
+        if(!saved)_snackbarMessages.emit("Calendar conflict · no dates copied")
+        return saved
+    }
+
+    private suspend fun reviewBlock(w:WorkoutWithSets):List<Review> = withContext(Dispatchers.IO){
+        val link=w.workout.exchangeId?.takeIf{it.startsWith("block:")}?:return@withContext emptyList()
+        val dao=database.workoutDao()
+        val b=dao.block(link.split(':')[1])?.decode()?:return@withContext emptyList()
+        val result=b.review(link,(completedWorkouts.value.filter{it.workout.id!=w.workout.id}+w),
+            dao.equipment().first()?:com.antigravity.ironlog.data.local.Equipment(),LocalDate.now().toString(),dao.linkedDays().toSet()+b.protectedLinks(dao.manualDates()))
+        result.firstOrNull()?.let{database.savePlan(b,it.block)}
+        result
+    }
+
+    fun respond(review:Review,commit:Boolean){
+        viewModelScope.launch {
+            val summary=_postWorkoutSummary.value?:return@launch
+            val old=review.block
+            val a=review.change
+            try {
+                val next=withContext(Dispatchers.IO){
+                    val dao=database.workoutDao()
+                    val protected=dao.linkedDays().toSet()+old.protectedLinks(dao.manualDates())
+                    val e=dao.equipment().first()?:com.antigravity.ironlog.data.local.Equipment()
+                    val updated=when {
+                        !commit->old.copy(adjustments=old.adjustments+a.copy(after=a.before,reason="Dismissed · "+a.reason,changes=emptyList()))
+                        review.applied->old.revert(a,maxOf(LocalDate.now().toString(),a.date),protected,e)
+                        else->old.applyAdjustment(a,protected,e)
+                    }
+                    database.savePlan(old,updated)
+                    updated
+                }
+                if(_postWorkoutSummary.value==summary)_postWorkoutSummary.value=summary.copy(
+                    reviews=summary.reviews.filterNot{it==review}.map{it.copy(block=next)})
+            }catch(ex:IllegalArgumentException){_snackbarMessages.emit(ex.message?:"Reopen block management")}
+        }
+    }
+
     fun confirmCopyPreviousMonthCalendar() {
         val prompt = _pendingNewMonthCalendarCopy.value ?: return
         _pendingNewMonthCalendarCopy.value = null
@@ -469,7 +519,7 @@ class IronLogViewModel(
                 sourceMonth = prompt.sourceMonth,
                 targetMonth = prompt.targetMonth
             )
-            repository.scheduleMultipleDates(copied)
+            if(!copyFree(copied))return@launch
             preferencesRepository.markCalendarMonthPrompted(prompt.targetMonth.toString())
             _snackbarMessages.emit("Copied ${copied.size} workouts into ${prompt.targetMonth.month.name.lowercase().replaceFirstChar { it.uppercase() }}!")
         }
@@ -528,7 +578,7 @@ class IronLogViewModel(
             val entries = extraDates.map { d ->
                 ScheduledWorkoutEntity(dateIso = d.toString(), templateId = templateId)
             }
-            repository.scheduleMultipleDates(entries)
+            if(!copyFree(entries))return@launch
             val msg = if (repeatForWholeMonth) {
                 "Added ${entries.size} repeat date${if (entries.size == 1) "" else "s"} every $intervalDays days this month!"
             } else {
@@ -544,7 +594,7 @@ class IronLogViewModel(
             if (copied.isEmpty()) {
                 _snackbarMessages.emit("No workouts scheduled in the current week to copy")
             } else {
-                repository.scheduleMultipleDates(copied)
+                if(!copyFree(copied))return@launch
                 _snackbarMessages.emit("Copied ${copied.size} workout${if (copied.size == 1) "" else "s"} from this week to next week!")
             }
         }
@@ -561,7 +611,7 @@ class IronLogViewModel(
             if (copied.isEmpty()) {
                 _snackbarMessages.emit("No workouts found in ${sourceMonth.month.name.lowercase().replaceFirstChar { it.uppercase() }} to copy")
             } else {
-                repository.scheduleMultipleDates(copied)
+                if(!copyFree(copied))return@launch
                 _snackbarMessages.emit("Copied ${copied.size} workouts from ${sourceMonth.month.name.lowercase().replaceFirstChar { it.uppercase() }}!")
             }
         }
@@ -923,6 +973,11 @@ class IronLogViewModel(
                 runCatching { archive.roll(getApplication<android.app.Application>().getDir("backups", 0)) }
                     .onFailure { _snackbarMessages.emit("Workout saved. Local backup failed.") }
             }
+            val reviews=try { reviewBlock(finishedSnapshot) } catch(ex:Exception){
+                if(ex is kotlinx.coroutines.CancellationException)throw ex
+                _snackbarMessages.emit("Workout saved · review future loads in Calendar")
+                emptyList()
+            }
             val completedSets = finishedSnapshot.completedSets
             val hardestSet = completedSets
                 .filter { it.weightKg > 0.0 || it.reps > 0 }
@@ -937,6 +992,7 @@ class IronLogViewModel(
 
             _postWorkoutSummary.value = PostWorkoutSummaryData(
                 finishedWorkout = finishedSnapshot,
+                reviews=reviews,
                 durationSeconds = finishedSnapshot.workout.durationSeconds,
                 completedSetsCount = finishedSnapshot.performedSetCount,
                 totalVolumeKg = finishedSnapshot.totalVolumeKg,

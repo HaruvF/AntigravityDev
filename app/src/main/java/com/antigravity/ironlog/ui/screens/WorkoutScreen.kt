@@ -158,6 +158,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import com.antigravity.ironlog.blocks.*
+import com.antigravity.ironlog.data.resolveSets
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.ChevronRight
 
 @Composable
 fun WorkoutScreen(
@@ -241,7 +244,28 @@ fun WorkoutScreen(
             onDeleteTemplateExercise = onDeleteTemplateExercise
         )
     } else {
+        var viewCalendar by rememberSaveable{mutableStateOf(false)}
+        if(viewCalendar){
+            val panel=remember{BlockPanel()}
+            var day by remember{mutableStateOf(LocalDate.now())}
+            LaunchedEffect(Unit){while(true){day=LocalDate.now();delay(30000)}}
+            val (rule,save)=rotationState()
+            TrainingBlocks(panel,history,exerciseCatalog,preferences.weightUnit,scheduledWorkouts,rule,save,day,templateFolders)
+            val agenda=remember(panel.active,history,templates,scheduledWorkouts,rule,activeWorkout,day){
+                Agenda(panel.active?.takeIf{it.status=="active"},rule,scheduledWorkouts.associate{it.dateIso to it.templateId},
+                    templates.associateBy{it.template.id},history,java.time.ZoneId.systemDefault(),activeWorkout)
+            }
+            PreviewSheet({viewCalendar=false}){
+                WorkoutCalendarCard(today=day,agenda=agenda,panel=panel,folders=templateFolders,catalog=exerciseCatalog,
+                    unit=preferences.weightUnit,saveRotation=save,onStart={},rotation=rule,
+                    scheduledWorkouts=scheduledWorkouts,templates=templates,onAssignTemplate=onAssignScheduledDate,
+                    onScheduleRepeat=onScheduleRepeat,onCopyCurrentWeekToNextWeek=onCopyCurrentWeekToNextWeek,
+                    onCopyPreviousMonthInto=onCopyPreviousMonthInto,onClearDate=onClearScheduledDate,resume={viewCalendar=false})
+                CyberButton({viewCalendar=false},Modifier.fillMaxWidth()){Text("Resume workout")}
+            }
+        }
         ActiveWorkoutContent(
+            showCalendar={viewCalendar=true},
             activeWorkout = activeWorkout,
             exerciseCatalog = exerciseCatalog,
             personalRecords = personalRecords,
@@ -323,7 +347,7 @@ private fun WorkoutTemplatesDashboard(
     val todayIso=today.toString()
     val (rotation,saveRotation)=rotationState()
     val panel=remember{BlockPanel()}
-    TrainingBlocks(panel,history,exerciseCatalog,weightUnit,scheduledWorkouts,rotation,saveRotation,today)
+
     val block=panel.active?.takeIf{it.status=="active"}
     val blockDatesMap=remember(block){block?.plan?.slots.orEmpty().associate { s->
         val row=block!!.rows(s).first()
@@ -335,7 +359,7 @@ private fun WorkoutTemplatesDashboard(
     fun clearDate(iso:String){
         val date=LocalDate.parse(iso)
         if(scheduledWorkouts.any { it.dateIso==iso })onClearScheduledDate(iso)
-        if(date>=today && rotation.at(date)!=null)saveRotation(rotation.copy(skip=rotation.skip+date))
+        else if(date>=today && rotation.at(date)!=null)saveRotation(rotation.copy(skip=rotation.skip+date))
     }
     val next=remember(rotation,templates,scheduledWorkouts,today){
         (1L..365L).firstNotNullOfOrNull { n->
@@ -347,7 +371,10 @@ private fun WorkoutTemplatesDashboard(
     // Clear today's workout highlight once the user has already completed a workout today
     val todayScheduledTemplate = remember(rotation, scheduledWorkouts, templates, todayIso, hasCompletedWorkoutToday, history,slot) {
         if(slot!=null)return@remember null
-        if (com.antigravity.ironlog.util.WorkoutCalendarHelper.hasCompletedWorkoutOnDate(history,today)) {
+        val target=scheduledWorkouts.firstOrNull{it.dateIso==todayIso}?.templateId?:rotation.at(today)
+        if (target!=null && history.any{it.workout.exchangeId==calendarId(today,target) ||
+            it.workout.sourceTemplateId==target && it.workout.exchangeId?.startsWith("calendar:")!=true &&
+            com.antigravity.ironlog.util.WorkoutCalendarHelper.hasCompletedWorkoutOnDate(listOf(it),today)}) {
             null
         } else {
             val scheduledId = scheduledWorkouts.firstOrNull { it.dateIso == todayIso }?.templateId?.takeIf { id->templates.any { it.template.id==id } } ?: rotation.at(today)
@@ -366,6 +393,12 @@ private fun WorkoutTemplatesDashboard(
         val fromTemplates = templates.map { it.template.folderName.trim() }.filter { it.isNotEmpty() }
         (templateFolders + fromTemplates).distinct()
     }
+    TrainingBlocks(panel,history,exerciseCatalog,weightUnit,scheduledWorkouts,rotation,saveRotation,today,allFolderNames)
+    var zone by remember{mutableStateOf(java.time.ZoneId.systemDefault())}
+    androidx.compose.runtime.LaunchedEffect(Unit){while(true){zone=java.time.ZoneId.systemDefault();delay(30000)}}
+    val agenda=remember(block,rotation,scheduledWorkouts,templates,history,zone){
+        Agenda(block,rotation,scheduledWorkouts.associate{it.dateIso to it.templateId},templates.associateBy{it.template.id},history,zone)
+    }
     val templatesByFolder = remember(templates) {
         templates.groupBy { it.template.folderName.trim() }
     }
@@ -377,16 +410,19 @@ private fun WorkoutTemplatesDashboard(
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            CyberCard {
+            val inspectToday:(()->Unit)?=if(slot!=null || todayScheduledTemplate!=null || rotation.at(today)==0L) {
+                { calendar=true;panel.inspect=today }
+            }else null
+            CyberCard(onClick=inspectToday) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Rounded.CalendarToday, null, tint=MaterialTheme.colorScheme.primary)
-                    Text(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d")).uppercase(),
+                    Text(today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d")).uppercase(),
                         Modifier.weight(1f).padding(start=8.dp), color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
                     if (todayScheduledTemplate != null) OverflowActions("Schedule options", listOf("Dismiss today" to { clearDate(todayIso) }))
                 }
                 if(slot!=null){
-                    Text(if(blockRows.first().recovery)"REST DAY" else blockRows.first().session,style=MaterialTheme.typography.headlineSmall)
-                    Text("Stage "+blockRows.first().stage+" · "+if(blockRows.first().recovery)
+                    Text(if(blockRows.first().recovery)"REST DAY" else blockRows.first().session+" ›",style=MaterialTheme.typography.headlineSmall)
+                    Text(block!!.phase(slot)+" · "+if(blockRows.first().recovery)
                         (blockDatesMap.entries.firstOrNull{it.key>todayIso && it.value!="Recovery"}?.let{"Next · "+it.value+" · "+it.key}?:blockRows.first().exercise)
                         else if(pending)blockRows.joinToString(", "){it.exercise} else "Completed",maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
@@ -395,7 +431,7 @@ private fun WorkoutTemplatesDashboard(
                     next?.let { Text(it) }
                 }
                 todayScheduledTemplate?.let { plan ->
-                    Text(plan.template.title, style=MaterialTheme.typography.headlineMedium, fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Black)
+                    Text(plan.template.title+" ›",Modifier.clickable{calendar=true;panel.inspect=today}, style=MaterialTheme.typography.headlineMedium, fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Black)
                     Text(plan.exercises.sortedBy { it.orderIndex }.joinToString(", ") { it.exerciseName },
                         maxLines=2, overflow=TextOverflow.Ellipsis, color=MaterialTheme.colorScheme.onSurfaceVariant)
                     DurationLabel(plan,history)
@@ -415,7 +451,7 @@ private fun WorkoutTemplatesDashboard(
         }
         item {
             val count = if(coachSuggestionsEnabled) overloadSuggestions.count { it.canApply } else 0
-            val days = (blockDatesMap.count{it.key>=todayIso && it.key<=today.plusDays(27).toString() && it.value!="Recovery" && scheduledWorkouts.none{m->m.dateIso==it.key}}) + (scheduledWorkouts+(0L..27L).mapNotNull { n->val date=today.plusDays(n);rotation.at(date)?.let { ScheduledWorkoutEntity(date.toString(),it) } }).filter { row -> row.dateIso >= todayIso && templates.any { it.template.id == row.templateId } }.distinctBy { it.dateIso }.size
+            val days=remember(agenda,today){(0L..27L).count{agenda.day(today.plusDays(it)).pending}}
             @Composable fun shortcut(modifier: Modifier, title: String, sub: String, agenda: Boolean, click: ()->Unit) {
                 Surface(onClick=click,modifier=modifier,shape=CyberButtonShape,color=MaterialTheme.colorScheme.surfaceContainerHigh,
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.5f))) {
@@ -439,9 +475,9 @@ private fun WorkoutTemplatesDashboard(
             }
         }
         if(calendar) item(key="calendar") {
-            RotationEditor(rotation,saveRotation,today,templates,scheduledWorkouts,history,onStartTemplate)
             WorkoutCalendarCard(
-                blockDates=blockDatesMap,blockLabel=if(panel.active==null)"+ Block" else "Manage block",onBlock={panel.show(it)},
+                today=today,agenda=agenda,panel=panel,catalog=exerciseCatalog,unit=weightUnit,folders=allFolderNames,
+                saveRotation=saveRotation,onStart=onStartTemplate,
                 restoreRotation={ iso->
                     if(scheduledWorkouts.any { it.dateIso==iso })onClearScheduledDate(iso)
                     saveRotation(rotation.copy(skip=rotation.skip-LocalDate.parse(iso)))
@@ -596,7 +632,18 @@ private fun WorkoutTemplatesDashboard(
             }
         }
 
-        item { TextButton({panel.show(today,true)}) { Text("Program templates") } }
+        item {
+            CyberCard(onClick={panel.show(today,true)}){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    Icon(Icons.AutoMirrored.Rounded.MenuBook,null,tint=MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f)){
+                        Text("WORKOUT LIBRARY",style=MaterialTheme.typography.titleSmall)
+                        Text("Powerlifting · Powerbuilding · Bodybuilding",style=MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(Icons.Rounded.ChevronRight,"Open library")
+                }
+            }
+        }
         // Folders & Routines Header + New Folder Button
         item {
             Row(
@@ -606,7 +653,7 @@ private fun WorkoutTemplatesDashboard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "FOLDERS (${allFolderNames.size})",
+                        text = "MY ROUTINES (${allFolderNames.size})",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -984,17 +1031,10 @@ private fun TemplateRoutineCard(
             TextButton(onStart) { Text("Start") }
             OverflowActions("Routine options",listOf("Edit template & exercises" to onManageExercises,"Move to folder" to onMoveFolder,"Delete" to onDelete))
         }
-        androidx.compose.animation.AnimatedVisibility(preview) {
-            Column {
-                DurationLabel(item,history)
-                if(item.template.subtitle.isNotBlank()) Text(item.template.subtitle)
-                item.exercises.sortedBy { it.orderIndex }.forEach { x ->
-                    Text(x.exerciseName,fontWeight=FontWeight.Bold)
-                    Text(TemplateDefaultsHelper.decodeSetPlans(x.setPlanSpec,x.defaultSets,x.defaultReps,x.defaultWeightKg).joinToString(" · ") {
-                        unit.format(it.weightKg)+" × "+it.reps
-                    }, style=MaterialTheme.typography.bodySmall)
-                }
-            }
+        if(preview)PreviewSheet({preview=false}){
+            WorkoutPreview(item.template.title,remember(item){item.resolveSets()},unit,history,item)
+            if(item.template.subtitle.isNotBlank())Text(item.template.subtitle)
+            CyberButton(onStart,Modifier.fillMaxWidth()){Text("Start workout")}
         }
     }
 }
@@ -1918,6 +1958,7 @@ private fun TemplateIndividualSetRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ActiveWorkoutContent(
+    showCalendar:()->Unit,
     activeWorkout: WorkoutWithSets,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     personalRecords: List<ExercisePersonalRecord>,
@@ -2107,6 +2148,7 @@ private fun ActiveWorkoutContent(
                         Text(activeWorkout.workout.name,Modifier.weight(1f).clickable { showRenameDialog=true },
                             style=MaterialTheme.typography.titleLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
                         OverflowActions("Workout options",listOf(
+                            "Workout calendar" to showCalendar,
                             "Rename workout" to {showRenameDialog=true},
                             "Workout notes" to { sessionNotes=true },
                             "Start rest timer" to onShowRestTimer,
@@ -2644,7 +2686,7 @@ private fun ExerciseCard(
                 Text(info?.text.orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
                 val actions=LocalGym.current
                 info?.suggestion?.let{load->
-                    TextButton({actions.acceptBlockLoad(row)}){Text("Use "+weightUnit.format(load)+" × "+info.plannedReps+" · remaining sets")}
+                    TextButton({actions.acceptBlockLoad(row)}){Text("Use "+weightUnit.format(load)+" × "+(info.offerReps?:info.plannedReps)+" · remaining sets")}
                 }
             }
             if (currentNote.isNotBlank()) {

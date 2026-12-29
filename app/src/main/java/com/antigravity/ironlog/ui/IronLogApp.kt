@@ -545,6 +545,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                 // Post-Workout "YOU CRUSHED IT TODAY!" Summary Screen + Hardest Set RPE (1-10)
                 postWorkoutSummary?.let { summary ->
                     PostWorkoutSummaryDialog(
+                        onReview=viewModel::respond,
                         summary = summary,
                         weightUnit = preferences.weightUnit,
                         onSaveRpe = { setId, rpe -> viewModel.ratePostWorkoutHardestSetRpe(setId, rpe) },

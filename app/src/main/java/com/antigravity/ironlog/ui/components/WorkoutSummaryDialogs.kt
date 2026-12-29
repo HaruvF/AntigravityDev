@@ -72,6 +72,7 @@ import java.util.Locale
 @Composable
 fun PostWorkoutSummaryDialog(
     summary: PostWorkoutSummaryData,
+    onReview:(com.antigravity.ironlog.blocks.Review,Boolean)->Unit,
     weightUnit: WeightUnit,
     onSaveRpe: (setId: Long, rpe: Double) -> Unit,
     onResume: () -> Unit = {},
@@ -128,6 +129,19 @@ fun PostWorkoutSummaryDialog(
 
                 Spacer(Modifier.height(12.dp))
 
+                summary.reviews.forEach{review->
+                    val a=review.change
+                    var details by remember(a){mutableStateOf(false)}
+                    val m=review.block.plan.maxes.getValue(a.base)
+                    Text(a.base.replaceFirstChar{it.uppercase()}+" max · "+weightUnit.format(a.before/m.factor)+" → "+weightUnit.format(a.after/m.factor))
+                    Text(a.reason+" · "+a.changes.size+if(review.applied)" updated" else " upcoming",style=MaterialTheme.typography.bodySmall)
+                    Row{
+                        androidx.compose.material3.TextButton({onReview(review,true)}){Text(if(review.applied)"Undo" else "Apply")}
+                        androidx.compose.material3.TextButton({details=!details}){Text(if(review.applied)"View changes" else "Preview")}
+                        if(!review.applied)androidx.compose.material3.TextButton({onReview(review,false)}){Text("Dismiss")}
+                    }
+                    if(details)Text(a.changes.joinToString("\n"),style=MaterialTheme.typography.bodySmall)
+                }
                 // Weekly Goal Progress Banner
                 val goalBannerText = if (summary.workoutsRemainingThisWeek <= 0) {
                     "WEEKLY GOAL CRUSHED! (${summary.workoutsThisWeek}/${summary.weeklyGoal} this week)"

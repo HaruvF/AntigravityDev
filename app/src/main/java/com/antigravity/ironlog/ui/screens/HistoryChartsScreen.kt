@@ -820,7 +820,8 @@ private fun CyberKpiCard(
 }
 
 @Composable
-private fun HistorySessionCard(
+internal fun HistorySessionCard(
+    inspect:Boolean=false,
     session: WorkoutWithSets,
     outlierSetIds: Set<Long>,
     weightUnit: WeightUnit,
@@ -830,7 +831,7 @@ private fun HistorySessionCard(
     onSaveAsTemplate: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(inspect) }
 
     val formattedDate = remember(session.workout.startedAtEpochMs) {
         dateFormatter.format(
@@ -844,8 +845,8 @@ private fun HistorySessionCard(
     val cleanVolumeKg = remember(cleanSets) {
         cleanSets.filter { it.isCompleted }.sumOf { it.weightKg * it.reps }
     }
-    val groupedSets = remember(session.sets) {
-        com.antigravity.ironlog.util.SessionRules.historyExercises(session.sets)
+    val groupedSets = remember(session.sets,inspect) {
+        com.antigravity.ironlog.util.SessionRules.historyExercises(if(inspect)session.sets.filter{it.isCompleted} else session.sets)
     }
     val prCount = remember(session.sets) {
         session.sets.count { it.isCompleted && it.isPr }
@@ -995,7 +996,7 @@ private fun HistorySessionCard(
                     Spacer(Modifier.height(6.dp))
                 }
 
-                Row(
+                if(!inspect) Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()

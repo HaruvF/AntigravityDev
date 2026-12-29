@@ -1,6 +1,13 @@
 package com.antigravity.ironlog.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.ui.semantics.*
+import com.antigravity.ironlog.blocks.*
+import com.antigravity.ironlog.ui.screens.*
+import com.antigravity.ironlog.data.local.ExerciseCatalogEntity
+import com.antigravity.ironlog.data.model.WeightUnit
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -163,10 +170,11 @@ fun TodayScheduledWorkoutCard(
  * - Copy previous month's weekday routine into the visible month anytime
  */
 @Composable
-fun WorkoutCalendarCard(
+internal fun WorkoutCalendarCard(
     modifier: Modifier = Modifier,
-    blockDates:Map<String,String> = emptyMap(),blockLabel:String="+ Block",onBlock:(LocalDate)->Unit={},
-    restoreRotation:(String)->Unit={},
+    today:LocalDate,agenda:Agenda,panel:BlockPanel,folders:List<String>,catalog:List<ExerciseCatalogEntity>,unit:WeightUnit,
+    saveRotation:(com.antigravity.ironlog.util.Rotation)->Unit,onStart:(WorkoutTemplateWithExercises)->Unit,
+    restoreRotation:(String)->Unit={},resume:()->Unit={},
     rotation:com.antigravity.ironlog.util.Rotation=com.antigravity.ironlog.util.Rotation(),
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
     templates: List<WorkoutTemplateWithExercises>,
@@ -176,12 +184,19 @@ fun WorkoutCalendarCard(
     onCopyPreviousMonthInto: (YearMonth) -> Unit,
     onClearDate: (dateIso: String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(true) }
-    var visibleMonth by remember { mutableStateOf(YearMonth.now()) }
+    val block=panel.active
+    var selected by remember(today){mutableStateOf(today)}
+    var visibleMonth by remember(today){mutableStateOf(YearMonth.from(today))}
     var selectedDateForPicker by remember { mutableStateOf<LocalDate?>(null) }
     var pendingRepeat by remember { mutableStateOf<PendingCalendarRepeat?>(null) }
-
-    val today = remember { LocalDate.now() }
+    var menu by remember{mutableStateOf(false)}
+    var editRotation by remember{mutableStateOf(false)}
+    val rule=rotation.rule(today)?.takeIf{it.index(today)!=null}?:rotation.rules.firstOrNull{it.from>today && it.days.isNotEmpty()}
+    if(editRotation)RotationEditor(rotation,saveRotation,today,templates,scheduledWorkouts,agenda.history,onStart,block){editRotation=false}
+    panel.inspect?.let{date->
+        CalendarPreview(agenda,date,today,unit,catalog,folders,panel,saveRotation,resume,{editRotation=true},
+            {panel.inspect=null;selectedDateForPicker=date},{panel.inspect=null})
+    }
     val scheduledByDate = remember(scheduledWorkouts) {
         scheduledWorkouts.associateBy { it.dateIso }
     }
@@ -191,50 +206,42 @@ fun WorkoutCalendarCard(
     val monthFmt = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US) }
 
     CyberCard(accentColor = MaterialTheme.colorScheme.primary, modifier = modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(
-                    imageVector = Icons.Rounded.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "WORKOUT CALENDAR",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    val scheduledCount = (1..visibleMonth.lengthOfMonth()).count { n ->
-                        val date=visibleMonth.atDay(n)
-                        blockDates[date.toString()]?.let{it!="Recovery"} ?: ((scheduledByDate[date.toString()]?.templateId ?: rotation.at(date)) in templateById)
-                    }
-                    Text(
-                        text = if (scheduledCount == 0) "Tap to assign templates to dates"
-                        else "$scheduledCount day${if (scheduledCount == 1) "" else "s"} scheduled • tap to plan",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text("WORKOUT CALENDAR",Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+            TextButton({selected=today;visibleMonth=YearMonth.from(today)}){Text("Today")}
+            if(agenda.live==null)Box{
+                IconButton({menu=true}){Icon(Icons.Rounded.MoreVert,"Calendar options")}
+                DropdownMenu(menu,{menu=false}){
+                    fun perform(action:()->Unit){menu=false;action()}
+                    DropdownMenuItem({Text("Copy week to next")},{perform(onCopyCurrentWeekToNextWeek)})
+                    DropdownMenuItem({Text("Copy previous month")},{perform{onCopyPreviousMonthInto(visibleMonth)}})
+                    DropdownMenuItem({Text("Import training block")},{perform{panel.show(selected,tool="import")}})
+                    DropdownMenuItem({Text("Export training block")},{perform{panel.show(selected,tool="export")}})
+                    if(block==null && rule!=null)DropdownMenuItem({Text("Create block")},{perform{panel.show(selected)}})
+                    if(block!=null && rule==null)DropdownMenuItem({Text("Create rotation")},{perform{editRotation=true}})
                 }
             }
-            Icon(
-                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Collapse calendar" else "Expand calendar",
-                tint = MaterialTheme.colorScheme.primary
-            )
         }
-
-        AnimatedVisibility(visible = expanded) {
-            Column(modifier = Modifier.padding(top = 10.dp)) {
-                TextButton({onBlock(today)}){Text(blockLabel)}
+        if(agenda.live==null && block==null && rule==null){
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                CyberOutlinedButton({panel.show(selected)},Modifier.weight(1f),contentPadding=androidx.compose.foundation.layout.PaddingValues(5.dp)){
+                    Icon(Icons.Rounded.CalendarMonth,null,Modifier.size(17.dp));Text(" Create Block",style=MaterialTheme.typography.labelMedium)
+                }
+                CyberOutlinedButton({editRotation=true},Modifier.weight(1f),contentPadding=androidx.compose.foundation.layout.PaddingValues(5.dp)){
+                    Icon(Icons.Rounded.Repeat,null,Modifier.size(17.dp));Text(" Create Rotation",style=MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        if(block!=null)BlockOverview(block,today,agenda.linked.keys){if(agenda.live==null)panel.show(today) else resume()}
+        if(rule!=null && agenda.live==null){
+            val position=rule.index(maxOf(today,rule.from))?:0
+            Column(Modifier.fillMaxWidth().clickable{editRotation=true}.padding(vertical=6.dp)){
+                Text("ROTATION  ›",style=MaterialTheme.typography.titleSmall)
+                Text(when{rule.paused->"Paused";rule.from>today->"Starts "+rule.from;else->"Day "+(position+1)+" of "+rule.days.size}+
+                    " · "+(templateById[rule.days[position]]?.template?.title?:if(rule.days[position]==0L)"Rest" else "Removed template"),style=MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(progress={ (position+1f)/rule.days.size },modifier=Modifier.fillMaxWidth().height(3.dp))
+            }
+        }
                 // Month selector header
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -282,94 +289,31 @@ fun WorkoutCalendarCard(
                             .padding(vertical = 2.dp)
                     ) {
                         for (colIdx in 0 until 7) {
-                            val cellIndex = rowIdx * 7 + colIdx
-                            val dayNum = cellIndex - leadingBlanks + 1
-                            if (dayNum !in 1..totalDays) {
-                                Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
-                            } else {
-                                val date = visibleMonth.atDay(dayNum)
-                                val iso = date.toString()
-                                val assigned = templateById[scheduledByDate[iso]?.templateId ?: rotation.at(LocalDate.parse(iso))]
-                                val recovery=blockDates[iso]=="Recovery" && assigned==null
-                                val planned=assigned!=null || (iso in blockDates && !recovery)
-                                val isToday = date == today
-
-                                val cellBg = when {
-                                    isToday && planned -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
-                                    isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                    planned -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.20f)
-                                    else -> Color.Transparent
-                                }
-                                val borderCol = when {
-                                    isToday -> MaterialTheme.colorScheme.secondary
-                                    planned -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                }
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(cellBg)
-                                        .border(if (isToday) 2.dp else 1.dp, borderCol, RoundedCornerShape(8.dp))
-                                        .clickable { selectedDateForPicker = date }
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = "$dayNum",
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isToday || assigned != null) FontWeight.Black else FontWeight.Medium,
-                                            color = if (isToday) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if(recovery) Text("Rest",fontSize=8.sp,lineHeight=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                        if (planned) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isToday) MaterialTheme.colorScheme.secondary
-                                                        else MaterialTheme.colorScheme.primary
-                                                    )
-                                            )
-                                        }
-                                    }
-                                }
+                            val n=rowIdx*7+colIdx-leadingBlanks+1
+                            if(n !in 1..totalDays){Spacer(Modifier.weight(1f));continue}
+                            val date=visibleMonth.atDay(n)
+                            val day=agenda.day(date)
+                            val shape=MaterialTheme.shapes.small
+                            val ink=MaterialTheme.colorScheme.primary
+                            val description=(if(agenda.activeOn(date))"Active · " else "")+date.toString()+" · "+day.status(today)+(if(date==today)" · Today" else "")
+                            Column(Modifier.weight(1f).heightIn(min=48.dp).clip(shape)
+                                .background(if(date==selected)ink.copy(alpha=.18f) else Color.Transparent)
+                                .then(if(date==today)Modifier.border(1.dp,ink,shape) else Modifier)
+                                .clickable{
+                                    selected=date
+                                    if(agenda.live!=null || day.title!=null || day.rest || day.sessions.isNotEmpty())panel.inspect=date
+                                    else selectedDateForPicker=date
+                                }.semantics{contentDescription=description;this.selected=date==selected},
+                                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                                Text(n.toString(),style=MaterialTheme.typography.bodyMedium)
+                                val mark=listOfNotNull(if(day.sessions.isNotEmpty())"✓" else null,
+                                    when{agenda.activeOn(date)->"▶";day.rest->"Rest";day.missed(today)->"○";day.pending->"●";else->null},
+                                    if(day.deload && !day.rest)"D" else null).joinToString("")
+                                Text(mark,fontSize=11.sp,color=ink)
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Quick calendar automation row: Copy This Week -> Next Week & Copy Prev Month
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    CyberTonalButton(
-                        onClick = onCopyCurrentWeekToNextWeek,
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("COPY WEEK → NEXT", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    CyberOutlinedButton(
-                        onClick = { onCopyPreviousMonthInto(visibleMonth) },
-                        accentColor = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("COPY PREV MONTH", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
     }
 
     // 1. Date -> Template Picker Dialog
@@ -389,9 +333,7 @@ fun WorkoutCalendarCard(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
-                    blockDates[iso]?.let{Text("Block · "+it)}
-                    TextButton({selectedDateForPicker=null;onBlock(pickedDate)}){Text(blockLabel)}
-                    if(iso in blockDates)Text("A manual assignment takes priority.",style=MaterialTheme.typography.bodySmall)
+                    if(agenda.block?.day(pickedDate)!=null)Text("A manual assignment takes priority.",style=MaterialTheme.typography.bodySmall)
                     val generated=rotation.rule(pickedDate)?.at(pickedDate)
                     if(generated!=null){
                         Text("Rotation · "+(templateById[generated]?.template?.title ?: if(generated==0L)"Rest" else "Removed template"))
