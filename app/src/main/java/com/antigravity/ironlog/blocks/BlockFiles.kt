@@ -164,6 +164,8 @@ class BlockFiles(val asset:(String)->String) {
         }
         fun Map<String,String>.num(ref:String)=cell(ref).toDoubleOrNull()?.takeIf{it.isFinite()}?:error("$ref · enter a number")
         val rows=mutableListOf<Rx>()
+        val afterLog=layout.lines.maxOf{it.i}
+        require(l.keys.none{it.startsWith("D") && it.drop(1).toIntOrNull()?.let{n->n>afterLog}==true && !l[it].isNullOrBlank()}){"Additional exercise rows · use the Block format"}
         for(day in 1..p.days){
             val stage=(day-1)/(if(bb)7 else p.rotationDays)+1
             for(line in layout.lines.filter{it.day==(day-1)%p.rotationDays+1}){
@@ -175,6 +177,7 @@ class BlockFiles(val asset:(String)->String) {
                 }
                 fun table(k:String)=if(j>0 && t["$k$j"].orEmpty()!=line.tableCells[k])t.cell("$k$j") else null
                 require(edit("A")==null && table("A")==null && edit("E")==null){"Log row $i · use Block format to change the split"}
+                require(edit("B")?.isNotBlank()!=false && edit("C")?.isNotBlank()!=false){"Log row $i · check session and order"}
                 val source=p.rows.filter{it.order==line.order && (it.day-1)%p.rotationDays==line.day-1}
                 val original=source.firstOrNull{it.day==day}?:source.first()
                 var r=original.copy(day=day,stage=stage,session=l.cell("B$i"),order=l.cell("C$i"),exercise=edit("D")?:table("C")?:line.original)
@@ -203,8 +206,10 @@ class BlockFiles(val asset:(String)->String) {
                 rows+=r
             }
         }
-        return p.copy(rows=rows,inputs=if(bb)emptyMap() else lifts.keys.mapIndexed{i,key->key to s.num("B${6+i}")}.toMap(),
+        return p.copy(rows=rows,inputs=if(bb)emptyMap() else lifts.keys.mapIndexedNotNull{i,key->
+            val ref="B${6+i}"
+            if(s.cell(ref).isBlank())null else key to s.num(ref).also{require(it in 0.01..2000.0){"Check $ref"}}
+        }.toMap(),
             step=if(bb)null else s.num("B10")).checked()
     }
 }
-

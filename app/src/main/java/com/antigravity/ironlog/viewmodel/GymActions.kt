@@ -1,6 +1,7 @@
 package com.antigravity.ironlog.viewmodel
 
 import androidx.room.withTransaction
+import com.antigravity.ironlog.blocks.*
 import com.antigravity.ironlog.data.local.*
 import com.antigravity.ironlog.util.WorkoutPlans
 import com.antigravity.ironlog.util.TrainingTools
@@ -49,7 +50,7 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
     }
 
     suspend fun editValues(id: Long, weight: Double, reps: Int) = db.withTransaction {
-        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps, manualTarget = true,tags=it.tags and TrainingTools.GENERATED.inv())) }
+        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps, blockTarget=it.withoutOffer(), manualTarget = true,tags=it.tags and TrainingTools.GENERATED.inv())) }
     }
 
     suspend fun rateFinished(id: Long, rpe: Double) = db.withTransaction {
@@ -90,12 +91,23 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
         }
     }
 
+    fun acceptBlockLoad(row:ExerciseSetEntity)=edit(row){all,current->
+        if(row!=current || current.isCompleted)return@edit
+        val target=current.targetInfo()?:return@edit
+        val kg=target.suggestion?:return@edit
+        if(!kg.isFinite() || kg !in 0.0..500.0 || target.plannedReps !in 1..100)return@edit
+        all.filter{it.exerciseName==row.exerciseName && it.blockTarget==current.blockTarget &&
+            it.tags and 95==target.role && !it.isCompleted && it.weightKg==current.weightKg && it.reps==current.reps}.forEach{
+            dao.updateSet(it.copy(weightKg=kg,reps=target.plannedReps,targetReps=target.plannedReps,blockTarget=it.withoutOffer()))
+        }
+    }
+
     fun duplicate(set:ExerciseSetEntity, prefs:android.content.SharedPreferences) = edit(set){all,current->
         val last=all.filter {it.exerciseName==current.exerciseName}.maxByOrNull {it.setNumber} ?: return@edit
         if(last.id!=current.id) return@edit
         val weight=last.intent?.let { runCatching { org.json.JSONObject(it).getDouble("load") }.getOrNull() } ?: last.weightKg
         val fresh=dao.insertSet(last.copy(id=0,setNumber=last.setNumber+1,weightKg=weight,
-            reps=last.prescription ?: 0,targetReps=last.prescription,manualTarget=true,notes="",intent=null,
+            reps=last.prescription ?: 0,targetReps=last.prescription,manualTarget=true,notes="",intent=null,blockTarget=last.withoutOffer(),
             tags=last.tags and LiftingMath.COMPARISON,isCompleted=false,completedAtEpochMs=null,
             rpe=null,isPr=false,prMask=0,prDelta=0.0))
         val seconds=prefs.getInt("${last.workoutId}:${last.id}",0)
@@ -126,7 +138,7 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
             (s.tags and LiftingMath.ROLE.inv()) or selected
         } else s.tags xor bit
         val setDefault = bit == LiftingMath.TOP && tags and bit != 0 && !s.isCompleted && s.reps <= 0
-        saveRated(s.copy(tags = tags and TrainingTools.GENERATED.inv(), manualTarget = true, reps = if (setDefault) 5 else s.reps))
+        saveRated(s.copy(blockTarget=s.withoutOffer(),tags = tags and TrainingTools.GENERATED.inv(), manualTarget = true, reps = if (setDefault) 5 else s.reps))
     }
 
     fun warmup(before:List<ExerciseSetEntity>,plan:List<Pair<Double,Int>>) =

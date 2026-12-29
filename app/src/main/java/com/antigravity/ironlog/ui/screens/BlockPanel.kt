@@ -103,7 +103,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
     fun launch(b:Block,s:Slot,standalone:Boolean){
         runTask{
             withContext(Dispatchers.Default){
-                val rows=b.prescribe(s,history,equipment,groups)
+                val rows=b.prescribe(s,history,equipment,groups,awaitAcceptance=true)
                 db.launchDay(b,s,rows,standalone)
             }
             panel.open=null
@@ -139,7 +139,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
     var export by remember{mutableStateOf("")}
     var pauseOld by remember{mutableStateOf(false)}
     val list=rememberLazyListState()
-    LaunchedEffect(page,change){list.scrollToItem(0)}
+    LaunchedEffect(page,change,replace){list.scrollToItem(0)}
     val singles=remember(history){lifts.mapValues{(_,key)->
         history.flatMap{w->w.completedSets.filter{it.exerciseName==key && it.tags and 24==0 && it.reps in 1..12 &&
             it.weightKg>0 && !it.missedTarget && it.durationSeconds==0 && !OutlierFilter.isExtremeFirstSetTypo(it)}.map{it to w.workout.startedAtEpochMs}}
@@ -149,7 +149,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
         program=if(p.rows.any{it.key.isNotBlank()})p else p.mapped(files.names,catalog)
         val first=when{quickStart->today;adjust->maxOf(selected,today);mode=="powerlifting" && selected==today->today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));else->selected}
         start=first.toString();expanded=start
-        units=if(p.inputs.isNotEmpty())WeightUnit.KG else unit
+        units=if(old!=null)WeightUnit.entries.firstOrNull{it.symbol==old.plan.maxes.values.firstOrNull()?.unit}?:unit else if(p.inputs.isNotEmpty())WeightUnit.KG else unit
         val inputs=mutableMapOf<String,String>();val labels=mutableMapOf<String,String>()
         steps=p.required.associateWith{base->
             val prior=old?.plan?.maxes?.get(base)
@@ -184,7 +184,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
     val date=runCatching{LocalDate.parse(start)}.getOrNull()
     val maxes=p?.required.orEmpty().mapNotNull{key->
         val v=values[key]?.numeric()?:return@mapNotNull null
-        val step=steps[key]?.numeric()?:return@mapNotNull null
+        val step=steps[key]?.numeric()?.takeIf{it in .01..500.0}?:return@mapNotNull null
         key to Max(v,step,units.symbol,sources[key].orEmpty())
     }.toMap()
     val preview=remember(p,date,maxes,equipment,adjusting,done){
@@ -195,7 +195,11 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
     val b=change?:if(page=="setup")preview else baseBlock
     val occupied=manual.map{it.dateIso}.toSet()
     val conflicts=b?.plan?.slots.orEmpty().filter{it.date in occupied && it !in baseBlock?.plan?.slots.orEmpty()}
-    val oldRule=b?.plan?.slots?.firstOrNull()?.let{rotation.rule(LocalDate.parse(it.date))}
+    val firstDate=b?.plan?.slots?.firstOrNull()?.let{LocalDate.parse(it.date)}
+    val oldRule=firstDate?.let{rotation.rule(it)}
+    val laterRule=page=="setup" && !standalone && !adjusting && firstDate!=null && rotation.rules.any{
+        it.from>firstDate && it.from.toString()<=b.plan.slots.last().date && !it.paused && it.days.isNotEmpty()
+    }
     val askPause=page=="setup" && !standalone && !adjusting && oldRule!=null && !oldRule.paused && oldRule.days.isNotEmpty()
     fun save(candidate:Block){
         runTask{
@@ -203,7 +207,8 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
             if(askPause && pauseOld && candidate.status=="active"){
                 val from=LocalDate.parse(candidate.plan.slots.first().date)
                 val pos=oldRule.index(from)?:0
-                saveRotation(rotation.change(Cycle(from,oldRule.days,pos,oldRule.repeat,true)))
+                val paused=Cycle(from,oldRule.days,pos,oldRule.repeat,true)
+                saveRotation(rotation.copy(rules=(rotation.rules.filter{it.from!=from}+paused).sortedBy{it.from}))
             }
             panel.open=null
         }
@@ -211,7 +216,11 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
     fun proposal(action:()->Block){
         runCatching(action).onSuccess{change=it;full=true;error=""}.onFailure{error=it.message?:"Select a valid date"}
     }
-    val aliases=remember(catalog){ExerciseSearchEngine.Index(catalog,emptySet())}
+    val (customAliases,_)=viewPreference("aliases","{}")
+    val aliases=remember(catalog,customAliases){
+        val obj=runCatching{org.json.JSONObject(customAliases)}.getOrElse{org.json.JSONObject()}
+        ExerciseSearchEngine.Index(catalog,emptySet(),obj.keys().asSequence().associateWith{obj.optString(it)})
+    }
     val back={page=if(baseBlock!=null && baseBlock.status!="draft")"manage" else if(standalone)"quick" else "choose";program=null;change=null;error="";adjusting=false}
     ModalBottomSheet(onDismissRequest={panel.open=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
         LazyColumn(state=list,modifier=Modifier.fillMaxWidth().imePadding().heightIn(max=720.dp),contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -227,8 +236,11 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
             if(replacing!=null && p!=null){
                 item{Detail(replacing.exercise);Field("Search all exercises",query){query=it};Action("Cancel"){replace=null}}
                 items(aliases.search(query,null).take(60)){x->Action(x.name){
-                    program=p.copy(rows=p.rows.map{r->if(r.exercise==replacing.exercise)r.copy(key=x.name,exercise=x.name,
-                        base="",percent=null,load=null,unit="",cue="") else r})
+                    program=p.copy(rows=p.rows.map{r->when{
+                        r.exercise!=replacing.exercise || r.key==x.name->r
+                        r.key.isBlank()->r.copy(key=x.name,exercise=x.name)
+                        else->r.copy(key=x.name,exercise=x.name,base="",percent=null,load=null,unit="",cue="")
+                    }})
                     replace=null
                 }}
                 return@LazyColumn
@@ -279,6 +291,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
                         units=other;accepted=emptySet()
                     }
                 }
+                if(p.required.isNotEmpty())item{Detail("Confirm each reference. These are not PRs.")}
                 items(p.required){key->
                     Field("$key · ${units.symbol}",values[key].orEmpty(),true){values=values+(key to it);sources=sources+(key to "Training max");accepted=accepted-key}
                     Detail(sources[key].orEmpty())
@@ -295,7 +308,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
                     HorizontalDivider()
                 }
                 items(p.rows.filter{!it.recovery && it.key.isBlank()}.distinctBy{it.exercise}){r->
-                    Action("Match · ${r.exercise}"){query=r.exercise;replace=r}
+                    Action("Match · ${r.exercise}"){query="";replace=r}
                 }
             }
             if(b==null)return@LazyColumn
@@ -305,6 +318,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
                 Text("${slots.first().date} → ${slots.last().date}",style=MaterialTheme.typography.titleMedium)
                 Detail("${b.source.mode} · ${slots.count{!b.rows(it).first().recovery}} sessions · ${b.status}")
                 if(conflicts.isNotEmpty() && !standalone)Text("Manual dates · "+conflicts.joinToString{it.date}+". Move the block or clear these dates first.",color=MaterialTheme.colorScheme.error)
+                if(laterRule)Text("Future rotation change overlaps. Pause it in Manage rotation or choose another start.",color=MaterialTheme.colorScheme.error)
                 if(askPause){
                     Detail("An existing rotation overlaps. Pausing saves its position. Resume in Manage rotation.")
                     Action(if(pauseOld)"✓ Pause rotation" else "Pause rotation on start"){pauseOld=!pauseOld}
@@ -334,7 +348,7 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
                     }else Action("Repeat with new maxes"){begin(b.source)}
                 }
                 if(change!=null || page=="setup"){
-                    val valid=conflicts.isEmpty() && (!askPause || pauseOld) && (page!="setup" ||
+                    val valid=!laterRule && conflicts.isEmpty() && (!askPause || pauseOld) && (page!="setup" ||
                         (date!=null && date>=today && b.source.required.all{it in accepted && it in maxes} && b.source.rows.none{!it.recovery && it.key.isBlank()}))
                     Button({if(standalone)launch(b,slots.first(),true) else save(b)},Modifier.fillMaxWidth(),enabled=!busy && (valid || standalone && b.source.required.all{it in accepted && it in maxes})){
                         Text(when{standalone->"Start workout";adjusting || change!=null->"Apply · ${b.status}";else->"Schedule entire block"})
@@ -342,15 +356,21 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
                     if(!standalone && !adjusting && change==null)Action("Save draft",!busy){save(b.copy(status="draft"))}
                     Action("Cancel",!busy){back()}
                 }
-                if(slots.size>28)Action(if(full)"First 28 days" else "Full block"){full=!full}
+                if(change!=null && baseBlock!=null){
+                    val removed=baseBlock.plan.slots.filter{prior->slots.none{it.token==prior.token}}
+                    if(removed.isNotEmpty())Detail("Remove future dates · "+removed.joinToString{it.date})
+                }
+                if(page=="setup" && !adjusting && p?.rows?.any{it.load!=null}==true)Detail("Fixed loads stay unchanged by max adjustments.")
+                if(slots.size>28 && change==null)Action(if(full)"First 28 days" else "Full block"){full=!full}
             }
-            items(if(full || change!=null)slots else slots.take(28),key={it.token}){s->
+            items(if(full || change!=null || page=="manage" && slots.indexOfFirst{it.date==expanded}>=28)slots else slots.take(28),key={it.token}){s->
                 val rows=b.rows(s)
                 val before=baseBlock?.plan?.slots?.find{it.token==s.token}
                 val linked=b.link(s) in done
                 val changed=before!=null && before!=s
+                if(before!=null && before.locked!=s.locked)Detail(if(s.locked)"Lock "+s.date else "Unlock "+s.date)
                 HorizontalDivider()
-                Action((if(linked)"✓ " else "")+(if(changed && before?.date!=s.date)"${before?.date} → " else "")+s.date+" · "+b.labels(s)){expanded=if(expanded==s.date)"" else s.date}
+                Action((if(linked)"✓ " else if(s.locked)"Locked · " else "")+(if(changed && before?.date!=s.date)"${before?.date} → " else "")+s.date+" · "+b.labels(s)){expanded=if(expanded==s.date)"" else s.date}
                 if(changed)for(r in rows)if(before.weights[r.order]!=s.weights[r.order])Detail("${r.exercise} · ${before.weights[r.order]?.let{unit.format(it)}} → ${s.weights[r.order]?.let{unit.format(it)}}")
                 if(expanded==s.date){
                     for(r in rows){
@@ -358,10 +378,16 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
                         if(!r.recovery){
                             Detail(listOfNotNull(r.key.takeUnless{it==r.exercise},r.role,"${r.sets} × ${r.reps}",r.percent?.let{"$it%"},s.weights[r.order]?.let{unit.format(it)},
                                 if(r.rir=="Pump")"Pump" else if(r.rir!="")"${r.rir} RIR" else null,r.rest,r.cue.ifBlank{cues[r.base].orEmpty()}).filter{it.isNotBlank()}.joinToString(" · "))
-                            if(page=="setup" && !adjusting)Action("Swap · ${r.key}"){replace=r;query=""}
+                            if((r.percent?:0.0)>=97.5)Detail("Optional single · lower or skip if warmups feel hard")
+                            if(r.percent!=null && s.weights[r.order]==0.0)Detail("Unavailable with current plates · load unset")
+                            if(!linked && r.percent==null && r.load==null && r.key.isNotBlank()){
+                                val target=remember(r,history,equipment){BlockCoach.accessory(r,history.sortedByDescending{it.workout.startedAtEpochMs},equipment,b.source.mode=="bodybuilding" && !b.source.custom && r.stage==6)}
+                                Detail(if(target.first==0.0)"Load unset · choose in logger" else "Suggested · "+unit.format(target.first)+" × "+target.second)
+                            }
+                            if(page=="setup" && !adjusting)Action("Swap · "+r.key){replace=r;query=""}
                         }
                     }
-                    if(!rows.first().recovery){
+                    if(!rows.first().recovery && change==null && page=="manage"){
                         Action("Save as personal template",!busy){
                             runTask{
                                 val drafts=withContext(Dispatchers.Default){b.prescribe(s,history,equipment,groups).drafts()}
@@ -373,15 +399,16 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
                     if(page=="manage" && change==null && !linked && b.status=="active"){
                         var move by remember{mutableStateOf(maxOf(today,LocalDate.parse(s.date).plusDays(1)).toString())}
                         Field("Move session and remaining dates",move){move=it}
-                        Action("Move session"){proposal{
+                        Action("Move session",!s.locked){proposal{
                             val to=LocalDate.parse(move)
                             require(to>=today)
                             b.shift(s.date,to.toEpochDay()-LocalDate.parse(s.date).toEpochDay(),done)
                         }}
                         if(s.date>=today.toString()){
-                            Action("Insert recovery · shift one day"){proposal{b.shift(s.date,1,done)}}
-                            Action("Repeat stage"){proposal{b.stage(s.date,false,done)}}
-                            Action("Bring deload forward"){proposal{b.stage(s.date,true,done)}}
+                            Action(if(s.locked)"Unlock this date" else "Lock date and loads"){proposal{b.toggleLock(s)}}
+                            if(!s.locked)Action("Insert recovery · shift one day"){proposal{b.recovery(s.date,done)}}
+                            if(!s.locked && s.day!=0)Action("Repeat stage"){proposal{b.stage(s.date,false,done)}}
+                            if(!s.locked && s.day!=0 && !b.source.custom)Action("Bring deload forward"){proposal{b.stage(s.date,true,done)}}
                         }
                     }
                 }
@@ -390,4 +417,3 @@ private fun Block.summary(history:List<WorkoutWithSets>):String {
     }
 }
 private fun short(n:Double)=java.math.BigDecimal.valueOf(n).setScale(4,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
-

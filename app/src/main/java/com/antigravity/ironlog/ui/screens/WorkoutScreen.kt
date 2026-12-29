@@ -2639,8 +2639,13 @@ private fun ExerciseCard(
             }
             if(cue.isNotBlank())Text("Cue · $cue",Modifier.fillMaxWidth().clickable {showNoteDialog=true}.padding(vertical=7.dp),
                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
-            sets.firstOrNull{!it.isCompleted && it.blockTarget!=null}?.blockTarget?.let{
-                Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
+            sets.firstOrNull{!it.isCompleted && it.blockTarget!=null}?.let{row->
+                val info=remember(row.blockTarget){row.targetInfo()}
+                Text(info?.text.orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
+                val actions=LocalGym.current
+                info?.suggestion?.let{load->
+                    TextButton({actions.acceptBlockLoad(row)}){Text("Use "+weightUnit.format(load)+" × "+info.plannedReps+" · remaining sets")}
+                }
             }
             if (currentNote.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))

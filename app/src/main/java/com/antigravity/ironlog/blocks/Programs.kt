@@ -50,6 +50,7 @@ fun restSeconds(raw:String):Int? {
     val inputs:Map<String,Double> = emptyMap(),val step:Double?=null,val custom:Boolean=false){
     val required get()=rows.map{it.base}.filter{it.isNotBlank()}.distinct()
     fun checked():Program{
+        require(rows.any{!it.recovery}){"Add a training day"}
         require(schema==1 && mode in modes && days in 1..366 && rows.size in 1..2000 && rotationDays>0)
         rows.forEachIndexed{i,r->r.validate(i+2)}
         require(rows.map{it.day}.distinct()==(1..days).toList() && rows.zipWithNext().all{it.first.day<=it.second.day}){"Include each day in order, starting at 1"}
@@ -71,7 +72,9 @@ fun restSeconds(raw:String):Int? {
     fun weight(p:Double,e:Equipment):Double {
         val target=java.math.BigDecimal.valueOf(value).multiply(java.math.BigDecimal.valueOf(p))
             .divide(java.math.BigDecimal.valueOf(step).movePointRight(2),0,java.math.RoundingMode.HALF_UP).toDouble()*step/factor
-        return if(target<e.barKg)0.0 else LiftingMath.load(target,e).total
+        if(target<e.barKg)return 0.0
+        val feasible=LiftingMath.load(target,e).total
+        return if(abs(feasible-target)>maxOf(step/factor, target*.05))0.0 else feasible
     }
 }
 @Serializable data class Slot(val date:String,val day:Int,val token:String=UUID.randomUUID().toString(),
@@ -80,7 +83,13 @@ fun restSeconds(raw:String):Int? {
 @Serializable data class Block(val source:Program,val initial:Map<String,Max>,val plan:Plan,
     val id:String=UUID.randomUUID().toString(),val status:String="active",val previous:List<Plan> = emptyList(),val paused:String?=null){
     fun link(s:Slot)="block:$id:${s.token}"
-    fun rows(s:Slot)=source.rows.filter{it.day==s.day}
+    fun rows(s:Slot)=if(s.day==0)listOf(Rx(0,1,"Recovery","1","Optional mobility","rest",0,"")) else source.rows.filter{it.day==s.day}
+    fun recovery(date:String,done:Set<String>):Block{
+        val shifted=shift(date,1,done)
+        return shifted.copy(plan=shifted.plan.copy(slots=(shifted.plan.slots+Slot(date,0)).sortedBy{it.date})).checked()
+    }
+    fun toggleLock(s:Slot)=copy(plan=plan.copy(slots=plan.slots.map{if(it==s)it.copy(locked=!it.locked) else it}))
+
     fun day(date:LocalDate)=plan.slots.find{it.date==date.toString()}
     fun record()=BlockRecord(id,status,Json.encodeToString(this))
     fun revise(next:Plan)=if(next==plan)this else copy(plan=next,previous=previous+plan)
@@ -93,6 +102,7 @@ fun restSeconds(raw:String):Int? {
         val old=previous.last()
         val keep=plan.slots.filter{it.date<today || link(it) in done || it.locked}
         val rest=old.slots.filter{it.date>=today && keep.none{k->k.token==it.token}}
+        require(plan.slots.none { s->s.date>=today && old.slots.any{it.token==s.token && it.date<today} && s !in keep }){"Undo would move pending work into the past"}
         return copy(plan=old.copy(slots=(keep+rest).sortedBy{it.date}),previous=previous.dropLast(1)).checked()
     }
     fun shift(from:String,days:Long,done:Set<String>)=revise(plan.copy(slots=plan.slots.map{
@@ -113,13 +123,14 @@ fun restSeconds(raw:String):Int? {
     fun checked():Block{
         source.checked()
         require((paused==null || LocalDate.parse(paused).year in 1900..2300) && (status!="paused" || paused!=null))
+        require(status=="draft" || source.required.all{it in plan.maxes})
         require(status in listOf("active","paused","draft","archived") && id.isNotBlank())
         for(p in previous+plan){
             require(p.slots.isNotEmpty() && p.slots.size<=730 && p.slots.distinctBy{it.token}.size==p.slots.size)
             require(p.slots.zipWithNext().all{it.first.date<it.second.date}){"Dates overlap. Move later or choose another day."}
             p.slots.forEach{
                 LocalDate.parse(it.date)
-                require(it.day in 1..source.days && it.weights.values.all{w->w.isFinite()&&w in 0.0..3000.0})
+                require(it.day in 0..source.days && it.weights.values.all{w->w.isFinite()&&w in 0.0..3000.0})
                 if(status!="draft")require(rows(it).all{r->r.recovery || r.key.isNotBlank() && (r.percent==null && r.load==null || r.order in it.weights)})
             }
             require(p.maxes.values.all{it.value in 0.01..2000.0 && it.step in 0.01..500.0 && it.unit in listOf("kg","lb")})
@@ -143,4 +154,3 @@ fun restSeconds(raw:String):Int? {
     }
 }
 fun BlockRecord.decode()=Json.decodeFromString<Block>(payload).also{require(it.id==id && it.status==status)}
-

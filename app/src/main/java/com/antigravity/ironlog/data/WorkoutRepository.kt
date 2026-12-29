@@ -47,7 +47,12 @@ class WorkoutRepository(
     val scheduledWorkouts: Flow<List<ScheduledWorkoutEntity>> = dao.observeScheduledWorkouts()
 
     suspend fun ensureSeeded() {
-        val bundled = ExerciseDbLoader.loadBundledExercises(context)
+        val bundled = ExerciseDbLoader.loadBundledExercises(context) +
+            com.antigravity.ironlog.blocks.extraLifts.map { (name,group) ->
+                ExerciseCatalogEntity(name=name,muscleGroup=group,equipment=inferEquipmentFromName(name),
+                    primaryMuscle=when(group){"LEGS"->"Hamstrings";"CHEST"->"Chest";else->"Triceps"},
+                    isCompound=group!="ARMS")
+            }
         if (bundled.isNotEmpty()) {
             val existing = dao.getExerciseCatalogOnce()
             if (existing.isEmpty()) {

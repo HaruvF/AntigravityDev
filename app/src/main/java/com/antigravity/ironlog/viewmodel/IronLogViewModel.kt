@@ -249,8 +249,24 @@ class IronLogViewModel(
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val overloadSuggestions=combine(baseCoach,goal,activeWorkout.map{it?.workout?.programmed()==true}.distinctUntilChanged()){items,mode,owned->
-        if(owned)emptyList() else items.map{BlockCoach.outside(mode,it)}
+    private val localDay=kotlinx.coroutines.flow.flow {
+        while(true){emit(LocalDate.now());kotlinx.coroutines.delay(60000)}
+    }.distinctUntilChanged()
+    private val due=combine(database.workoutDao().blocks(),localDay,scheduledWorkouts,completedWorkouts){records,day,manual,history->
+        val b=records.firstOrNull{it.status=="active"}?.decode()
+        val s=b?.day(day)
+        if(b==null || s==null || manual.any{it.dateIso==s.date} || history.any{it.workout.exchangeId==b.link(s)})null
+        else Triple(b,s,history)
+    }
+    private val planned=combine(due,preferences.map{it.weightUnit}.distinctUntilChanged(),gym.equipment){today,unit,e->
+        today?.let{BlockCoach.scheduled(it.first,it.second,unit,it.third,e)}
+    }.flowOn(Dispatchers.Default)
+    val overloadSuggestions=combine(baseCoach,goal,activeWorkout.map{it?.workout?.exchangeId to it?.workout?.id}.distinctUntilChanged(),planned){items,mode,session,targets->
+        when{
+            session.first?.startsWith("block:")==true->emptyList()
+            session.second==null && targets!=null->targets
+            else->items.map{BlockCoach.outside(mode,it)}
+        }
     }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
 
     private val _isRefreshingSteps = MutableStateFlow(false)

@@ -164,8 +164,8 @@ fun TodayScheduledWorkoutCard(
  */
 @Composable
 fun WorkoutCalendarCard(
-    blockDates:Map<String,String> = emptyMap(),blockLabel:String="+ Block",onBlock:(LocalDate)->Unit={},
     modifier: Modifier = Modifier,
+    blockDates:Map<String,String> = emptyMap(),blockLabel:String="+ Block",onBlock:(LocalDate)->Unit={},
     restoreRotation:(String)->Unit={},
     rotation:com.antigravity.ironlog.util.Rotation=com.antigravity.ironlog.util.Rotation(),
     scheduledWorkouts: List<ScheduledWorkoutEntity>,
