@@ -18,6 +18,7 @@ object ExerciseSearchEngine {
     fun tokenize(raw: String): List<String> {
         val rawTokens = raw.trim()
             .lowercase(Locale.US)
+            .replace(NON_ALNUM," ").replace("pull down","pulldown")
             .split(NON_ALNUM)
             .filter { it.isNotEmpty() }
 
@@ -62,20 +63,20 @@ object ExerciseSearchEngine {
         return Index(catalog, performedKeys).search(query, selectedGroup)
     }
 
-    class Index(catalog: List<ExerciseCatalogEntity>, performedKeys: Set<String>) {
-        private class Entry(val exercise: ExerciseCatalogEntity, performedKeys: Set<String>) {
+    class Index(catalog: List<ExerciseCatalogEntity>, performedKeys: Set<String>, aliases:Map<String,String> = emptyMap()) {
+        private class Entry(val exercise: ExerciseCatalogEntity, performedKeys: Set<String>, val aliases:String) {
             val group = MuscleGroup.fromNameOrDefault(exercise.muscleGroup)
             val name = exercise.name.lowercase(Locale.US)
-            val normalized = name.replace(NON_ALNUM, " ")
+            val normalized = tokenize(name).joinToString(" ")
             val performed = performedKeys.isNotEmpty() && ExerciseDeduplicator.canonicalKey(name) in performedKeys
             val fields = with(exercise) {
                 val equip = equipment.takeUnless { it.contains("import", ignoreCase = true) }.orEmpty()
-                "$name $primaryMuscle $secondaryMuscles $equip ${group.displayName}"
+                "$normalized $name $aliases $primaryMuscle $secondaryMuscles $equip ${group.displayName}"
                     .lowercase(Locale.US).replace(NON_ALNUM, " ")
             }
         }
 
-        private val entries = catalog.map { Entry(it, performedKeys) }
+        private val entries = catalog.map { Entry(it, performedKeys,aliases[it.name].orEmpty()) }
             .sortedWith(compareByDescending<Entry> { it.performed }.thenBy { it.name })
 
         fun search(query: String, selectedGroup: MuscleGroup?): List<ExerciseCatalogEntity> {
@@ -93,7 +94,7 @@ object ExerciseSearchEngine {
                     raw in entry.name -> 2
                     else -> 3
                 }
-                val rank = (if (entry.performed) 0 else 8) +
+                val rank = if(entry.name==raw || entry.normalized==tokens.joinToString(" ")) -2 else if(entry.aliases.isNotBlank() && tokenize(entry.aliases)==tokens) -1 else (if (entry.performed) 0 else 2) +
                     (if (tokens.all { it in entry.normalized }) 0 else 4) + proximity
                 rank to entry.exercise
             }.sortedWith(compareBy({ it.first }, { it.second.name.length })).map { it.second }

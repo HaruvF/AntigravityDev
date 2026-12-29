@@ -13,8 +13,11 @@ internal fun rememberCatalogResults(
     query: String,
     group: MuscleGroup?
 ): List<ExerciseCatalogEntity> {
-    val index by rememberResult<ExerciseSearchEngine.Index?>(null, catalog, performedKeys) {
-        ExerciseSearchEngine.Index(catalog, performedKeys)
+    val (aliasData,_) = viewPreference("aliases","{}")
+    val index by rememberResult<ExerciseSearchEngine.Index?>(null, catalog, performedKeys,aliasData) {
+        val aliases=runCatching { val obj=org.json.JSONObject(aliasData)
+            obj.keys().asSequence().associateWith { obj.getString(it) } }.getOrDefault(emptyMap())
+        ExerciseSearchEngine.Index(catalog, performedKeys,aliases)
     }
     val current = index
     val results by rememberResult<List<ExerciseCatalogEntity>>(emptyList(), current, query, group) {

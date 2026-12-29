@@ -264,6 +264,7 @@ export function restore(raw) {
     .filter((x) => x.isCustom)
     .map((x) => ({
       name: x.name,
+      aliases:JSON.parse(views?.aliases||"{}")[x.name]||"",
       compound: !!x.isCompound,
       group: x.muscleGroup,
       equipment: x.equipment,

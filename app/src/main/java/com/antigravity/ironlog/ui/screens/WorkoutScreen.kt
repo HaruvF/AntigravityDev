@@ -1,6 +1,7 @@
 package com.antigravity.ironlog.ui.screens
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.border
@@ -2936,6 +2937,11 @@ private fun SetEditorRow(
                 .border(1.dp,if(focus==name) accent else MaterialTheme.colorScheme.outlineVariant,CyberChipShape)
                 .padding(horizontal=3.dp,vertical=7.dp),contentAlignment=Alignment.Center){inner()} })
     }
+    val requester=remember(set.id){androidx.compose.ui.focus.FocusRequester()}
+    val candidate=weightUnit.toKg(weightText.toDoubleOrNull() ?: 0.0)
+    val suspicious=!set.isCompleted && (candidate>500 ||
+        (previous!=null && previous.weightKg>0 && candidate-previous.weightKg>100 &&
+         !com.antigravity.ironlog.util.LiftingMath.assisted(set.exerciseName)))
     val tint=if(highlight) accent.copy(alpha=.13f).compositeOver(MaterialTheme.colorScheme.surfaceContainer) else MaterialTheme.colorScheme.surfaceContainer
     Column(Modifier.background(tint)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -2948,7 +2954,7 @@ private fun SetEditorRow(
             }
             if(!compact) Text(prior,Modifier.weight(1.12f).clickable(enabled=copyable,onClick=copyPrevious).padding(vertical=13.dp),
                 textAlign=TextAlign.Center,style=MaterialTheme.typography.bodySmall)
-            field("Weight",weightText,Modifier.weight(1f),true) { raw ->
+            field("Weight",weightText,Modifier.weight(1f).focusRequester(requester),true) { raw ->
                 val clean=raw.replace(',','.').filter { it.isDigit() || it=='.' }.take(8)
                 if(clean.count { it=='.' }<=1) {
                     weightText=clean
@@ -2960,10 +2966,15 @@ private fun SetEditorRow(
                 onUpdate(weightText.toDoubleOrNull() ?: 0.0, repsText.toIntOrNull() ?: 0)
             }
             val manager=androidx.compose.ui.platform.LocalFocusManager.current
-            IconButton({manager.clearFocus(); onToggleCompleted()}) {
+            IconButton({manager.clearFocus(); if(!suspicious) onToggleCompleted()}) {
                 Icon(if(set.isCompleted) Icons.Rounded.Check else Icons.Rounded.CheckBoxOutlineBlank,
                     if(set.isCompleted) "Undo set" else "Complete set", tint=if(set.isCompleted) accent else MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+        if(suspicious && focus!="Weight") Row(verticalAlignment=Alignment.CenterVertically){
+            Text("Check load",Modifier.weight(1f))
+            TextButton(onClick={requester.requestFocus()}){Text("Edit")}
+            TextButton(onClick=onToggleCompleted){Text("Keep & log")}
         }
         if(compact && previous!=null) Text("Previous: $prior", Modifier.clickable(enabled=copyable,onClick=copyPrevious).padding(5.dp),
             style=MaterialTheme.typography.bodySmall)

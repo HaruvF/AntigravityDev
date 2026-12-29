@@ -104,6 +104,7 @@ import { duration } from "./duration.js";
 import WarmupTool from "./WarmupTool.vue";
 import PlateTool from "./PlateTool.vue";
 import { barbell } from "./loading.js";
+import {searchCatalog} from "./session.js";
 import SessionCard from "./SessionCard.vue";
 import Collection from "./Collection.vue";
 import catalogAwards from "../../ACHIEVEMENT_CATALOG.json";
@@ -152,7 +153,7 @@ const chosen = ref(),
   selection = ref(null),
   summary = ref(),
   fresh = ref([]),
-  custom = ref(""),
+  alias=ref(""),custom = ref(""),
   newGroup = ref("CHEST"),
   compound = ref(true);
 const top = ref(0),
@@ -496,16 +497,7 @@ function lastWork(name) {
     ?.sets.find((s) => s.done && !(s.t & 1) && s.r > 0);
 }
 const searches = computed(() => {
-  const terms = text.value.toLowerCase().trim().split(/\s+/);
-  const list = data.value.filter(
-    (x) =>
-      (group.value === "All" || group.value === x.group) &&
-      terms.every((t) =>
-        (x.name + " " + x.equipment + " " + x.primary)
-          .toLowerCase()
-          .includes(t),
-      ),
-  );
+  const list=searchCatalog(data.value,text.value,group.value);
   return swap.value
     ? replacements(
         list,
@@ -719,11 +711,11 @@ function create() {
   const entry = {
     name,
     group: newGroup.value,
-    equipment: "Custom",
+    aliases:alias.value.trim(),equipment: "Custom",
     compound: compound.value,
   };
   d.value.custom.unshift(entry);
-  custom.value = "";
+  custom.value = "";alias.value="";
   modal.value = "";
   if (adding.value) setup(entry);
   else details(name);
@@ -848,7 +840,13 @@ function toggleTag(bit) {
   if (!s.done && bit === 2 && s.t & 2 && !s.r) s.r = 5;
   if (s.done) rateActive();
 }
+const warning=ref(null);
+function suspicious(x,s,i){
+ const prev=prior(x,i);
+ return !s.done && (s.w>500 || (prev?.w>0 && s.w-prev.w>100 && !/assist/i.test(x.name)));
+}
 function update(s, k, v) {
+  warning.value=null;
   s.t &= ~128;
   s.manualTarget = true;
   if (!Number.isFinite(+v) || +v < 0) {
@@ -999,7 +997,9 @@ function resume(w){
  d.value.history.shift();d.value.active=reopened;summary.value=null;
  refreshRecords(d.value);go("Train");
 }
-function complete(x, s, i) {
+function complete(x,s,i,keep=false) {
+  if(!keep && suspicious(x,s,i)){warning.value=s;return}
+  warning.value=null;
   dismissRest();
   if (!s.done && x.sets.every((t) => t === s || t.done)) {
     x.manualOpen = false;
@@ -2147,6 +2147,7 @@ watch(page, () => window.scrollTo(0, 0));
                   :value="weight(s.w)"
                   :disabled="s.done"
                   @focus="$event.target.select()"
+                  @blur="active && suspicious(x,s,i) && (warning=s)"
                   @input="update(s, 'w', $event.target.value)"
                 />
                 <input
@@ -2170,6 +2171,11 @@ watch(page, () => window.scrollTo(0, 0));
                 >
                   <Check />
                 </button>
+              </div>
+              <div class="wrap" v-if="active && warning===s">
+                Check {{show(s.w)}}
+                <button class="chip" @click="warning=null;$event.currentTarget.parentElement.previousElementSibling.querySelector('input').focus()">Edit</button>
+                <button class="chip" @click="complete(x,s,i,true)">Keep & log</button>
               </div>
               <button
                 class="sub accent"
@@ -3020,7 +3026,7 @@ watch(page, () => window.scrollTo(0, 0));
             v-model="custom"
             placeholder="Exercise name"
             maxlength="80"
-          /><select v-model="newGroup">
+          /><input v-model="alias" placeholder="Search aliases (optional)"/><select v-model="newGroup">
             <option v-for="g in groups">{{ g }}</option></select
           ><label class="spread"
             >Compound movement<input

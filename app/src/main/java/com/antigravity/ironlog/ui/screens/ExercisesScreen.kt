@@ -258,6 +258,8 @@ fun ExercisesScreen(
     }
 
     if (showCustomDialog) {
+        val (aliases,writeAliases)=viewPreference("aliases","{}")
+        var alias by remember { mutableStateOf("") }
         var customName by remember { mutableStateOf("") }
         var customGroup by remember { mutableStateOf(MuscleGroup.CHEST) }
         AlertDialog(
@@ -265,6 +267,7 @@ fun ExercisesScreen(
             title = { Text("Add Custom Exercise") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(alias,{alias=it},label={Text("Search aliases (optional)")},singleLine=true)
                     OutlinedTextField(
                         value = customName,
                         onValueChange = { customName = it },
@@ -290,6 +293,7 @@ fun ExercisesScreen(
                 Button(
                     enabled = customName.isNotBlank(),
                     onClick = {
+                        if(alias.isNotBlank()) writeAliases(org.json.JSONObject(aliases).put(customName.trim(),alias.trim()).toString())
                         onAddCustomExercise(customName.trim(), customGroup)
                         showCustomDialog = false
                     }

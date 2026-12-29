@@ -103,3 +103,13 @@ export function replacePending(workout, focus, item, active) {
   workout.ex.splice(i, 1, item);
   return true;
 }
+
+export function searchCatalog(data,query,group){
+ const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim().replace(/\bpull down\b/g,"pulldown").split(/ +/).map(t=>({db:"dumbbell",bb:"barbell",kb:"kettlebell",rdl:"romanian deadlift",ohp:"overhead press"})[t]||t).join(" ");
+ const q=norm(query),terms=q.split(" ");
+ return data.filter(x=>group==="All"||x.group===group).map(x=>{
+ const n=norm(x.name),alias=norm(x.aliases||"");
+ const fields=[n,alias,x.equipment,x.primary,x.secondary,x.group].join(" ").toLowerCase()
+ return {x,rank:!q?0:n===q?0:alias===q?1:n.startsWith(q)?2:terms.every(t=>n.includes(t))?3:terms.every(t=>fields.includes(t))?4:5}
+ }).filter(v=>v.rank<5).sort((a,b)=>a.rank-b.rank).map(v=>v.x)
+}
