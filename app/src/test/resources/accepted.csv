@@ -1,0 +1,7 @@
+actual,load,tags,outcome
+8,102.5,32,hit
+9,102.5,0,hit
+7,102.5,0,miss
+0,102.5,32,miss
+8,100,0,exclude
+8,102.5,8,exclude

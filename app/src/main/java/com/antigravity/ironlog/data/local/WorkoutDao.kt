@@ -34,8 +34,10 @@ interface WorkoutDao {
         if (engine.special.containsMatchIn(workout.name)) return false
         val rows = engine.applicable(suggestion, getSetsForExercise(id, suggestion.exerciseName),
             workout.sourceTemplateId != null)
+        val batch=java.util.UUID.randomUUID().toString()
         rows.forEachIndexed { i, row ->
-            updateSet(row.copy(weightKg = suggestion.suggestedWeightKg, reps = suggestion.targets[i],
+            updateSet(row.copy(intent=com.antigravity.ironlog.util.AcceptedTarget.encode(suggestion,row,i,batch),
+                weightKg = suggestion.suggestedWeightKg, reps = suggestion.targets[i],
                 targetReps = suggestion.targets[i], manualTarget = true))
         }
         return rows.isNotEmpty()

@@ -46,7 +46,8 @@ data class OverloadSuggestion(
     val canApply: Boolean = true,
     val repRange: IntRange? = null,
     val roles: List<Int> = emptyList(),
-    val observedAt: Long = 0L
+    val observedAt: Long = 0L,
+    val equipmentStep: Double = 0.0
 )
 
 object ProgressiveOverloadEngine {
@@ -162,11 +163,11 @@ object ProgressiveOverloadEngine {
         val byName = linkedMapOf<String,MutableList<Exposure?>>()
         for (workout in completedWorkouts.sortedByDescending { it.workout.startedAtEpochMs }) {
             val time = workout.workout.startedAtEpochMs
-            if (workout.workout.finishedAtEpochMs == null || time > nowEpochMs || nowEpochMs-time > 120*DAY) continue
+            if (workout.workout.finishedAtEpochMs == null || time > nowEpochMs || workout.workout.finishedAtEpochMs > nowEpochMs || nowEpochMs-time > 120*DAY) continue
             val body = logs.lastOrNull { it.first <= time && time-it.first <= 21*DAY }?.second
             for ((name,sets) in workout.completedSets.groupBy { it.exerciseName }) {
                 val list = byName.getOrPut(name) { mutableListOf() }
-                if (list.size >= 6) continue
+                if (list.size >= 32) continue
                 val variant = list.firstOrNull()?.rows?.first()?.tags?.and(24) ?: (sets.first().tags and 24)
                 val matching = sets.filter { it.tags and 24 == variant }
                 if (matching.isEmpty()) continue
@@ -177,8 +178,8 @@ object ProgressiveOverloadEngine {
             val current = history.firstOrNull() ?: return@mapNotNull null
             val samples = history.filterNotNull().filter { it.structure == current.structure }
             if (samples.size < 2 || nowEpochMs-current.time > 28*DAY) return@mapNotNull null
-            evaluate(name,samples,weightUnit,equipment,catalogLookup[name.lowercase()]?.equipment,cutting,
-                history[1]?.structure != current.structure || nowEpochMs-current.time > 14*DAY)
+            evaluate(name,samples.take(6),weightUnit,equipment,catalogLookup[name.lowercase()]?.equipment,cutting,
+                history[1]?.structure != current.structure || nowEpochMs-current.time > 14*DAY, samples)
         }
         val affected = results.count { it.status == Performance.DECLINING || it.status == Performance.FATIGUE }
         return results.map { s ->
@@ -189,7 +190,7 @@ object ProgressiveOverloadEngine {
     }
 
     private fun evaluate(name: String, h: List<Exposure>, unit: WeightUnit, equipment: Equipment,
-                         kind: String?, cutting: Boolean, interrupted: Boolean): OverloadSuggestion {
+                         kind: String?, cutting: Boolean, interrupted: Boolean, evidence:List<Exposure>): OverloadSuggestion {
         val a=h[0]
         val b=h[1]
         val assisted=LiftingMath.assisted(name)
@@ -224,9 +225,25 @@ object ProgressiveOverloadEngine {
             b.reps.all { it >= (a.range?.first ?: 1) } && a.total>=b.total && b.total>=h[2].total
         val repeatedFailure=a.failure && b.failure && backed && a.total>h[2].total &&
             h.take(2).all { x -> x.rows.all { it.targetReps!=null } }
-        val next=if (success && backed && !falling && !context && !rising && !uncertain &&
+        val candidate=if (success && backed && !falling && !context && !rising && !uncertain &&
             (!a.failure || repeatedFailure) && (!cutting || gain || b.reps.all { it>=cap!! }))
             nextLoad(name,a.weight,equipment,kind,assisted,h) else null
+        val band=a.range?.let{"${it.first}-${it.last}"}.orEmpty()
+        val outcomes=evidence.mapNotNull { AcceptedTarget.attempt(it.rows,it.time,band) }
+        val matching=outcomes.filter { candidate!=null && abs(it.first-abs(candidate-a.weight))<.001 }
+        val hits=matching.count { it.second }
+        val cautious=AcceptedTarget.slow(matching.size,hits)
+        val next=if (!cautious) candidate else {
+            // Never invent a stack position. Only retreat to a previously successful smaller step.
+            val smaller=outcomes.filter { it.second && it.first<matching.first().first-.001 }
+                .minOfOrNull { it.first }
+            smaller?.let { step ->
+                val target=a.weight + if(assisted) -step else step
+                target.takeIf { target>=0 && if(kind.equals("barbell",true) || name.contains("barbell",true))
+                    abs(LiftingMath.load(target,equipment).total-target)<.001
+                    else evidence.any { abs(it.weight-target)<.001 } }
+            }
+        }
         val plateau=h.size>=4 && span>=14*DAY && steady && !gain && !cutting && !losing && !context && !uncertain && !gap && !a.fixed &&
             h.all { it.total>=a.total && it.reps.last()>=a.reps.last() }
         val status=when {
@@ -275,9 +292,11 @@ object ProgressiveOverloadEngine {
         }
         return OverloadSuggestion(name,MuscleGroup.fromNameOrDefault(a.rows.first().muscleGroup),
             if (ready) SuggestionActionType.INCREASE_WEIGHT else if (addRep) SuggestionActionType.ADD_REPS else SuggestionActionType.DELOAD_CHECK,
-            headline,reason,"Last: ${unit.format(a.weight)} × ${a.reps.joinToString(", ")}",kg,targets.first(),
+            headline,if(matching.isEmpty()) reason else
+                "Completed $hits of ${matching.size} comparable targets after a ${unit.format(matching.first().first)} step." +
+                if(cautious && next==null) " Repeat before increasing." else if(cautious) " Use the smaller proven step." else "", "Last: ${unit.format(a.weight)} × ${a.reps.joinToString(", ")}",kg,targets.first(),
             targets.size,a.weight,a.reps.average().toInt(),priorityScore=if (ready||worse) 90 else if(addRep) 65 else 40,
             status=status,variation=a.rows.first().tags and 24,targets=targets,top=a.rows.first().tags and 2 !=0,
-            canApply=ready||addRep,repRange=a.range,roles=a.roles,observedAt=a.time)
+            canApply=ready||addRep,repRange=a.range,roles=a.roles,observedAt=a.time,equipmentStep=equipment.incrementKg)
     }
 }

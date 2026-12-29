@@ -107,7 +107,15 @@ function load(name, w, d, kind, h) {
   }
   return next;
 }
-function evaluate(name, h, d, kind, interrupted) {
+export function attempt(rows,time,band){
+ const first=rows[0]?.intent;
+ if(!first || first.rule!=="READY" || !(first.step>0) || !first.batch ||
+   rows.some(s=>{const p=s.intent;return !p || p.batch!==first.batch || p.row!==String(s.id) ||
+    p.sourceTime>=time || p.name!==first.name || p.band!==band || p.count!==rows.length || p.role!==(s.t&95) ||
+    p.load!==s.w || s.w>500 || s.r>100 || p.reps!==s.targetReps || !s.done || s.duration || s.t&1}))return null;
+ return {step:first.step,hit:rows.every(s=>!missed(s))};
+}
+function evaluate(name, h, d, kind, interrupted,evidence) {
   const [a, b, c] = h,
     assist = assisted(name),
     cut = /cut/i.test(d.phase),
@@ -182,7 +190,7 @@ function evaluate(name, h, d, kind, interrupted) {
     backed &&
     a.total > c.total &&
     [a, b].every((x) => x.main.every((s) => s.targetReps != null));
-  const next =
+  const candidate =
     success &&
     backed &&
     !falling &&
@@ -193,6 +201,20 @@ function evaluate(name, h, d, kind, interrupted) {
     (!cut || gain || b.reps.every((r) => r >= cap))
       ? load(name, a.weight, d, kind, h)
       : null;
+  const matching=evidence.filter(x=>x.main[0].intent?.name===name)
+    .map(x=>attempt(x.main,x.time,a.range?.join("-")||""))
+    .filter(p=>p && candidate!=null && Math.abs(p.step-Math.abs(candidate-a.weight))<.001);
+  const hits=matching.filter(p=>p.hit).length;
+  const cautious=matching.length>=3 && hits*2<matching.length;
+  let next=cautious?null:candidate;
+  if(cautious){
+    const smaller=evidence.map(x=>attempt(x.main,x.time,a.range?.join("-")||""))
+      .filter(p=>p?.hit && p.step<matching[0].step-.001).sort((a,b)=>a.step-b.step)[0];
+    if(smaller){
+      const target=a.weight+(assist?-smaller.step:smaller.step);
+      if(target>=0 && (kind==="barbell"||/barbell/i.test(name)?plates(d,target):evidence.some(x=>Math.abs(x.weight-target)<.001)))next=target;
+    }
+  }
   const plateau =
     h.length >= 4 &&
     a.time - last.time >= 14 * DAY &&
@@ -301,7 +323,8 @@ function evaluate(name, h, d, kind, interrupted) {
     sets,
     label,
     status,
-    reason,
+    reason:matching.length ? "Completed "+hits+" of "+matching.length+" comparable targets after a "+units(matching[0].step,d.unit)+" "+d.unit+" step."+(cautious?(next==null?" Repeat before increasing.":" Use the smaller proven step."):"") : reason,
+    equipmentStep:d.step,
     canApply: ready || add,
     variation: a.main[0].t & 24,
     top: !!(a.main[0].t & 2),
@@ -318,7 +341,7 @@ export function recommendations(d, lookup = new Map(), now = Date.now()) {
       .filter((l) => Number.isFinite(l.w) && l.w > 0)
       .sort((a, b) => b.day.localeCompare(a.day));
   for (const w of [...d.history].sort((a, b) => b.start - a.start)) {
-    if (w.end == null || w.start > now || now - w.start > 120 * DAY) continue;
+    if (w.end == null || w.end>now || w.start > now || now - w.start > 120 * DAY) continue;
     const body = logs.find(
       (l) => l.day <= day(w.start) && l.day >= day(w.start - 21 * DAY),
     )?.w;
@@ -330,7 +353,7 @@ export function recommendations(d, lookup = new Map(), now = Date.now()) {
       const rows = x.sets.filter((s) => s.done && !(s.t & 1));
       if (!rows.length) return;
       const list = by.get(x.name) || [];
-      if (list.length >= 6) return;
+      if (list.length >= 32) return;
       const variation = (list[0]?.main[0]?.t ?? rows[0].t) & 24;
       const matching = rows.filter((s) => (s.t & 24) === variation);
       if (!matching.length) return;
@@ -346,11 +369,11 @@ export function recommendations(d, lookup = new Map(), now = Date.now()) {
       result.push(
         evaluate(
           name,
-          h,
+          h.slice(0,6),
           d,
           lookup.get(name)?.equipment,
           list[1]?.structure !== list[0].structure ||
-            now - list[0].time > 14 * DAY,
+            now - list[0].time > 14 * DAY,h,
         ),
       );
   }
@@ -414,8 +437,12 @@ export function targetFor(w, x, t) {
 export function applyRecommendation(w, x, t) {
   const valid = targetFor(w, x, t);
   if (!valid?.canApply) return false;
+  const batch=crypto.randomUUID();
   valid.rows.forEach((s, i) =>
     Object.assign(s, t.sets[i], {
+      intent:{batch,row:String(s.id??=crypto.randomUUID()),name:x.name,load:t.sets[i].w,reps:t.sets[i].r,
+        role:s.t&95,count:t.sets.length,step:Math.abs(t.sets[i].w-t.prior),rule:t.status,
+        equipmentStep:t.equipmentStep,band:t.range?.join("-")||"",sourceTime:t.time},
       targetReps: t.sets[i].r,
       manualTarget: true,
     }),

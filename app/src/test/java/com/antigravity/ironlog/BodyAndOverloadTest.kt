@@ -175,7 +175,7 @@ class BodyAndOverloadTest {
         fun repeatSession(day: Long, sets: List<ExerciseSetEntity> = session.sets) =
             session.copy(workout = session.workout.copy(id = day, startedAtEpochMs = session.workout.startedAtEpochMs + day),
                 sets = sets.map { it.copy(workoutId = day, id = it.id + 10 * day) })
-        fun targets(vararg history: WorkoutWithSets) = ProgressiveOverloadEngine.generateSuggestions(history.toList(),nowEpochMs=session.workout.startedAtEpochMs+5)
+        fun targets(vararg history: WorkoutWithSets) = ProgressiveOverloadEngine.generateSuggestions(history.toList(),nowEpochMs=session.workout.finishedAtEpochMs!!+5)
         assertTrue(targets(session).isEmpty())
         val repeat = repeatSession(2)
         for (rows in listOf(session.sets.map { it.copy(weightKg=82.5) },

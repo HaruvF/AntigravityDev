@@ -11,6 +11,19 @@ class AdaptiveTest {
     private fun work(t:Long,rows:List<ExerciseSetEntity>)=WorkoutWithSets(
         WorkoutEntity(t,"A",startedAtEpochMs=t,finishedAtEpochMs=t+1),rows)
 
+    @Test fun acceptedEvidence() {
+        val rec=ProgressiveOverloadEngine.generateSuggestions((1..3).map { work(it*day,listOf(row)) },nowEpochMs=4*day).single()
+        val intent=AcceptedTarget.encode(rec.copy(targets=listOf(8),suggestedWeightKg=102.5,status=Performance.READY),row,0,"batch")
+        javaClass.getResourceAsStream("/accepted.csv")!!.bufferedReader().readLines().drop(1).forEach {
+            val (r,w,t,result)=it.split(",")
+            val actual=row.copy(intent=intent,reps=r.toInt(),weightKg=w.toDouble(),tags=t.toInt(),targetReps=8,rpe=10.0)
+            assertEquals(result,AcceptedTarget.attempt(listOf(actual),5*day,"5-8")?.let{ if(it.second) "hit" else "miss" } ?: "exclude")
+            assertNull(AcceptedTarget.attempt(listOf(actual),day,"5-8"))
+        }
+        assertFalse(AcceptedTarget.slow(2,0))
+        assertTrue(AcceptedTarget.slow(3,1))
+    }
+
     @Test fun sharedProgressions() {
         javaClass.getResourceAsStream("/progression.csv")!!.bufferedReader().readLines().drop(1).forEach { line ->
             val f=line.split(',')

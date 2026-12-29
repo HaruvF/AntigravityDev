@@ -329,7 +329,7 @@ export function restore(raw) {
         manualTarget: s.manualTarget == null ? null : !!s.manualTarget,
         completedAt: s.completedAtEpochMs,
         duration: s.durationSeconds || 0,
-        ...(s.intent ? {intent:JSON.parse(s.intent)} : {}),
+        ...(s.intent ? {id:String(s.id),intent:JSON.parse(s.intent)} : {}),
         done: !!s.isCompleted,
         pr: ["e1RM", s.reps + "RM", "Volume"].filter(
           (_, i) => s.prMask & (1 << i),
