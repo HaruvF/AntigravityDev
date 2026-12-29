@@ -94,7 +94,7 @@ test("phase weeks, current week and earned date integrity", () => {
   unlock(data, profile([], data.formula));
   assert.deepEqual(data.unlocks, earned);
 });
-test("catalog and manifest map every ID and expose real fallback gaps", () => {
+test("catalog and manifest map every ID and require dedicated artwork for all four themes", () => {
   const catalog = JSON.parse(fs.readFileSync("../ACHIEVEMENT_CATALOG.json")),
     manifest = JSON.parse(fs.readFileSync("../ACHIEVEMENT_ASSETS.json"));
   assert.deepEqual(
@@ -104,7 +104,7 @@ test("catalog and manifest map every ID and expose real fallback gaps", () => {
   assert.equal(new Set(catalog.map((x) => x.id)).size, 40);
   const assets = Object.values(manifest).flatMap((x) => Object.values(x));
   assert.equal(assets.length, 160);
-  assert.equal(assets.filter((x) => x.available).length, 12);
+  assert.equal(assets.filter((x) => x.available).length, 160);
   for (const x of assets)
     assert.equal(
       fs.existsSync("../app/src/main/assets/achievements/" + x.path),

@@ -95,7 +95,7 @@ fun AchievementsScreen(overview:AchievementsOverview,pins:List<String> = emptyLi
                     Text("CLOSEST TO UNLOCK",color=accent)
                     closest.forEach { t->
                         Row(Modifier.fillMaxWidth().clickable {detail=t.id},verticalAlignment=Alignment.CenterVertically){
-                            BadgeArt(t,Modifier.size(50.dp))
+                            BadgeArt(t, Modifier.size(50.dp), sizeDp = 50)
                             Column(Modifier.weight(1f).padding(start=10.dp)){
                                 Text(t.title,style=MaterialTheme.typography.titleSmall)
                                 Text(t.currentValueLabel+" · "+t.remaining+" left",style=MaterialTheme.typography.bodySmall)

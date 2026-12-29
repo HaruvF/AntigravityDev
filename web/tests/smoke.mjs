@@ -265,6 +265,18 @@ try {
       await tap("Open menu");
       await tap("Achievements");
       await visible("100 kg Bench Club");
+      const badge = p.locator('.collectionGrid img[data-award="bench_100"]');
+      await badge.scrollIntoViewIfNeeded();
+      const artwork = await badge.evaluate(async img => {
+        await img.decode();
+        return [img.naturalWidth, img.src];
+      });
+      assert.equal(artwork[0], 512);
+      await badge.click();
+      const detailArt = p.locator(".sheet img").first();
+      await detailArt.evaluate(img => img.decode());
+      assert.equal(await detailArt.getAttribute("src").then(src => new URL(src, p.url()).href), artwork[1]);
+      await tap("Close");
       // Restore a separate ongoing session. Exercise the actual picker, not just its ranking helper.
       const bench = "Barbell Bench Press - Medium Grip",
         dumbbell = "Dumbbell Bench Press";

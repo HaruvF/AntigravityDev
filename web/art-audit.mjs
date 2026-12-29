@@ -31,7 +31,8 @@ try {
       if (hashes.has(hash))
         errors.push("Duplicate artwork " + path + " and " + hashes.get(hash));
       hashes.set(hash, path);
-      if (data.length < 8 || data.readUInt32BE(0) !== 0x89504e47) errors.push("Bad PNG " + path);
+      if (data.length < 8 || data.readUInt32BE(0) !== 0x89504e47)
+        errors.push("Bad PNG " + path);
       const issue = await p.evaluate(
         async (src) => {
           const img = new Image();
@@ -43,14 +44,21 @@ try {
           }
           if (img.width !== img.height) return "Not square";
           const c = document.createElement("canvas");
-          c.width = c.height = 96;
+          const size = img.width;
+          c.width = c.height = size;
           const g = c.getContext("2d");
-          g.drawImage(img, 0, 0, 96, 96);
-          const alpha = g
-            .getImageData(0, 0, 96, 96)
-            .data.filter((_, i) => i % 4 === 3);
-          if (alpha.filter((a) => a > 100).length < 92) return "Empty artwork";
-          if (!alpha.some((a) => !a)) return "No transparency";
+          g.drawImage(img, 0, 0);
+          const rgba = g.getImageData(0, 0, size, size).data;
+          let visible = 0;
+          for (let pixel = 0; pixel < size * size; pixel++) {
+            const alpha = rgba[pixel * 4 + 3];
+            if (!alpha) continue;
+            const x = pixel % size;
+            if (pixel < size || pixel >= size * (size - 1) || x === 0 || x === size - 1)
+              return "Artwork touches the canvas edge";
+            if (alpha > 100) visible++;
+          }
+          if (visible < size * size * 0.01) return "Empty artwork";
         },
         "data:image/png;base64," + data.toString("base64"),
       );
@@ -76,8 +84,13 @@ const summary =
 const report =
   "# Achievement artwork\n\n" +
   summary +
-  "\n\nUse app/src/main/assets/achievements/{theme}/{stable_id}.png. Supply transparent square lossless PNGs at 512 × 512, optically centered with 5–8% clear edges. Keep text and labels outside the art. Existing 350 × 350 originals are retained. Refresh with node web/art-audit.mjs --write from the repository root. The default check permits documented gaps. Use --strict for complete coverage.\n\n## Missing variants\n\n" +
-  missing.map((x) => "- " + x).join("\n") +
+  "\n\nUse app/src/main/assets/achievements/{theme}/{stable_id}.png. Supply transparent square lossless PNGs at 512 × 512, optically centered with 5–8% clear edges. Keep text and labels outside the art. Existing 350 × 350 originals are retained. Refresh with node web/art-audit.mjs --write from the repository root. The default check permits documented gaps. Use --strict for complete coverage.\n\n## Coverage by theme\n\n" +
+  themes.map(theme => {
+    const count = entries.filter(({ id }) => manifest[id][theme].available).length;
+    return `- ${theme} — ${count}/${entries.length}`;
+  }).join("\n") +
+  "\n\n## Missing variants\n\n" +
+  (missing.length ? missing.map((x) => "- " + x).join("\n") : "None.") +
   "\n";
 if (process.argv.includes("--write") && !errors.length) {
   fs.writeFileSync(file, output);

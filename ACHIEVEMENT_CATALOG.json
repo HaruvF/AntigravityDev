@@ -14,8 +14,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "bench",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "single disc"
   },
   {
@@ -33,8 +38,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "bench",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "riveted bench"
   },
   {
@@ -52,8 +62,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "bench",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "century crest"
   },
   {
@@ -71,8 +86,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "bench",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "skull under loaded bar"
   },
   {
@@ -90,8 +110,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "squat",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "squat silhouette"
   },
   {
@@ -109,8 +134,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "squat",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "steel knee sleeves"
   },
   {
@@ -128,8 +158,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "squat",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "three discs"
   },
   {
@@ -147,8 +182,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "squat",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "atlas with rack"
   },
   {
@@ -166,8 +206,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "deadlift",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "chalked hand"
   },
   {
@@ -185,8 +230,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "deadlift",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "three red discs"
   },
   {
@@ -204,8 +254,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "deadlift",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "four black discs"
   },
   {
@@ -223,8 +278,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "deadlift",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "mountain pull"
   },
   {
@@ -242,8 +302,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "ohp",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "arrow above head"
   },
   {
@@ -261,8 +326,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "ohp",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "overhead disc"
   },
   {
@@ -280,8 +350,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "ohp",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "storm hammer"
   },
   {
@@ -299,8 +374,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "steps",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "winged shoe"
   },
   {
@@ -318,8 +398,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "steps",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "double tread"
   },
   {
@@ -337,8 +422,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "steps",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "road switchback"
   },
   {
@@ -356,8 +446,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "steps",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "city skyline"
   },
   {
@@ -375,8 +470,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "wlog",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "dial scale"
   },
   {
@@ -394,8 +494,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "wlog",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "balanced beam"
   },
   {
@@ -413,8 +518,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "wlog",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "engraved logbook"
   },
   {
@@ -432,8 +542,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "wlog",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "scale with wreath"
   },
   {
@@ -451,8 +566,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "cnt",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "ten notches"
   },
   {
@@ -470,8 +590,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "cnt",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "half wheel"
   },
   {
@@ -489,8 +614,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "cnt",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "centurion helmet"
   },
   {
@@ -532,8 +662,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "vol",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "anvil"
   },
   {
@@ -551,8 +686,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "vol",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "quarter gear"
   },
   {
@@ -570,8 +710,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "vol",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "split boulder"
   },
   {
@@ -617,8 +762,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "wk",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "checked calendar"
   },
   {
@@ -636,8 +786,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "wk",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "twin links"
   },
   {
@@ -655,8 +810,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "wk",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "calendar gear"
   },
   {
@@ -698,8 +858,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "phase",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "compass"
   },
   {
@@ -717,8 +882,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "phase",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "pulse line"
   },
   {
@@ -736,8 +906,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "phase",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "guiding star"
   },
   {
@@ -755,8 +930,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": "phase",
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "summit flag"
   },
   {
@@ -774,8 +954,13 @@
     "unlock": "metric >= threshold or previously awarded",
     "series": null,
     "functional": true,
-    "artwork": "Tier medal fallback",
-    "themedArtwork": [],
+    "artwork": "Custom shield",
+    "themedArtwork": [
+      "cyberpunk",
+      "pastel-pop",
+      "forge",
+      "abyssal-metal"
+    ],
     "symbol": "twelve point crown"
   }
 ]

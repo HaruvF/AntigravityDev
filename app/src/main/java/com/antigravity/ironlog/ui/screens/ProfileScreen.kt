@@ -357,7 +357,11 @@ fun ProfileScreen(
                 TextButton({titles=!titles}) { Text("Athlete title · "+(equipped?.title ?: "None")) }
                 if(titles) LazyColumn(Modifier.heightIn(max=220.dp)) {
                     item { TextButton({equip("");titles=false}) {Text("No title")} }
-                    items(earned,key={it.id}) { item -> TextButton({equip(item.id);titles=false}) {Text(item.title)} }
+                    items(earned,key={it.id}) { item -> TextButton({equip(item.id);titles=false}) {
+                        BadgeArt(item, Modifier.size(36.dp), sizeDp = 36)
+                        Spacer(Modifier.width(8.dp))
+                        Text(item.title)
+                    } }
                 }
             }
             TextButton(onClick = { account = false; showEditBfDialog = true }) { Text("Edit body fat") }
@@ -636,7 +640,7 @@ private fun SelectThreeAchievementsDialog(
                             }
                             .padding(vertical = 4.dp)
                     ) {
-                        BadgeArt(item,Modifier.size(42.dp))
+                        BadgeArt(item, Modifier.size(42.dp), sizeDp = 42)
                         Checkbox(
                             checked = isPicked,
                             onCheckedChange = { checked ->

@@ -7,7 +7,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.alpha
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -18,24 +23,46 @@ import com.antigravity.ironlog.util.AchievementItem
 internal val specialMedals=listOf("wk_streak_12","cnt_250","vol_1m")
 internal fun emblemPath(theme:String,id:String)="achievements/$theme/$id.png"
 
-private val badges=android.util.LruCache<String,androidx.compose.ui.graphics.ImageBitmap>(12)
-private val missing=mutableSetOf<String>()
+// Keep decoded pixels bounded even when switching themes or opening large details.
+private val badges = object : android.util.LruCache<String, ImageBitmap>(8 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
+private val decoders = Dispatchers.IO.limitedParallelism(2)
 
 @Composable
-internal fun BadgeArt(t:AchievementItem,modifier:Modifier,slot:Int=Math.floorMod(t.id.hashCode(),3)) {
-    val assets=LocalContext.current.assets
-    val path=emblemPath(LocalRpeThemeTokens.current.mode.dataThemeId,t.id)
-    val bitmap by rememberResult(badges.get(path),path) {
-        badges.get(path) ?: synchronized(missing) {
-            if(path in missing)null else runCatching {
-                assets.open(path).use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.asImageBitmap() }
-            }.getOrNull()?.also { badges.put(path,it) } ?: run { missing.add(path);null }
+internal fun BadgeArt(
+    t: AchievementItem, modifier: Modifier, slot: Int = Math.floorMod(t.id.hashCode(), 3),
+    sizeDp: Int = 108
+) {
+    val assets = LocalContext.current.assets
+    val path = emblemPath(LocalRpeThemeTokens.current.mode.dataThemeId, t.id)
+    val pixels = with(LocalDensity.current) { sizeDp.dp.roundToPx() }
+    val source = if (t.id in specialMedals) 350 else 512
+    val sample = when {
+        pixels <= source / 4 -> 4
+        pixels <= source / 2 -> 2
+        else -> 1
+    }
+    val key = "$path@$sample"
+    var bitmap by remember(key) { mutableStateOf(badges.get(key)) }
+    var missing by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        if (bitmap == null) {
+            bitmap = withContext(decoders) {
+                badges.get(key) ?: try {
+                    assets.open(path).use { stream ->
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap()
+                            ?.also { badges.put(key, it) }
+                    }
+                } catch (_: java.io.IOException) { null }
+            }
+            missing = bitmap == null
         }
     }
-    Box(modifier.alpha(if(t.isUnlocked) 1f else .48f),contentAlignment=Alignment.Center) {
-        val loaded=bitmap
-        if(loaded!=null) Image(loaded,t.tier.label,Modifier.fillMaxSize())
-        else Image(painterResource(medalAsset(t,slot)),t.tier.label,Modifier.fillMaxSize())
+    Box(modifier.alpha(if (t.isUnlocked) 1f else .58f), contentAlignment = Alignment.Center) {
+        bitmap?.let { Image(it, t.tier.label, Modifier.fillMaxSize()) }
+        if (missing) Image(painterResource(medalAsset(t, slot)), t.tier.label, Modifier.fillMaxSize())
     }
 }
 
@@ -46,7 +73,7 @@ internal fun MedalDetails(t:AchievementItem,pins:List<String> = emptyList(),upda
     ModalBottomSheet(onDismissRequest=close) {
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(18.dp),
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            BadgeArt(t,Modifier.size(152.dp))
+            BadgeArt(t, Modifier.size(152.dp), sizeDp = 152)
             Text(t.title,style=MaterialTheme.typography.titleLarge)
             Text(t.tier.label+" · "+t.category.label,color=MaterialTheme.colorScheme.primary)
             Text(t.description)

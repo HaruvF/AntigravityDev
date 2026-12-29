@@ -1,4 +1,5 @@
 <script setup>
+import { LockKeyhole } from "@lucide/vue";
 import { ref, computed } from "vue";
 const p = defineProps(["d", "items", "art", "progress", "meta", "earned"]);
 const filter = ref("All"),
@@ -37,7 +38,7 @@ const closest = computed(() =>
     <template v-if="closest.length && filter === 'All'"
       ><h3>Closest to unlock</h3>
       <button class="near" v-for="x in closest" @click="$emit('open', x.t)">
-        <img :src="art(x.t)" width="52" alt="" /><span
+        <img :src="art(x.t)" class="locked" width="52" height="52" alt="" /><span
           >{{ x.t[0] }}<small>{{ x.current }} · {{ x.left }} left</small
           ><progress :value="x.ratio" max="1"
         /></span></button
@@ -62,11 +63,18 @@ const closest = computed(() =>
     </div>
     <div class="collectionGrid">
       <button v-for="t in visible" :key="t[4]" @click="$emit('open', t)">
-        <img
-          :src="art(t)"
-          :alt="t[2]"
-          :class="{ locked: !d.unlocks[t[0]] }"
-        /><span>{{ t[0].split(" (")[0] }}</span><small>{{ d.unlocks[t[0]] ? "✓" : "Locked" }}</small>
+        <span class="emblem">
+          <img
+            :src="art(t)"
+            :data-award="t[4]"
+            loading="lazy"
+            decoding="async"
+            :alt="t[2]"
+            :class="{ locked: !d.unlocks[t[0]] }"
+          />
+          <LockKeyhole v-if="!d.unlocks[t[0]]" aria-label="Locked" />
+        </span>
+        <span>{{ t[0].split(" (")[0] }}</span>
       </button>
     </div>
   </section>
@@ -84,14 +92,24 @@ const closest = computed(() =>
   overflow-wrap: anywhere;
   font-size: 0.9rem;
 }
-.collectionGrid img {
+.emblem {
+  position: relative;
+  aspect-ratio: 1;
   width: 100%;
   max-width: 128px;
   display: block;
   margin: auto;
 }
-.collectionGrid small {
-  font-size: 0.73rem;
+.emblem img {
+  width: 100%;
+  display: block;
+}
+.emblem svg {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 16px;
+  height: 16px;
 }
 .collection progress {
   height: 4px;

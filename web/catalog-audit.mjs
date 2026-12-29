@@ -71,7 +71,9 @@ const entries = trophies.map(([idTitle, webDescription, tier, , id], i) => {
           "Consecutive weekly mean changes matching current phase (cut ≤ −0.1 kg, bulk ≥ +0.1 kg, maintenance within 1 kg). Single week fallback requires five days between logs.",
         rpe11: "Unique other trophies earned",
       }[kind];
-  const dedicated = ["cnt_250", "vol_1m", "wk_streak_12"].includes(id);
+  const variants = themes.filter(theme => fs.existsSync(
+    new URL(`../app/src/main/assets/achievements/${theme}/${id}.png`, import.meta.url)
+  ));
   return {
     id,
     title,
@@ -88,8 +90,8 @@ const entries = trophies.map(([idTitle, webDescription, tier, , id], i) => {
     unlock: "metric >= threshold or previously awarded",
     series: meta ? null : kind,
     functional: true,
-    artwork: dedicated ? "Custom shield" : "Tier medal fallback",
-    themedArtwork: dedicated ? themes : [],
+    artwork: variants.length ? "Custom shield" : "Tier medal fallback",
+    themedArtwork: variants,
     symbol: symbols[i],
   };
 });
@@ -111,7 +113,7 @@ Progress is the metric divided by the threshold and clamped to 0–100%. Meeting
 - Android collection progress could count itself or obsolete IDs. Web used title keys and could miss imports and edits until another unlock event. Preserve existing timestamps and backfill eligible awards without replaying notifications.
 - Android rounded volume labels to thousands, sometimes suggesting completion early. Do not use labels to evaluate eligibility.
 - Strength matching was broader on Android, especially machines and variations. The requirements do not mandate competition technique. Exercise renames or imports can change eligibility. Historical grants stay intact. Duplicate imported sessions with different identities may inflate totals.
-- All 37 fallback awards need four illustrations each. Art direction and missing paths are in ARTWORK_COVERAGE.md. Symbols below are proposals only.
+- See ARTWORK_COVERAGE.md for current theme coverage. Symbols below are design suggestions only.
 
 ` +
   entries

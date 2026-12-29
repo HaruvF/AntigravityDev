@@ -46,7 +46,10 @@ class TrainingWindowTest {
         assertNull(Cycle(start,listOf(1,0),repeat=false).at(today))
     }
     @Test fun artwork(){
-        assertEquals(12,ThemeMode.entries.flatMap { theme->specialMedals.map { emblemPath(theme.dataThemeId,it) } }.toSet().size)
+        val ids = AchievementsEngine.evaluate(emptyList(), 4).items.map { it.id }
+        val paths = ThemeMode.entries.flatMap { theme -> ids.map { emblemPath(theme.dataThemeId, it) } }
+        assertEquals(160, paths.toSet().size)
+        paths.forEach { assertTrue(it, java.io.File("src/main/assets", it).isFile) }
         assertEquals("achievements/forge/ohp_60.png",emblemPath("forge","ohp_60"))
     }
 }

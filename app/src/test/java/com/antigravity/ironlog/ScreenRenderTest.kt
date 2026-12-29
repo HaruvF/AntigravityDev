@@ -33,7 +33,7 @@ import java.time.LocalDate
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[34], application=Application::class, qualifiers="w390dp-h844dp-mdpi")
+@Config(sdk=[34], application=Application::class, qualifiers="w390dp-h2420dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenRenderTest {
     @Test fun render() {
@@ -59,17 +59,26 @@ class ScreenRenderTest {
         val collection=AchievementsEngine.evaluate(listOf(old),weeklyGoal=4,stepsToday=4230)
             .withTrophyDates(specialMedals.associateWith { now })
         val scenes=listOf("collection-forge","collection-abyss","collection-light","collection-alternate","profile","no-goals","scheduled","unscheduled","folder","active","timer","collapsed","alternate","abyss","light","large-font","small","tiers")
-        var scene by mutableStateOf("")
+        // Share one activity and Compose clock for standard and tall captures.
+        val tall = scenes.filter { it.startsWith("collection") || it in listOf("profile","light","alternate","abyss") }
+        fun height(key: String) = when {
+            key.startsWith("full-collection") -> 2420
+            key.startsWith("full-") -> 1120
+            else -> 844
+        }
+        var capture by mutableStateOf("")
         activity.setContent {
             val session by active.collectAsState()
-            key(scene) {
+            key(capture) {
+                val scene = capture.removePrefix("full-")
                 val profile=scene in listOf("profile","no-goals","alternate","abyss","light","tiers")
                 val config=android.content.res.Configuration(LocalConfiguration.current)
+                config.screenHeightDp = height(capture)
                 if(scene=="small") config.screenWidthDp=320
                 val density=Density(1f,if(scene=="large-font") 1.4f else 1f)
                 IronLogTheme(if(scene.endsWith("abyss")) ThemeMode.ABYSSAL_METAL else if(scene.endsWith("alternate")) ThemeMode.CYBERPUNK else if(scene.endsWith("light")) ThemeMode.PASTEL_POP else ThemeMode.FORGE) {
                     CompositionLocalProvider(LocalGym provides gym, LocalConfiguration provides config, LocalDensity provides density) {
-                        Surface(Modifier.width(config.screenWidthDp.dp).fillMaxHeight()) {
+                        Surface(Modifier.width(config.screenWidthDp.dp).height(config.screenHeightDp.dp)) {
                             Column(Modifier.widthIn(max=config.screenWidthDp.dp)) {
                                 CyberCompactTopBar(if(scene.startsWith("collection")) SidebarTab.ACHIEVEMENTS else if(profile) SidebarTab.PROFILE else SidebarTab.TEMPLATES,session!=null,{})
                                 if(scene.startsWith("collection")) AchievementsScreen(collection)
@@ -89,7 +98,9 @@ class ScreenRenderTest {
             }
         }
         try {
-            for(name in scenes) {
+            for(id in scenes + tall.map { "full-$it" }) {
+                val name = id.removePrefix("full-")
+                val full = id != name
                 prefs.edit().clear().apply {
                     if(name!="no-goals") listOf(120,180,220).forEachIndexed { i,v -> putString("1.kg.$i",v.toString()) }
                 }.commit()
@@ -97,10 +108,10 @@ class ScreenRenderTest {
                     listOf(40,60,100,130,110,100,90).mapIndexed { i,v -> ExerciseSetEntity(i+10L,2,if(i==6)"Hack Squat" else names[1],"LEGS",if(i==6)1 else i+1,
                         listOf(8,8,5,3,3,5,8)[i],v.toDouble(),isCompleted=i<(if(name=="collapsed")6 else 3),tags=listOf(1,1,0,0,4,0,0)[i],exerciseOrder=i/6) }) else null
                 timer.value=if(name in listOf("timer","small","large-font")) RestTimerState(120,102,true,true,12) else RestTimerState()
-                scene=name
+                capture=id
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(720))
-                if(name.startsWith("collection")){
-                    runBlocking { delay(120) }
+                if(name.startsWith("collection") || full){
+                    runBlocking { delay(if(full) 450 else 120) }
                     Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
                 }
                 val view=activity.window.decorView
@@ -113,12 +124,13 @@ class ScreenRenderTest {
                     }
                     Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
                 }
-                val bitmap=Bitmap.createBitmap(if(name=="small") 320 else view.width,view.height,Bitmap.Config.ARGB_8888)
+                val bitmap=Bitmap.createBitmap(if(name=="small") 320 else view.width,height(id),Bitmap.Config.ARGB_8888)
                 view.draw(Canvas(bitmap))
                 check(bitmap.width>=320 && bitmap.height>=600)
                 // The routine panel must appear beneath the opened folder.
                 if(name=="folder") check(bitmap.getPixel(90,550)!=bitmap.getPixel(2,550))
-                val out=File("build/phase3/native-"+activity.packageName,"$name.png")
+                val folder = if (full) "art311" else "phase3"
+                val out=File("build/$folder/native-"+activity.packageName,"$name.png")
                 out.parentFile!!.mkdirs()
                 out.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
                 bitmap.recycle()

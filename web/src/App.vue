@@ -353,6 +353,7 @@ const earned = computed(() =>
   achieved.value.filter(([n]) => d.value.unlocks[n]),
 );
 
+const titleAward = computed(() => earned.value.find(t => t[4] === d.value.titleId));
 const avatar = ref();
 async function chooseAvatar(e) {
   const file = e.target.files[0];
@@ -3272,7 +3273,7 @@ watch(page, () => window.scrollTo(0, 0));
         </form>
         <template v-if="modal === 'medals'"
           ><label v-for="([n], i) in earned"
-            ><img :src="artwork(earned[i], i)" width="38" alt="" /><input
+            ><img :src="artwork(earned[i], i)" loading="lazy" decoding="async" width="38" height="38" alt="" /><input
               type="checkbox"
               v-model="d.medals"
               :value="n"
@@ -3285,6 +3286,7 @@ watch(page, () => window.scrollTo(0, 0));
         <template v-if="modal === 'medal'"
           ><img
             :src="artwork(medal)"
+            :class="{ locked: !d.unlocks[medal[0]] }"
             style="display: block; margin: auto"
             width="152"
             alt=""
@@ -3364,7 +3366,9 @@ watch(page, () => window.scrollTo(0, 0));
             Remove photo
           </button>
           <label
-            >Athlete title<select v-model="d.titleId">
+            >Athlete title
+            <img v-if="titleAward" :src="artwork(titleAward)" width="40" height="40" alt="" />
+            <select v-model="d.titleId">
               <option value="">None</option>
               <option v-for="t in earned" :value="t[4]">{{ t[0] }}</option>
             </select></label

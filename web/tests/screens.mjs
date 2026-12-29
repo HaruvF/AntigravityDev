@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { preview } from "vite";
 import { chromium } from "playwright";
 import { initial, start, set, day, trophies } from "../src/core.js";
@@ -84,7 +84,7 @@ try {
     if (scene === "abyss") d.theme = "Abyssal Metal";
     d.name = "Demo Athlete";
     d.titleId = "cnt_250";
-    d.medals = ["wk_streak_12", "cnt_250", "vol_1m"].map(
+    d.medals = ["wk_streak_12", "cnt_250", "bench_100"].map(
       (id) => trophies.find((t) => t[4] === id)[0],
     );
     if (scene.startsWith("achievements-"))
@@ -120,7 +120,7 @@ try {
       },
     };
     for (const [t] of trophies
-      .filter((t) => ["wk_streak_12", "cnt_250", "vol_1m"].includes(t[4]))
+      .filter((t) => ["wk_streak_12", "cnt_250", "bench_100"].includes(t[4]))
       .concat(trophies)
       .slice(0, 3))
       d.unlocks[t] = now;
@@ -215,6 +215,25 @@ try {
       });
     await p.evaluate(() => document.fonts.ready);
     await p.waitForTimeout(360);
+    if (scene.startsWith("achievements")) {
+      // Force every lazily rendered row into this full-page test capture.
+      const art = await p.locator(".collectionGrid img").evaluateAll(async imgs =>
+        Promise.all(imgs.map(async img => {
+          img.loading = "eager";
+          await img.decode();
+          return [img.dataset.award, img.src, img.naturalWidth];
+        })),
+      );
+      assert.equal(new Set(art.map(([id]) => id)).size, trophies.length);
+      for (const [id, url, width] of art) {
+        const theme = d.theme.toLowerCase().replaceAll(" ", "-");
+        assert.ok([350, 512].includes(width));
+        const file = new URL(url).pathname.split("/").pop();
+        assert.ok(readFileSync("dist/assets/" + file).equals(
+          readFileSync("../app/src/main/assets/achievements/" + theme + "/" + id + ".png"),
+        ), theme + "/" + id);
+      }
+    }
     await p.screenshot({
       path: directory + "/" + scene + ".png",
       fullPage: [
@@ -263,7 +282,7 @@ try {
     if (["profile", "abyss", "alternate", "light"].includes(scene)) {
       const urls = await p
         .locator(".medals img")
-        .evaluateAll((els) => els.map((i) => i.naturalWidth === 350 && i.src));
+        .evaluateAll((els) => els.map((i) => [350, 512].includes(i.naturalWidth) && i.src));
       assert.equal(urls.length, 3);
       assert.ok(
         urls.every(
