@@ -104,6 +104,7 @@ import { duration } from "./duration.js";
 import WarmupTool from "./WarmupTool.vue";
 import PlateTool from "./PlateTool.vue";
 import { barbell } from "./loading.js";
+import SessionCard from "./SessionCard.vue";
 import Collection from "./Collection.vue";
 import catalogAwards from "../../ACHIEVEMENT_CATALOG.json";
 import Anatomy from "./Anatomy.vue";
@@ -1083,24 +1084,8 @@ function discard() {
 function repeat(w) {
   launch({ name: w.name, ex: w.ex, end:w.end, id: w.source });
 }
-async function share(w) {
-  const output = [
-    w.name + " · " + date(w.start),
-    working(w).length + " sets · " + show(volume(w)),
-    ...w.ex.map(
-      (x) =>
-        x.name + " · " + x.sets.map((s) => show(s.w) + " × " + s.r).join(", "),
-    ),
-    "RPE 11",
-  ].join("\n");
-  try {
-    if (navigator.share) await navigator.share({ text: output });
-    else {
-      await navigator.clipboard.writeText(output);
-      message("Summary copied");
-    }
-  } catch {}
-}
+const previewCard=ref(false);
+watch(summary,()=>previewCard.value=false);
 function log(l) {
   record.value = l ? { ...l, w: l.w ? weight(l.w) : "" } : { day: today.value };
   modal.value = "body";
@@ -1848,11 +1833,12 @@ watch(page, () => window.scrollTo(0, 0));
             >{{ date(summary.start) }} ·
             {{
               fmtTime(
-                Math.max(0, Math.floor((summary.end - summary.start) / 1000)),
+                Math.max(0, Math.floor((summary.end - summary.start - (summary.excludedMs||0)) / 1000)),
               )
             }}</small
           >
           <h1>{{ summary.name }}</h1>
+          <strong v-if="working(summary).some(s=>s.pr?.length)">PR · {{working(summary).find(s=>s.pr?.length).name}}</strong>
           <div class="stats">
             <div>
               <strong>{{ show(volume(summary)) }}</strong><small>Volume</small>
@@ -1867,25 +1853,26 @@ watch(page, () => window.scrollTo(0, 0));
             </div>
           </div>
         </section>
-        <p>{{ summary.notes }}</p>
+        <details><summary>Exercise breakdown</summary><p>{{ summary.notes }}</p>
         <section class="box" v-for="x of summary.ex">
           <b>{{ x.name }}</b>
           <p v-if="x.notes">{{ x.notes }}</p>
           <div class="spread line" v-for="s of x.sets">
             <span
-              >{{ show(s.w) }} × {{ s.r }} {{ s.rpe ? "@ " + s.rpe : "" }}</span
+              >{{ s.duration?fmtTime(s.duration):show(s.w)+" × "+s.r }} {{ s.rpe ? "@ " + s.rpe : "" }}</span
             ><small>{{
               names.filter((_, i) => s.t & (2 ** i)).join(" · ")
             }}</small
             ><em v-if="s.pr?.length">{{ s.pr.join(" + ") }} PR</em>
           </div>
         </section>
-        <button class="primary" v-if="!d.active" @click="repeat(summary)">
+        </details><button class="primary" v-if="!d.active" @click="repeat(summary)">
           <Repeat2 />Repeat workout
         </button>
-        <button class="secondary" @click="share(summary)">
-          <Share2 />Share summary
+        <button class="secondary" @click="previewCard=!previewCard">
+          <Share2 />{{previewCard?"Close preview":"Share summary"}}
         </button>
+        <SessionCard v-if="previewCard" :session="summary" :theme="theme" :unit="d.unit" :logo="logo"/>
         <button
           class="secondary"
           v-if="!d.active"

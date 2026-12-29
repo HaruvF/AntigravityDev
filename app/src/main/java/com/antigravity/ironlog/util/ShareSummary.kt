@@ -20,7 +20,7 @@ object ShareSummary {
                     if (set.prDelta > 0) add("+${unit.format(set.prDelta)} e1RM")
                 }
                 val weight = if (set.weightKg == 0.0) "BW" else unit.format(set.weightKg)
-                ShareRow(name, "$weight × ${set.reps}", labels.joinToString("  ·  "))
+                ShareRow(name, if(set.durationSeconds>0) StatsCalculator.formatDuration(set.durationSeconds.toLong()) else "$weight × ${set.reps}", labels.joinToString("  ·  "))
             }
         }
     }

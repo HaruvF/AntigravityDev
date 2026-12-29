@@ -1,5 +1,9 @@
 package com.antigravity.ironlog.ui.screens
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import android.content.Context
 import android.content.Intent
 import android.graphics.*
@@ -32,17 +36,39 @@ internal fun ShareCardButton(session: WorkoutWithSets, unit: WeightUnit) {
     val colors = Palette(LocalRpeThemeTokens.current.mode, scheme.background.toArgb(), scheme.surfaceContainerHigh.toArgb(),
         scheme.onSurface.toArgb(), scheme.primary.toArgb(), scheme.onSurfaceVariant.toArgb())
     val scope = rememberCoroutineScope()
-    val equipment by LocalGym.current.equipment.collectAsState()
     var busy by remember { mutableStateOf(false) }
-    OutlinedButton(enabled = !busy, onClick = {
+    var preview by remember(session){mutableStateOf(false)}
+    var full by remember(session){mutableStateOf(false)}
+    var page by remember(session){mutableIntStateOf(0)}
+    val highlights=remember(session,unit){
+        val rows=ShareSummary.rows(session,unit)
+        listOf(rows.sortedByDescending { "PR" in it.detail }.take(7))
+    }
+    val pages=if(full) ShareSummary.rows(session,unit).chunked(7).ifEmpty { listOf(emptyList()) } else highlights
+    val label=if(full) "Session" else "Highlights"
+    OutlinedButton(onClick={preview=true}) { Text("Share workout card") }
+    if(!preview) return
+    val current=page.coerceIn(pages.indices)
+    val image by produceState<Bitmap?>(null,session,colors,unit,full,current){
+        value=withContext(Dispatchers.Default){
+            renderCard(context,colors,session,unit,label,pages[current],"${current+1} / ${pages.size}")
+        }
+    }
+    AlertDialog(onDismissRequest={preview=false},text={
+        Column{
+            image?.let{Image(it.asImageBitmap(),"Workout image preview",Modifier.fillMaxWidth().weight(1f,false))}
+            Row {
+                TextButton(onClick={page=0;full=!full}){Text(if(full)"Highlights" else "All pages")}
+                if(page>0) TextButton(onClick={page--}){Text("Prev")}
+                if(current<pages.lastIndex) TextButton(onClick={page++}){Text("Next")}
+            }
+        }
+    },dismissButton={TextButton(onClick={preview=false}){Text("Close")}}, confirmButton={
+    OutlinedButton(enabled = !busy && image!=null, onClick = {
         busy = true
-        val length = equipment.cycleLength
         scope.launch {
             try {
                 val files = withContext(Dispatchers.IO) {
-                    val dao = (context.applicationContext as IronLogApplication).database.workoutDao()
-                    val label = ShareSummary.rotation(session, dao.getAllWorkoutsOnce(), length)
-                    val pages = ShareSummary.rows(session, unit).chunked(7).ifEmpty { listOf(emptyList()) }
                     val stamp = System.currentTimeMillis()
                     pages.mapIndexed { i, rows ->
                         val file = context.exportFile("RPE11-$stamp-${i+1}.png")
@@ -65,7 +91,8 @@ internal fun ShareCardButton(session: WorkoutWithSets, unit: WeightUnit) {
                 Toast.makeText(context, "Could not share workout", Toast.LENGTH_SHORT).show()
             } finally { busy = false }
         }
-    }) { Text(if (busy) "Preparing card…" else "Share workout card") }
+    }) { Text(if (busy) "Preparing card…" else "Share PNG") }
+    })
 }
 
 private fun renderCard(context: Context, palette: Palette, session: WorkoutWithSets, unit: WeightUnit,
@@ -103,6 +130,10 @@ private fun renderCard(context: Context, palette: Palette, session: WorkoutWithS
     } else {
         for (x in 600..930 step 30) canvas.drawLine(x.toFloat(),250f,x+100f,50f,paint)
     }
+    if(palette.mode.dataThemeId=="forge"){
+        paint.alpha=17
+        for(y in 56..1290 step 5) canvas.drawLine(60f,y.toFloat(),1020f,y.toFloat(),paint)
+    }
     val logo = BitmapFactory.decodeResource(context.resources,R.drawable.rpe11_logo)
     canvas.drawBitmap(logo,null,Rect(792,72,1004,284),Paint(Paint.FILTER_BITMAP_FLAG))
     val date = Instant.ofEpochMilli(session.workout.startedAtEpochMs).atZone(ZoneId.systemDefault())
@@ -117,7 +148,8 @@ private fun renderCard(context: Context, palette: Palette, session: WorkoutWithS
         text(label,x,360f,25f,296f,palette.muted)
         text(value,x,424f,50f,296f,palette.accent)
     }
-    text("TOP SETS    /    RECORDS",84f,510f,26f,910f,palette.muted)
+    val firstRecord=session.completedSets.firstOrNull { it.isPr }
+    text(if(firstRecord==null) "TOP SETS" else "PR    /    "+firstRecord.exerciseName,84f,510f,26f,910f,palette.muted)
     rows.forEachIndexed { i,row ->
         val y = 538f + i*99
         paint.color = palette.muted
