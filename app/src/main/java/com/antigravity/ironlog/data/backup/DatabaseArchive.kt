@@ -63,6 +63,8 @@ class DatabaseArchive(private val room: IronLogDatabase, private val context: Co
         require(schema in 12..db.version) { "Unsupported database schema" }
         if(schema<16) {
             data.put("training_blocks",JSONArray())
+            val rows=data.getJSONArray("exercise_sets")
+            for(i in 0 until rows.length())rows.getJSONObject(i).put("blockTarget",JSONObject.NULL)
             data.put("schema",db.version)
         }
         if (schema < 15) {
@@ -185,7 +187,7 @@ class DatabaseArchive(private val room: IronLogDatabase, private val context: Co
                     listOf("name", "type", "notnull", "pk").map { key -> col.getString(key) }
                 }.sortedBy { it.first() }
                 val columns = signature(expected).filterNot { (source.version<15 && it.first() in IronLogDatabase.additions[table].orEmpty()) || table == "exercise_sets" &&
-                    ((source.version == 12 && it.first() == "targetReps") ||
+                    ((source.version<16 && it.first()=="blockTarget") || (source.version == 12 && it.first() == "targetReps") ||
                         (source.version < 14 && it.first() == "manualTarget")) }
                 require(signature(actual) == columns) { "Incompatible $table" }
                 result.put(table, rows(source.rawQuery("SELECT * FROM $table", null)))

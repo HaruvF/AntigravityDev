@@ -8,14 +8,14 @@ import java.time.LocalDate
 import kotlin.math.*
 
 fun WorkoutEntity.programmed()=exchangeId?.startsWith("block:")==true
-fun ExerciseSetEntity.blockRest()=notes.substringAfter("Rest ","").substringBefore(" · ").substringBefore("\n").let(::restSeconds)
+fun ExerciseSetEntity.blockRest()=blockTarget?.substringAfter("Rest ","")?.substringBefore(" · ")?.substringBefore("\n")?.let(::restSeconds)
 
 object BlockCoach {
     fun advice(work:WorkoutWithSets?,unit:WeightUnit):String? {
         if(work?.workout?.programmed()!=true)return null
         val rows=work.sets.sortedWith(compareBy({it.exerciseOrder},{it.setNumber})).filter{!it.isCompleted && !it.isWarmup}
-        return rows.distinctBy{it.exerciseName to it.notes}.joinToString("\n"){s->
-            s.exerciseName+" · "+(if(s.weightKg>0)unit.format(s.weightKg)+" × " else "")+s.reps+" · "+s.notes
+        return rows.distinctBy{it.exerciseName to it.blockTarget}.joinToString("\n"){s->
+            s.exerciseName+" · "+(if(s.weightKg>0)unit.format(s.weightKg)+" × " else "")+s.reps+" · "+s.blockTarget.orEmpty()
         }.ifEmpty{"Scheduled work complete."}
     }
 
@@ -39,11 +39,11 @@ object BlockCoach {
         val load=rows.first{it.reps>0}.weightKg
         val inverse=LiftingMath.assisted(r.key)
         if(deload){
-            if(rows.any{"Deload" in it.notes} || load==0.0 || inverse)return load to r.low
+            if(rows.any{"Deload" in it.blockTarget.orEmpty()} || load==0.0 || inverse)return load to r.low
             return (load*.85/e.incrementKg).roundToInt()*e.incrementKg to r.low
         }
         val effort=r.rir.bounds().firstOrNull()
-        val hit=rows.size>=r.sets && rows.all{it.reps>=r.high && it.weightKg==load && effort!=null &&
+        val hit=rows.size==r.sets && rows.all{it.reps>=r.high && it.weightKg==load && effort!=null &&
             it.rpe!=null && 10-it.rpe>=effort && !it.missedTarget && it.tags and 32==0}
         val step=e.incrementKg
         if(hit && load>0 && step<=load*.05) {
@@ -96,14 +96,14 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
             val n=(counts[r.key]?:0)+1
             counts[r.key]=n
             ExerciseSetEntity(workoutId=0,exerciseName=r.key,muscleGroup=groups[r.key]?:extraLifts[r.key]?:"FULL_BODY",
-                setNumber=n,reps=reps,targetReps=reps,weightKg=kg,notes=note,exerciseOrder=names.getOrPut(r.key){names.size},
+                setNumber=n,reps=reps,targetReps=reps,weightKg=kg,blockTarget=note,exerciseOrder=names.getOrPut(r.key){names.size},
                 manualTarget=true,tags=r.tags)
         }
     }
 }
 fun List<ExerciseSetEntity>.drafts()=groupBy{it.exerciseName}.map{(name,g)->
     TemplateExerciseDraft(name,MuscleGroup.fromNameOrDefault(g.first().muscleGroup),setPlans=g.map{TemplateSetPlan(it.reps,it.weightKg,workTag=it.tags)},
-        notes=g.map{it.notes}.distinct().joinToString("\n"))
+        notes=g.map{it.blockTarget.orEmpty()}.distinct().joinToString("\n"))
 }
 
 suspend fun IronLogDatabase.savePlan(old:Block?,b:Block)=withTransaction{
@@ -120,7 +120,9 @@ suspend fun IronLogDatabase.savePlan(old:Block?,b:Block)=withTransaction{
         val linked=dao.linkedDays().toSet()
         require(old.plan.slots.filter{old.link(it) in linked}.all{it in b.plan.slots}){"Completed or active sessions are locked"}
     }
-    dao.writeBlock(b.record())
+    val record=b.record()
+    require(record.payload.toByteArray().size<1_500_000){"Block too large. Split it or archive and repeat."}
+    dao.writeBlock(record)
 }
 suspend fun IronLogDatabase.launchDay(b:Block,s:Slot,sets:List<ExerciseSetEntity>,standalone:Boolean)=withTransaction{
     val dao=workoutDao()

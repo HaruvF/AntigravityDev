@@ -133,7 +133,7 @@ class ArchiveRoundTripTest {
                 it.execSQL("DROP TABLE portable_data")
                 // Android's SQLite may predate DROP COLUMN. Rebuild with the original keys and indices.
                 IronLogDatabase.additions.forEach { (table,added) ->
-                    val fields=if(table=="exercise_sets") added+listOf("targetReps","manualTarget") else added
+                    val fields=if(table=="exercise_sets") added+listOf("targetReps","manualTarget","blockTarget") else added
                     val definitions=it.rawQuery("SELECT sql FROM sqlite_master WHERE tbl_name=? AND sql IS NOT NULL ORDER BY type DESC", arrayOf(table)).use { c ->
                         buildList { while(c.moveToNext()) add(c.getString(0)) }
                     }

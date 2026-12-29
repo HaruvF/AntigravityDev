@@ -23,8 +23,8 @@ fun String.numeric()=trim().replace(',','.').toDoubleOrNull()?.takeIf { it.isFin
     val low get()=reps.bounds().first().toInt()
     val high get()=reps.bounds().last().toInt()
     val tags get()=when {
-        exercise.contains("back-off",true)||role.contains("backoff",true)->4
-        exercise.contains("top ",true)||role.contains("top",true)||percent!=null && reps=="1"->2
+        exercise.contains("back-off",true)||exercise.contains("backoff",true)||role.contains("backoff",true)->4
+        exercise.contains("top ",true)||role.contains("heavy strength",true) && reps=="2"||role.contains("top",true)||percent!=null && reps=="1"->2
         else->0
     }
     val seconds get()=restSeconds(rest)
@@ -83,7 +83,7 @@ fun restSeconds(raw:String):Int? {
     fun rows(s:Slot)=source.rows.filter{it.day==s.day}
     fun day(date:LocalDate)=plan.slots.find{it.date==date.toString()}
     fun record()=BlockRecord(id,status,Json.encodeToString(this))
-    fun revise(next:Plan)=copy(plan=next,previous=previous+plan)
+    fun revise(next:Plan)=if(next==plan)this else copy(plan=next,previous=previous+plan)
     fun modify(maxes:Map<String,Max>,from:String,done:Set<String>,e:Equipment)=revise(Plan(maxes,plan.slots.map{s->
         if(s.date<from || s.locked || link(s) in done)s else s.copy(weights=s.weights+rows(s).mapNotNull{r->
             if(r.percent!=null && maxes[r.base]!=plan.maxes[r.base]) r.order to maxes.getValue(r.base).weight(r.percent,e) else null
@@ -112,11 +112,16 @@ fun restSeconds(raw:String):Int? {
     }
     fun checked():Block{
         source.checked()
+        require((paused==null || LocalDate.parse(paused).year in 1900..2300) && (status!="paused" || paused!=null))
         require(status in listOf("active","paused","draft","archived") && id.isNotBlank())
         for(p in previous+plan){
             require(p.slots.isNotEmpty() && p.slots.size<=730 && p.slots.distinctBy{it.token}.size==p.slots.size)
             require(p.slots.zipWithNext().all{it.first.date<it.second.date}){"Dates overlap. Move later or choose another day."}
-            p.slots.forEach{LocalDate.parse(it.date);require(it.day in 1..source.days && it.weights.values.all{w->w.isFinite()&&w>=0})}
+            p.slots.forEach{
+                LocalDate.parse(it.date)
+                require(it.day in 1..source.days && it.weights.values.all{w->w.isFinite()&&w in 0.0..3000.0})
+                if(status!="draft")require(rows(it).all{r->r.recovery || r.key.isNotBlank() && (r.percent==null && r.load==null || r.order in it.weights)})
+            }
             require(p.maxes.values.all{it.value in 0.01..2000.0 && it.step in 0.01..500.0 && it.unit in listOf("kg","lb")})
         }
         return this

@@ -290,7 +290,8 @@ fun WorkoutCalendarCard(
                                 val date = visibleMonth.atDay(dayNum)
                                 val iso = date.toString()
                                 val assigned = templateById[scheduledByDate[iso]?.templateId ?: rotation.at(LocalDate.parse(iso))]
-                                val planned=assigned!=null || iso in blockDates
+                                val recovery=blockDates[iso]=="Recovery" && assigned==null
+                                val planned=assigned!=null || (iso in blockDates && !recovery)
                                 val isToday = date == today
 
                                 val cellBg = when {
@@ -322,6 +323,7 @@ fun WorkoutCalendarCard(
                                             fontWeight = if (isToday || assigned != null) FontWeight.Black else FontWeight.Medium,
                                             color = if (isToday) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
                                         )
+                                        if(recovery) Text("Rest",fontSize=8.sp,lineHeight=9.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (planned) {
                                             Box(
                                                 modifier = Modifier

@@ -236,6 +236,10 @@ class IronLogViewModel(
         if(key==null || key=="blockGoal")goal.value=p.getString("blockGoal","automatic").orEmpty()
     }
     init { blockPrefs.registerOnSharedPreferenceChangeListener(goalListener) }
+    override fun onCleared(){
+        blockPrefs.unregisterOnSharedPreferenceChangeListener(goalListener)
+        super.onCleared()
+    }
     private val baseCoach = combine(
         completedWorkouts, catalogLookup, gym.equipment, weighIns,
         preferences.map { it.weightUnit to it.calorieGoalMode }.distinctUntilChanged()
@@ -710,7 +714,8 @@ class IronLogViewModel(
             ?: bodyMeasurements.value.firstOrNull()?.weightKg
             ?: 78.0
         val prefs = preferences.value
-        val blockReply=BlockCoach.advice(activeWorkout.value,preferences.value.weightUnit)
+        val asksForTraining=Regex("target|next|progress|overload|weight|reps|set|squat|bench|deadlift|workout|program|today|block|lift|session",RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val blockReply=if(asksForTraining)BlockCoach.advice(activeWorkout.value,preferences.value.weightUnit) else null
         val reply = if(blockReply!=null) CoachChatMessage(now+1,false,blockReply) else CoachChatEngine.generateReply(
             userInput = text,
             ctx = CoachChatContext(

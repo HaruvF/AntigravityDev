@@ -25,7 +25,7 @@ object WorkoutPlans {
             val index = slots[role] ?: 0
             slots[role] = index + 1
             val target = latest.getOrNull(index) ?: latest.lastOrNull()
-            row.copy(intent = null, exerciseName = name, muscleGroup = muscle, weightKg = target?.weightKg ?: 0.0,
+            row.copy(intent = null, blockTarget=null, exerciseName = name, muscleGroup = muscle, weightKg = target?.weightKg ?: 0.0,
                 reps = target?.reps ?: row.reps, targetReps = target?.reps, rpe = null, tags = role,
                 notes = "", manualTarget = false,
                 originalExercise = row.originalExercise ?: row.exerciseName,

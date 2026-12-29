@@ -131,6 +131,7 @@ abstract class IronLogDatabase : RoomDatabase() {
 
         internal val MIGRATION_15_16 = object : Migration(15,16) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercise_sets ADD COLUMN blockTarget TEXT")
                 db.execSQL("CREATE TABLE IF NOT EXISTS training_blocks (id TEXT NOT NULL PRIMARY KEY, status TEXT NOT NULL, payload TEXT NOT NULL)")
             }
         }

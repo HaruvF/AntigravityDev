@@ -67,7 +67,8 @@ data class ExerciseSetEntity(
     val targetReps: Int? = null,
     // Null means a legacy row whose edit history is unknown. Never overwrite it.
     val manualTarget: Boolean? = false,
-    val intent: String? = null
+    val intent: String? = null,
+    val blockTarget: String? = null
 ) {
     val prescription: Int? get() = targetReps?.takeIf { it > 0 } ?: reps.takeIf { it > 0 }
     val validAttempt: Boolean get() = reps > 0 || durationSeconds > 0 || tags and 32 != 0

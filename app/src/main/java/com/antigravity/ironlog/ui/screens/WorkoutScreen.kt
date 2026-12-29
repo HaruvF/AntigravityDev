@@ -2498,7 +2498,7 @@ private fun ExerciseCard(
     val badgeColor = com.antigravity.ironlog.ui.theme.liftAccent(Color(muscleGroup.accentHex))
     val (cue,saveCue)=viewPreference("cue."+exerciseName)
     val currentNote = remember(sets) {
-        sets.firstOrNull { !it.isCompleted && it.blockRest()!=null }?.notes ?: sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
+        sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
     }
     val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
     var manual by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(false) }
@@ -2639,6 +2639,9 @@ private fun ExerciseCard(
             }
             if(cue.isNotBlank())Text("Cue · $cue",Modifier.fillMaxWidth().clickable {showNoteDialog=true}.padding(vertical=7.dp),
                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
+            sets.firstOrNull{!it.isCompleted && it.blockTarget!=null}?.blockTarget?.let{
+                Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
+            }
             if (currentNote.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Surface(
@@ -2692,7 +2695,7 @@ private fun ExerciseCard(
             val refs by gym.ghosts.collectAsStateWithLifecycle()
             val next=sets.firstOrNull { !it.isCompleted }
             val nextId = if(group==null) next?.id else linkedNext?.id
-            if(next!=null && next.blockRest()==null && (hideCoach || suggestion==null) && next.weightKg>0 && !next.isWarmup){
+            if(next!=null && next.blockTarget==null && (hideCoach || suggestion==null) && next.weightKg>0 && !next.isWarmup){
                 val history by gym.history.collectAsStateWithLifecycle()
                 val workout by gym.active.collectAsStateWithLifecycle()
                 val equipment by gym.equipment.collectAsStateWithLifecycle()
