@@ -153,7 +153,7 @@ object BackupManager {
                             set.isCompleted.toString(),
                             set.rpe?.toString().orEmpty(), set.tags.toString(),
                             escapeCsv(set.supersetGroupId.orEmpty()), escapeCsv(set.notes), set.targetReps?.toString().orEmpty(),
-                            "android-${item.workout.id}-${item.workout.startedAtEpochMs}",item.workout.startedAtEpochMs.toString(),
+                            item.workout.exchangeId?.let(::escapeCsv) ?: "android-${item.workout.id}-${item.workout.startedAtEpochMs}",item.workout.startedAtEpochMs.toString(),
                             item.workout.finishedAtEpochMs?.toString().orEmpty(),set.durationSeconds.toString()
                         ).joinToString(",")
                     )

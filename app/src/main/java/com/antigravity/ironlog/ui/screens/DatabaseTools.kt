@@ -73,6 +73,7 @@ internal fun DatabaseTools(notify: (String) -> Unit, json: suspend () -> String,
             runTask { archive.restore(data); notify("Backup restored") }
         }
     }
+    archive.verification()?.let { Text(it, style=MaterialTheme.typography.bodySmall) }
     Text("Share a copy", style = MaterialTheme.typography.titleSmall)
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         for ((extension, type) in listOf("json" to "application/json", "csv" to "text/csv", "db" to "application/vnd.sqlite3")) {

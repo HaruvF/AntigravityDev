@@ -83,13 +83,14 @@ class WorkoutPlansTest {
         assertTrue(WorkoutPlans.changed(workout.copy(workout = workout.workout.copy(name = "Heavy")), template))
     }
 
-    @Test fun notesCanBeSavedAndRemovedWithoutChangingSetTargets() {
+    @Test fun sessionNotesNeverOverwriteProgramInstructions() {
         val noted = workout.copy(sets = workout.sets.map { it.copy(notes = "Pause at the bottom") })
         val saved = template.copy(exercises = listOf(exercise.copy(notes = "Pause at the bottom")))
-        assertTrue(WorkoutPlans.changed(noted, template))
-        assertEquals("Pause at the bottom", WorkoutPlans.drafts(noted).single().notes)
+        assertFalse(WorkoutPlans.changed(noted, template))
+        assertEquals("", WorkoutPlans.drafts(noted).single().notes)
+        assertEquals("Pause at the bottom", WorkoutPlans.drafts(workout, saved).single().notes)
         assertFalse(WorkoutPlans.changed(noted, saved))
-        assertTrue(WorkoutPlans.changed(workout, saved))
+        assertFalse(WorkoutPlans.changed(workout, saved))
     }
 
     @Test fun todayOnlySwapNeverWritesSubstituteTargetsToOriginal() {

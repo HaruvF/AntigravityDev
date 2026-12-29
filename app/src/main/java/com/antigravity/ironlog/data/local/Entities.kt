@@ -20,7 +20,9 @@ data class WorkoutEntity(
     val restEndsAt: Long? = null,
     val restTotal: Int = 0,
     val restPaused: Int = 0,
-    val restAnchor: Long? = null
+    val restAnchor: Long? = null,
+    val excludedMs: Long? = null,
+    val exchangeId: String? = null
 )
 
 @Entity(
@@ -60,7 +62,8 @@ data class ExerciseSetEntity(
     // Original prescription, never inferred retroactively from a mutable template.
     val targetReps: Int? = null,
     // Null means a legacy row whose edit history is unknown. Never overwrite it.
-    val manualTarget: Boolean? = false
+    val manualTarget: Boolean? = false,
+    val intent: String? = null
 ) {
     val prescription: Int? get() = targetReps?.takeIf { it > 0 } ?: reps.takeIf { it > 0 }
     val validAttempt: Boolean get() = reps > 0 || durationSeconds > 0 || tags and 32 != 0
@@ -140,6 +143,7 @@ data class TemplateExerciseEntity(
     val defaultReps: Int = 10,
     val defaultWeightKg: Double = 20.0,
     val setPlanSpec: String = "",
+    val linkGroup: String? = null,
     val notes: String = ""
 )
 

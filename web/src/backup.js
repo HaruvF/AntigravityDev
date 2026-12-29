@@ -152,7 +152,7 @@ export function restore(raw) {
   if (raw.version === 1) return validate({ ...raw, notify: false });
   valid(
     raw.schema >= 10 &&
-      raw.schema <= 14 &&
+      raw.schema <= 15 &&
       Array.isArray(raw.workouts) &&
       Array.isArray(raw.exercise_sets) &&
       Array.isArray(raw.workout_templates),
@@ -173,6 +173,10 @@ export function restore(raw) {
   const workouts = new Set(raw.workouts.map((w) => w.id));
   const templates = new Set(raw.workout_templates.map((p) => p.id));
   valid(
+    [raw.exercise_sets,raw.template_exercises||[]].every(rows=>{
+      const ids=rows.filter(x=>x.id!=null).map(x=>x.id);
+      return ids.length===new Set(ids).size;
+    }) &&
     workouts.size === raw.workouts.length &&
       templates.size === raw.workout_templates.length &&
       raw.exercise_sets.every((s) => workouts.has(s.workoutId)) &&
@@ -277,6 +281,7 @@ export function restore(raw) {
       .map((x) => ({
         name: x.exerciseName,
         notes: x.notes,
+        link:x.linkGroup,
         sets: parsePlans(x),
       })),
   }));
@@ -288,9 +293,10 @@ export function restore(raw) {
   for (const w of raw.workouts) {
     const work = {
       name: w.name,
-      id: id(),
+      id: w.exchangeId || "android-"+w.id+"-"+w.startedAtEpochMs,
       start: w.startedAtEpochMs,
       end: w.finishedAtEpochMs,
+      excludedMs:w.excludedMs||0,
       source: w.sourceTemplateId ? tid(w.sourceTemplateId) : null,
       ex: [],
       notes: w.notes,
@@ -323,6 +329,7 @@ export function restore(raw) {
         manualTarget: s.manualTarget == null ? null : !!s.manualTarget,
         completedAt: s.completedAtEpochMs,
         duration: s.durationSeconds || 0,
+        ...(s.intent ? {intent:JSON.parse(s.intent)} : {}),
         done: !!s.isCompleted,
         pr: ["e1RM", s.reps + "RM", "Volume"].filter(
           (_, i) => s.prMask & (1 << i),

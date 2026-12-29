@@ -511,7 +511,8 @@ data class TemplateExerciseDraft(
     val defaultReps: Int = 10,
     val defaultWeightKg: Double = 0.0,
     val setPlans: List<TemplateSetPlan> = emptyList(),
-    val notes: String = ""
+    val notes: String = "",
+    val linkGroup: String? = null
 ) {
     fun resolvedSetPlans(): List<TemplateSetPlan> =
         if (setPlans.isNotEmpty()) {

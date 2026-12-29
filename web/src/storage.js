@@ -8,10 +8,11 @@ let revision = 0;
 export async function read() {
   const store = (await db).transaction("log").objectStore("log");
   return new Promise((resolve, reject) => {
+    const hot = store.get("working");
     const req = store.get("current");
     req.onsuccess = () => {
-      revision = req.result?.revision || 0;
-      resolve(req.result?.data);
+      revision = hot.result?.revision ?? req.result?.revision ?? 0;
+      resolve(hot.result ? {...hot.result.data,history:req.result?.data.history||[]} : req.result?.data);
     };
     req.onerror = () => reject(req.error);
   });
@@ -21,13 +22,17 @@ export async function save(data) {
   return new Promise((resolve, reject) => {
     const tx = conn.transaction("log", "readwrite"),
       store = tx.objectStore("log");
-    const last = store.get("current");
+    const last = store.get("working");
     last.onsuccess = () => {
-      if ((last.result?.revision || 0) !== revision) {
+      if (last.result && last.result.revision !== revision) {
         tx.abort();
         return;
       }
-      store.put({ revision: revision + 1, data }, "current");
+      if (data.history) {
+        store.put({revision:revision+1,data:{history:data.history}},"current");
+        delete data.history;
+      }
+      store.put({ revision: revision + 1, data }, "working");
     };
     tx.oncomplete = () => {
       revision++;
@@ -39,4 +44,30 @@ export async function save(data) {
           Error("Another window changed the log. Reload before editing."),
       );
   });
+}
+
+export async function localBackup(){
+ const conn=await db;
+ return new Promise((resolve,reject)=>{
+  const r=conn.transaction("log").objectStore("log").get("verified");
+  r.onsuccess=()=>resolve(r.result);
+  r.onerror=()=>reject(r.error);
+ });
+}
+export async function verifyBackup(raw,restore){
+ const data=restore(JSON.parse(raw));
+ if(data.photo){const img=new Image();img.src=data.photo;await img.decode()}
+ const conn=await db;
+ return new Promise((resolve,reject)=>{
+   const tx=conn.transaction("log","readwrite"),store=tx.objectStore("log");
+   store.put(raw,"stage");
+   const check=store.get("stage");
+   check.onsuccess=()=>{
+     if(check.result!==raw){tx.abort();return}
+     store.put(check.result,"verified");
+     store.delete("stage");
+   };
+   tx.oncomplete=()=>resolve(new Date().toLocaleString());
+   tx.onabort=()=>reject(tx.error);
+ });
 }

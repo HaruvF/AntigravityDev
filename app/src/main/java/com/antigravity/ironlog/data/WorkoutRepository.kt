@@ -186,6 +186,7 @@ class WorkoutRepository(
                     defaultReps = plans.last().reps.coerceIn(1, 100),
                     defaultWeightKg = plans.maxOf { it.weightKg }.coerceAtLeast(0.0),
                     notes = ex.notes,
+                    linkGroup = ex.linkGroup,
                     setPlanSpec = com.antigravity.ironlog.util.TemplateDefaultsHelper.encodeSetPlans(plans)
                 )
             }
@@ -222,6 +223,7 @@ class WorkoutRepository(
                     defaultReps = plans.last().reps.coerceIn(1, 100),
                     defaultWeightKg = plans.maxOf { it.weightKg }.coerceAtLeast(0.0),
                     notes = ex.notes,
+                    linkGroup = ex.linkGroup,
                     setPlanSpec = com.antigravity.ironlog.util.TemplateDefaultsHelper.encodeSetPlans(plans)
                 )
             }
@@ -318,6 +320,7 @@ class WorkoutRepository(
                             weightKg = plan.weightKg,
                             tags = plan.tags,
                             notes = ex.notes,
+                            supersetGroupId = ex.linkGroup,
                             exerciseOrder = exIdx,
                             isCompleted = false
                         )
@@ -384,7 +387,7 @@ class WorkoutRepository(
 
     suspend fun finishWorkout(workout: WorkoutEntity): WorkoutWithSets {
         val now = System.currentTimeMillis()
-        val elapsedSec = ((now - workout.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
+        val elapsedSec = ((now - workout.startedAtEpochMs - (workout.excludedMs ?: 0L)) / 1000L).coerceAtLeast(1L)
         return dao.finishWorkout(workout.id, now, elapsedSec)
     }
 
@@ -522,7 +525,9 @@ class WorkoutRepository(
             val existingTimestamps = dao.getAllWorkoutStartTimestamps().toHashSet()
             val precise = "start_ms" in rawCsv.substringBefore('\n')
             val minutes = existingTimestamps.mapTo(hashSetOf()) { it / 60000 }
+            val keys = dao.getAllWorkoutsOnce().mapNotNull { it.workout.exchangeId }.toSet()
             val newWorkouts = parsed.workouts.filter {
+                if(it.workout.exchangeId in keys) return@filter false
                 if (precise) it.workout.startedAtEpochMs !in existingTimestamps
                 else it.workout.startedAtEpochMs / 60000 !in minutes
             }

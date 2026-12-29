@@ -80,6 +80,8 @@ object CsvWorkoutImporter {
         }
 
         data class WorkoutBucket(
+            val exchangeId: String?,
+            val end: Long?,
             val name: String,
             val startedAtEpochMs: Long,
             var durationSeconds: Long,
@@ -120,6 +122,7 @@ object CsvWorkoutImporter {
             val bucketKey = cell(col("session_id")).ifBlank { "$startedAtMs|$workoutName" }
             val bucket = buckets.getOrPut(bucketKey) {
                 WorkoutBucket(
+                    exchangeId=cell(col("session_id")).ifBlank { null }, end=cell(col("end_ms")).toLongOrNull(),
                     name = workoutName,
                     startedAtEpochMs = startedAtMs,
                     durationSeconds = workoutDurSec,
@@ -171,12 +174,13 @@ object CsvWorkoutImporter {
         }
 
         val workouts = buckets.values.map { b ->
-            val durationSec = b.durationSeconds.coerceAtLeast(60L)
+            val durationSec = b.durationSeconds.coerceAtLeast(if(b.end!=null) 0L else 60L)
             val entity = WorkoutEntity(
                 name = b.name,
                 notes = b.notes,
                 startedAtEpochMs = b.startedAtEpochMs,
-                finishedAtEpochMs = b.startedAtEpochMs + durationSec * 1000L,
+                exchangeId = b.exchangeId,
+                finishedAtEpochMs = b.end ?: b.startedAtEpochMs + durationSec * 1000L,
                 durationSeconds = durationSec
             )
             WorkoutWithSets(workout = entity, sets = b.sets)

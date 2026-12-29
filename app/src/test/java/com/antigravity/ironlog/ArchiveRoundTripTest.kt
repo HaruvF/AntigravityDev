@@ -132,24 +132,26 @@ class ArchiveRoundTripTest {
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use {
                 it.execSQL("DROP TABLE portable_data")
                 // Android's SQLite may predate DROP COLUMN. Rebuild with the original keys and indices.
-                val schema = it.rawQuery("SELECT sql FROM sqlite_master WHERE tbl_name='exercise_sets' AND sql IS NOT NULL ORDER BY type DESC", null).use { cursor ->
-                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                IronLogDatabase.additions.forEach { (table,added) ->
+                    val fields=if(table=="exercise_sets") added+listOf("targetReps","manualTarget") else added
+                    val definitions=it.rawQuery("SELECT sql FROM sqlite_master WHERE tbl_name=? AND sql IS NOT NULL ORDER BY type DESC", arrayOf(table)).use { c ->
+                        buildList { while(c.moveToNext()) add(c.getString(0)) }
+                    }
+                    val keep=it.rawQuery("SELECT * FROM $table LIMIT 0",null).use { c -> c.columnNames.filterNot(fields::contains).joinToString() }
+                    it.execSQL("CREATE TEMP TABLE saved AS SELECT $keep FROM $table")
+                    it.execSQL("DROP TABLE $table")
+                    it.execSQL(fields.fold(definitions.first()){ sql,f -> sql.replace(", `$f` TEXT","").replace(", `$f` INTEGER","") })
+                    it.execSQL("INSERT INTO $table ($keep) SELECT * FROM saved")
+                    it.execSQL("DROP TABLE saved")
+                    definitions.drop(1).forEach { sql -> it.execSQL(sql) }
                 }
-                val columns = it.rawQuery("SELECT * FROM exercise_sets LIMIT 0", null).use { cursor ->
-                    cursor.columnNames.filterNot { name -> name == "targetReps" || name == "manualTarget" }.joinToString()
-                }
-                it.execSQL("ALTER TABLE exercise_sets RENAME TO source_sets")
-                it.execSQL(schema.first().replace(", `targetReps` INTEGER", "").replace(", `manualTarget` INTEGER", ""))
-                it.execSQL("INSERT INTO exercise_sets ($columns) SELECT $columns FROM source_sets")
-                it.execSQL("DROP TABLE source_sets")
-                schema.drop(1).forEach { sql -> it.execSQL(sql) }
                 it.version = 12
             }
             archive.restore(archive.validate(file))
             assertNull(dao.findSet(second)!!.targetReps)
             assertEquals(2,dao.getAllWorkoutsOnce().size)
             val migrated = Room.databaseBuilder(context, IronLogDatabase::class.java, "upgrade-test")
-                .createFromFile(file).addMigrations(IronLogDatabase.MIGRATION_12_13, IronLogDatabase.MIGRATION_13_14)
+                .createFromFile(file).addMigrations(IronLogDatabase.MIGRATION_12_13, IronLogDatabase.MIGRATION_13_14, IronLogDatabase.MIGRATION_14_15)
                 .allowMainThreadQueries().build()
             try {
                 assertNull(migrated.workoutDao().findSet(second)!!.targetReps)

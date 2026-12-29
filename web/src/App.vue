@@ -72,7 +72,22 @@ import {
   clearEx,
   templateEx,
 } from "./core";
-import { save } from "./storage";
+import { save, verifyBackup, localBackup } from "./storage";
+const verified=ref(localStorage.getItem("lastVerified")||"");
+async function checkpoint(){
+ try {
+   const stamp=await verifyBackup(backup(d.value),restore);
+   verified.value="Verified local backup · "+stamp;
+   localStorage.setItem("lastVerified",verified.value);
+ } catch {verified.value="Verification failed. Previous local backup retained.";message(verified.value)}
+}
+async function exportVerified(){
+ const data=await localBackup();
+ if(!data)return message("No verified backup yet.");
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+ link.download="RPE11-verified.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+}
 import { backup, restore, csv } from "./backup";
 import catalog from "./catalog.json";
 import presets from "./presets.json";
@@ -95,6 +110,16 @@ import Anatomy from "./Anatomy.vue";
 const props = defineProps(["saved"]);
 const d = ref(props.saved || initial(copy(presets)));
 refreshRecords(d.value);
+const lifetime = computed(()=>{
+ const index=new Map(),exact=new Map();
+ refreshRecords({history:d.value.history, formula:d.value.formula},index,exact);
+ return {index,exact};
+});
+function rateActive(){
+ const state=d.value;
+ if(state.active && state.history[0]?.start>state.active.start) return refreshRecords(state);
+ refreshRecords({active:state.active,history:[],formula:state.formula},structuredClone(lifetime.value.index));
+}
 watch(
   () => d.value.formula,
   () => refreshRecords(d.value),
@@ -443,10 +468,20 @@ const last = computed(() => {
     for (const x of w.ex) if (!m.has(x.name)) m.set(x.name, x);
   return m;
 });
+const priorSessions=computed(()=>{
+ const byName=new Map();
+ for(const session of d.value.history) for(const ex of session.ex){
+   const k=ex.name.trim().toLowerCase();
+   if(!byName.has(k)) byName.set(k,[]);
+   const list=byName.get(k);
+   if(list.length<32) list.push({ex:[ex]});
+ }
+ return byName;
+});
 const comparisons = computed(
   () =>
     new Map(
-      (workout.value?.ex || []).map((x) => [x, references(d.value.history, x)]),
+      (workout.value?.ex || []).map((x) => [x, references(priorSessions.value.get(x.name.trim().toLowerCase())||[], x)]),
     ),
 );
 const prior = (x, i) => comparisons.value.get(x)?.[i];
@@ -559,10 +594,14 @@ const message = (() => {
   };
 })();
 let queue = Promise.resolve();
+const historyVersion=ref(0);
+watch(()=>d.value.history,()=>historyVersion.value++,{deep:true});
+let persisted=0;
 watch(
-  d,
-  () => {
-    const snapshot = copy(d.value);
+  ()=>{const {history,...state}=d.value;return [historyVersion.value,state]},
+  ([version,state]) => {
+    const snapshot = copy(version!==persisted?d.value:state);
+    persisted=version;
     saving.value = true;
     queue = queue
       .then(() => save(snapshot))
@@ -806,7 +845,7 @@ function toggleTag(bit) {
     s.t = (s.t & ~71) | (previous === bit ? 0 : bit === 64 ? 68 : bit);
   } else s.t ^= bit;
   if (!s.done && bit === 2 && s.t & 2 && !s.r) s.r = 5;
-  if (s.done) refreshRecords(d.value);
+  if (s.done) rateActive();
 }
 function update(s, k, v) {
   s.t &= ~128;
@@ -955,7 +994,7 @@ function complete(x, s, i) {
   if (s.done) {
     s.done = false;
     delete s.completedAt;
-    refreshRecords(d.value);
+    rateActive();
     rest(0);
     return;
   }
@@ -965,7 +1004,7 @@ function complete(x, s, i) {
   s.done = true;
   s.completedAt = Date.now();
   s.pr = [];
-  refreshRecords(d.value);
+  rateActive();
   cue(s.pr.length ? "pr" : x.sets.every((v) => v.done) ? "complete" : "set");
 
   if (
@@ -1024,6 +1063,7 @@ function commit(mode) {
   recovery.value = balance.value.recovery;
   d.value.active = null;
   summary.value = result;
+  nextTick(checkpoint);
   fresh.value = unlock(d.value, stats.value);
   modal.value = "";
   page.value = "summary";
@@ -1380,7 +1420,7 @@ const repHints = computed(
     new Map(
       (active.value ? d.value.active.ex : []).map((x) => [
         x,
-        x.hideCoach || !currentTarget(x) ? repTarget(d.value, x) : null,
+        x.hideCoach || !currentTarget(x) ? repTarget(d.value, x, lifetime.value) : null,
       ]),
     ),
 );
@@ -1618,6 +1658,7 @@ watch(page, () => window.scrollTo(0, 0));
           </p>
         </section>
         <h2>Data & backup</h2>
+        <button v-if="verified" class="secondary" @click="exportVerified">{{verified}} · Download</button>
         <section class="box stack">
           <p>
             Stored on this device. Export regularly and before clearing website

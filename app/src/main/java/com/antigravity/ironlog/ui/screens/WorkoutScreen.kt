@@ -1032,6 +1032,7 @@ private fun TemplateEditorDialog(
                                 defaultReps = decoded.last().reps,
                                 defaultWeightKg = decoded.maxOf { it.weightKg },
                                 notes = ex.notes,
+                                linkGroup = ex.linkGroup,
                                 setPlans = decoded
                             )
                         )
@@ -2102,7 +2103,7 @@ private fun ActiveWorkoutContent(
                     ) {
                         LiveElapsedMetricPill(
                             workoutId = activeWorkout.workout.id,
-                            startedAtEpochMs = activeWorkout.workout.startedAtEpochMs,
+                            startedAtEpochMs = activeWorkout.workout.startedAtEpochMs + (activeWorkout.workout.excludedMs ?: 0L),
                             modifier = Modifier.weight(1f)
                         )
                         SessionMetricPill(

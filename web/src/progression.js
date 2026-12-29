@@ -423,17 +423,17 @@ export function applyRecommendation(w, x, t) {
   return true;
 }
 
-export function repTarget(d, x) {
+export function repTarget(d, x, cache) {
   const s = x.sets.find((s) => !s.done);
   if (!s || s.rpe != null || s.t & 101 || !(s.w > 0) || assisted(x.name))
     return;
   const notes = [d.active.notes, x.notes].join(" ");
   if (special.test(notes) || /\b(rpe|rir)\b/i.test(notes)) return;
   const range = repRange(notes),
-    index = new Map(),
+    index = cache ? structuredClone(cache.index) : new Map(),
     name = key(x.name);
-  let best = 0;
-  for (const w of [...d.history]
+  let best = cache?.exact.get(JSON.stringify([x.name,s.t&24,s.w])) || 0;
+  for (const w of [...(cache ? [] : d.history)]
     .sort((a, b) => a.start - b.start)
     .concat(d.active)) {
     for (const row of working(w)

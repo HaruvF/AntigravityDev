@@ -14,7 +14,15 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     private val notify: (String) -> Unit) {
     private val dao = db.workoutDao()
     val equipment = dao.equipment().map { it ?: Equipment() }.stateIn(scope, SharingStarted.Eagerly, Equipment())
-    val ghosts = combine(active, history) { current, previous ->
+    private val latestRoles = history.map { sessions ->
+        val seen=mutableSetOf<Pair<String,Int>>()
+        sessions.sortedByDescending { it.workout.finishedAtEpochMs }.mapNotNull { session ->
+            val rows=session.sets.filter { it.isCompleted }.groupBy { it.exerciseName.trim().lowercase() to (it.tags and LiftingMath.COMPARISON) }
+                .filterKeys { seen.add(it) }.values.flatten()
+            if(rows.isEmpty()) null else session.copy(sets=rows)
+        }
+    }.flowOn(Dispatchers.Default)
+    val ghosts = combine(active, latestRoles) { current, previous ->
         current?.let { LiftingMath.references(it, previous) }.orEmpty()
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
 

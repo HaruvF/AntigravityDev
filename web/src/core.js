@@ -279,8 +279,7 @@ export function records(s, prior, formula) {
   for (const p of prior) if (p !== s) observe(index, p, formula);
   return observe(index, s, formula);
 }
-export function refreshRecords(d) {
-  const index = new Map();
+export function refreshRecords(d, index = new Map(), exact = null) {
   const sessions = [...(d.active ? [d.active] : []), ...d.history]
     .reverse()
     .sort((a, b) => a.start - b.start);
@@ -290,6 +289,11 @@ export function refreshRecords(d) {
       (a, b) => (a.s.completedAt ?? Infinity) - (b.s.completedAt ?? Infinity),
     );
     for (const { s, name } of rows) {
+      const prev=index.get(key(name)+"|"+(s.t&24))?.lastLoad;
+      if(exact && s.done && max({...s,name},d.formula) && s.w<=500 && s.r<=100 && (!prev||s.w-prev<=100)){
+        const id=JSON.stringify([name,s.t&24,s.w]);
+        exact.set(id, Math.max(s.r, exact.get(id)||0));
+      }
       const badges = s.done ? observe(index, { ...s, name }, d.formula) : [];
       if (
         s.pr?.join("|") !== badges.join("|") &&

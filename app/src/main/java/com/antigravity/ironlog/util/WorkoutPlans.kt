@@ -66,10 +66,10 @@ object WorkoutPlans {
                 val targets = TemplateDefaultsHelper.decodeSetPlans(original.setPlanSpec, original.defaultSets,
                     original.defaultReps, original.defaultWeightKg)
                 draft(original.exerciseName, MuscleGroup.fromNameOrDefault(original.muscleGroup), targets)
-                    .copy(notes = original.notes)
+                    .copy(notes = original.notes, linkGroup = original.linkGroup)
             } else {
                 draft(first.exerciseName, MuscleGroup.fromNameOrDefault(first.muscleGroup), plans(rows))
-                    .copy(notes = source?.exercises?.firstOrNull { it.exerciseName == first.exerciseName }?.notes.orEmpty())
+                    .copy(linkGroup = first.supersetGroupId, notes = source?.exercises?.firstOrNull { it.exerciseName == first.exerciseName }?.notes.orEmpty())
             }
         }
 
@@ -81,7 +81,7 @@ object WorkoutPlans {
         return actual.size != targets.size || actual.indices.any { i ->
             val target = targets[i]
             val row = actual[i]
-            row.name != target.exerciseName || row.notes != target.notes ||
+            row.linkGroup != target.linkGroup || row.name != target.exerciseName || row.notes != target.notes ||
                 row.muscleGroup != MuscleGroup.fromNameOrDefault(target.muscleGroup) ||
                 row.setPlans != TemplateDefaultsHelper.decodeSetPlans(
                     target.setPlanSpec, target.defaultSets, target.defaultReps, target.defaultWeightKg

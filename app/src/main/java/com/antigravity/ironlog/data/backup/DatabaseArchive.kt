@@ -15,7 +15,9 @@ import org.json.JSONObject
 import java.io.File
 
 /** Copies logical rows so WAL contents are included and the live Room connection stays open. */
-class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
+class DatabaseArchive(private val room: IronLogDatabase, private val context: Context) {
+    private val status = context.getSharedPreferences("backup_check",0)
+    fun verification() = status.getString("latest",null)
     private val personal = PersonalArchive(context)
     private companion object { val lock = Mutex() }
 
@@ -57,6 +59,13 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
     private fun upgrade(data: JSONObject): JSONObject {
         val schema = data.getInt("schema")
         require(schema in 12..db.version) { "Unsupported database schema" }
+        if (schema < 15) {
+            IronLogDatabase.additions.forEach { (table, fields) ->
+                val records = data.getJSONArray(table)
+                for (i in 0 until records.length()) fields.forEach { records.getJSONObject(i).put(it,JSONObject.NULL) }
+            }
+            data.put("schema",db.version)
+        }
         if (schema < 14) {
             val sets = data.getJSONArray("exercise_sets")
             for (i in 0 until sets.length()) {
@@ -103,8 +112,7 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
         }
     }
 
-    suspend fun exportDb(file: File) = withContext(Dispatchers.IO) {
-        val data = snapshot()
+    private fun writeCopy(file: File, data: JSONObject) {
         SQLiteDatabase.openOrCreateDatabase(file, null).use { target ->
             target.beginTransaction()
             try {
@@ -112,12 +120,41 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
                     while (it.moveToNext()) if (it.getString(0) in tables) target.execSQL(it.getString(1))
                 }
                 insert(data) { sql, values -> target.execSQL(sql, values) }
-                target.execSQL("CREATE TABLE portable_data (payload TEXT NOT NULL)")
-                target.execSQL("INSERT INTO portable_data VALUES (?)", arrayOf(data.getJSONObject("personal").toString()))
+                if (data.has("personal")) target.execSQL("CREATE TABLE portable_data (payload TEXT NOT NULL)")
+                if (data.has("personal")) target.execSQL("INSERT INTO portable_data VALUES (?)", arrayOf(data.getJSONObject("personal").toString()))
                 target.version = db.version
                 target.setTransactionSuccessful()
             } finally { target.endTransaction() }
         }
+    }
+
+    private fun checkMedia(data: JSONObject) {
+        val info=data.optJSONObject("personal") ?: return
+        if (!info.isNull("photo")) {
+            val bytes=android.util.Base64.decode(info.getString("photo"),android.util.Base64.DEFAULT)
+            val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+            require(bounds.outWidth in 1..4096 && bounds.outHeight in 1..4096)
+            requireNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize=8 })).recycle()
+        }
+    }
+
+    private suspend fun verifyCopy(file: File, data: JSONObject) {
+        writeCopy(file,data)
+        val copy=validate(file)
+        for (table in tables) require(copy.getJSONArray(table).length()==data.getJSONArray(table).length())
+        val sessions=copy.getJSONArray("workouts")
+        require((0 until sessions.length()).count { sessions.getJSONObject(it).isNull("finishedAtEpochMs") }<=1)
+        checkMedia(copy)
+    }
+
+    suspend fun exportDb(file: File) = withContext(Dispatchers.IO) {
+        val tmp=File.createTempFile("check",".sqlite",file.parentFile)
+        try {
+            verifyCopy(tmp,snapshot())
+            check(tmp.renameTo(file))
+        } finally { tmp.delete() }
     }
 
     suspend fun validate(file: File): JSONObject = withContext(Dispatchers.IO) {
@@ -132,7 +169,7 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
                     val col = info.getJSONObject(it)
                     listOf("name", "type", "notnull", "pk").map { key -> col.getString(key) }
                 }.sortedBy { it.first() }
-                val columns = signature(expected).filterNot { table == "exercise_sets" &&
+                val columns = signature(expected).filterNot { (source.version<15 && it.first() in IronLogDatabase.additions[table].orEmpty()) || table == "exercise_sets" &&
                     ((source.version == 12 && it.first() == "targetReps") ||
                         (source.version < 14 && it.first() == "manualTarget")) }
                 require(signature(actual) == columns) { "Incompatible $table" }
@@ -153,6 +190,8 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
         lock.withLock {
             val data = upgrade(raw)
             validateSettings(data)
+            val stage=File.createTempFile("restore",".sqlite",context.cacheDir)
+            try { verifyCopy(stage,data) } finally { stage.delete() }
             val incoming = data.optJSONObject("personal")
             val before = if (incoming != null) personal.snapshot() else null
             var touched = false
@@ -182,10 +221,20 @@ class DatabaseArchive(private val room: IronLogDatabase, context: Context) {
         folder.mkdirs()
         val tmp = File.createTempFile("snapshot", ".tmp", folder)
         try {
-            tmp.writeText(snapshot().toString())
+            val data=snapshot()
+            val payload=data.toString()
+            tmp.writeText(payload)
+            val read=tmp.readText()
+            check(read==payload)
+            val checkFile=File.createTempFile("verify",".sqlite",folder)
+            try { verifyCopy(checkFile,JSONObject(read)) } finally { checkFile.delete() }
             check(tmp.renameTo(File(folder, "workout-${System.currentTimeMillis()}.json")))
+            status.edit().putString("latest","Verified local backup · "+java.time.LocalDate.now()).apply()
             folder.listFiles().orEmpty().filter { it.extension == "json" }
                 .sortedByDescending { it.name }.drop(5).forEach { it.delete() }
+        } catch(failure:Exception) {
+            status.edit().putString("latest","Backup failed · previous copies retained").apply()
+            throw failure
         } finally { tmp.delete() }
     }
 }
