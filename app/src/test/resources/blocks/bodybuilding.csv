@@ -1,0 +1,203 @@
+day,stage,session,order,exercise,role,sets,reps,base,percent,rir,rest,cue
+1,1,Push A (Upper Chest / Tri),1,Incline Smith Machine Press (30°),hypertrophy,3,6-8,,,3,2.5–3 min,Controlled 2–3s lower; pause lightly on upper chest
+1,1,Push A (Upper Chest / Tri),2,Flat Dumbbell Press (or Converging Press),hypertrophy,3,8-10,,,3,2–2.5 min,Deep pec stretch at bottom; keep shoulder blades pinned
+1,1,Push A (Upper Chest / Tri),3,Seated Cable Fly or Pec Deck,hypertrophy,3,12-15,,,3,1.5 min,Slight bend in elbows; stretch wide then squeeze across
+1,1,Push A (Upper Chest / Tri),4,Machine Shoulder Press (Slight Incline),hypertrophy,3,8-10,,,3,2 min,Elbows slightly forward (scapular plane) for joint comfort
+1,1,Push A (Upper Chest / Tri),5,Behind-the-Back Cable Lateral Raise,hypertrophy,4,12-15,,,3,1–1.5 min,Wrist-height cable; sweep outward with zero torso swing
+1,1,Push A (Upper Chest / Tri),6,Overhead Cable Tricep Extension,hypertrophy,3,10-12,,,3,1.5 min,Full elbow flexion behind head to bias long head
+2,1,Pull A (Back Width / Bi),1,Weighted or Assisted Pull-Ups,hypertrophy,3,6-10,,,3,2.5–3 min,Full dead-hang stretch at top; drive elbows to ribs
+2,1,Pull A (Back Width / Bi),2,Chest-Supported T-Bar or Machine Row,hypertrophy,3,8-10,,,3,2–2.5 min,Zero low-back load; protract fully then pull shoulder blades back
+2,1,Pull A (Back Width / Bi),3,Neutral-Grip Lat Pulldown,hypertrophy,3,10-12,,,3,2 min,Keep torso upright; pull handles toward upper chest
+2,1,Pull A (Back Width / Bi),4,Reverse Pec Deck / Rear Delt Fly,hypertrophy,4,12-15,,,3,1–1.5 min,Push handles out wide rather than pinching traps
+2,1,Pull A (Back Width / Bi),5,Incline Dumbbell Curl (45° Bench),hypertrophy,3,10-12,,,3,1.5 min,Elbows stay behind torso for deep long-head stretch
+2,1,Pull A (Back Width / Bi),6,Dumbbell Hammer Curl,hypertrophy,3,10-12,,,3,1.5 min,Neutral grip; control eccentric for brachialis/forearms
+3,1,Legs A (Quad Focus),1,Hack Squat (Deep Knee Flexion),hypertrophy,3,6-8,,,3,3 min,Feet lower on sled; 3s controlled descent to full depth
+3,1,Legs A (Quad Focus),2,Leg Press (Low/Narrow Stance),hypertrophy,3,8-10,,,3,2.5–3 min,Keep lower back glued to pad; maximize knee travel
+3,1,Legs A (Quad Focus),3,Seated Leg Curl,hypertrophy,4,10-12,,,3,1.5–2 min,Lock lap pad tight; superior lengthened hamstring stimulus
+3,1,Legs A (Quad Focus),4,Seated Leg Extension,hypertrophy,3,12-15,,,3,1.5 min,Seat back far for rec-fem stretch; 1s squeeze at top
+3,1,Legs A (Quad Focus),5,Hip Adductor Machine,hypertrophy,3,10-12,,,3,1.5 min,Slow eccentric into full inner-thigh stretch; builds leg sweep
+3,1,Legs A (Quad Focus),6,Kneeling Cable Crunch,hypertrophy,3,12-15,,,3,1–1.5 min,Flex spine (ribs toward pelvis) — do not hinge at hips
+4,1,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+5,1,Push B (Mid Chest / Delts),1,Converging Machine Chest Press,hypertrophy,3,8-10,,,3,2.5 min,Max stability to push close to failure safely
+5,1,Push B (Mid Chest / Delts),2,Incline Dumbbell Press (30° Bench),hypertrophy,3,8-10,,,3,2 min,Deep stretch at bottom; smooth arc without clanging DBs
+5,1,Push B (Mid Chest / Delts),3,Weighted Chest Dips (or Machine Dip),hypertrophy,3,8-12,,,3,2 min,Slight forward torso lean; stretch lower/outer pecs
+5,1,Push B (Mid Chest / Delts),4,Dumbbell Lateral Raise,hypertrophy,4,12-15,,,3,1–1.5 min,Lead with elbows in scapular plane; control lowering
+5,1,Push B (Mid Chest / Delts),5,Cable Tricep Pushdown (Straight/V-Bar),hypertrophy,3,10-12,,,3,1.5 min,Pin elbows to ribs; full lockout squeeze each rep
+5,1,Push B (Mid Chest / Delts),6,Single-Arm Cable Overhead Extension,hypertrophy,3,12-15,,,3,1.5 min,Match weaker arm first to balance left/right mass
+6,1,Pull B (Upper Back / Bi),1,Chest-Supported Machine Row (Wide),hypertrophy,3,8-10,,,3,2.5 min,Elbows ~60° flared to smash mid-traps & rhomboids
+6,1,Pull B (Upper Back / Bi),2,Single-Arm Cable Pulldown / DB Row,hypertrophy,3,8-10,,,3,2 min,Drive elbow down toward hip pocket to isolate lats
+6,1,Pull B (Upper Back / Bi),3,Straight-Arm Cable Lat Pullover,hypertrophy,3,12-15,,,3,1.5 min,Slight hinge; huge lat stretch overhead with zero bicep fatigue
+6,1,Pull B (Upper Back / Bi),4,Cable Rear Delt Cross / Face Pull,hypertrophy,3,12-15,,,3,1–1.5 min,High tension in shortened position for 3D rear delts
+6,1,Pull B (Upper Back / Bi),5,Preacher Curl (Machine or EZ-Bar),hypertrophy,3,8-10,,,3,1.5 min,Strict stretch near bottom without snapping elbows
+6,1,Pull B (Upper Back / Bi),6,Behind-the-Back Cable Curl,hypertrophy,3,12-15,,,3,1.5 min,Constant cable tension in lengthened bicep position
+7,1,Legs B (Posterior / Glute),1,Dumbbell RDL (or Smith Machine RDL),hypertrophy,3,8-10,,,3,2.5–3 min,Soft knees; push hips straight back until max ham stretch
+7,1,Legs B (Posterior / Glute),2,Lying Leg Curl,hypertrophy,3,10-12,,,3,1.5–2 min,Keep hips pressed flat into bench; zero hip lift
+7,1,Legs B (Posterior / Glute),3,Pendulum Squat or Bulgarian Split Squat,hypertrophy,3,8-10,,,3,2.5 min,Deep quad stretch + unilateral balance without heavy spine load
+7,1,Legs B (Posterior / Glute),4,45° Back Extension (Glute/Ham Bias),hypertrophy,3,10-12,,,3,1.5–2 min,"Pad at hip crease; slight upper-back round, squeeze glutes"
+7,1,Legs B (Posterior / Glute),5,Seated Leg Extension,hypertrophy,3,12-15,,,3,1.5 min,Controlled tempo; chase quad pump and knee tendon health
+7,1,Legs B (Posterior / Glute),6,Hanging Leg Raises (or Captain's Chair),hypertrophy,3,10-15,,,3,1.5 min,Curl pelvis upward at top to load rectus abdominis
+8,2,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+9,2,Push A (Upper Chest / Tri),1,Incline Smith Machine Press (30°),hypertrophy,3,6-8,,,2,2.5–3 min,Controlled 2–3s lower; pause lightly on upper chest
+9,2,Push A (Upper Chest / Tri),2,Flat Dumbbell Press (or Converging Press),hypertrophy,3,8-10,,,2,2–2.5 min,Deep pec stretch at bottom; keep shoulder blades pinned
+9,2,Push A (Upper Chest / Tri),3,Seated Cable Fly or Pec Deck,hypertrophy,3,12-15,,,2,1.5 min,Slight bend in elbows; stretch wide then squeeze across
+9,2,Push A (Upper Chest / Tri),4,Machine Shoulder Press (Slight Incline),hypertrophy,3,8-10,,,2,2 min,Elbows slightly forward (scapular plane) for joint comfort
+9,2,Push A (Upper Chest / Tri),5,Behind-the-Back Cable Lateral Raise,hypertrophy,4,12-15,,,2,1–1.5 min,Wrist-height cable; sweep outward with zero torso swing
+9,2,Push A (Upper Chest / Tri),6,Overhead Cable Tricep Extension,hypertrophy,3,10-12,,,2,1.5 min,Full elbow flexion behind head to bias long head
+10,2,Pull A (Back Width / Bi),1,Weighted or Assisted Pull-Ups,hypertrophy,3,6-10,,,2,2.5–3 min,Full dead-hang stretch at top; drive elbows to ribs
+10,2,Pull A (Back Width / Bi),2,Chest-Supported T-Bar or Machine Row,hypertrophy,3,8-10,,,2,2–2.5 min,Zero low-back load; protract fully then pull shoulder blades back
+10,2,Pull A (Back Width / Bi),3,Neutral-Grip Lat Pulldown,hypertrophy,3,10-12,,,2,2 min,Keep torso upright; pull handles toward upper chest
+10,2,Pull A (Back Width / Bi),4,Reverse Pec Deck / Rear Delt Fly,hypertrophy,4,12-15,,,2,1–1.5 min,Push handles out wide rather than pinching traps
+10,2,Pull A (Back Width / Bi),5,Incline Dumbbell Curl (45° Bench),hypertrophy,3,10-12,,,2,1.5 min,Elbows stay behind torso for deep long-head stretch
+10,2,Pull A (Back Width / Bi),6,Dumbbell Hammer Curl,hypertrophy,3,10-12,,,2,1.5 min,Neutral grip; control eccentric for brachialis/forearms
+11,2,Legs A (Quad Focus),1,Hack Squat (Deep Knee Flexion),hypertrophy,3,6-8,,,2,3 min,Feet lower on sled; 3s controlled descent to full depth
+11,2,Legs A (Quad Focus),2,Leg Press (Low/Narrow Stance),hypertrophy,3,8-10,,,2,2.5–3 min,Keep lower back glued to pad; maximize knee travel
+11,2,Legs A (Quad Focus),3,Seated Leg Curl,hypertrophy,4,10-12,,,2,1.5–2 min,Lock lap pad tight; superior lengthened hamstring stimulus
+11,2,Legs A (Quad Focus),4,Seated Leg Extension,hypertrophy,3,12-15,,,2,1.5 min,Seat back far for rec-fem stretch; 1s squeeze at top
+11,2,Legs A (Quad Focus),5,Hip Adductor Machine,hypertrophy,3,10-12,,,2,1.5 min,Slow eccentric into full inner-thigh stretch; builds leg sweep
+11,2,Legs A (Quad Focus),6,Kneeling Cable Crunch,hypertrophy,3,12-15,,,2,1–1.5 min,Flex spine (ribs toward pelvis) — do not hinge at hips
+12,2,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+13,2,Push B (Mid Chest / Delts),1,Converging Machine Chest Press,hypertrophy,3,8-10,,,2,2.5 min,Max stability to push close to failure safely
+13,2,Push B (Mid Chest / Delts),2,Incline Dumbbell Press (30° Bench),hypertrophy,3,8-10,,,2,2 min,Deep stretch at bottom; smooth arc without clanging DBs
+13,2,Push B (Mid Chest / Delts),3,Weighted Chest Dips (or Machine Dip),hypertrophy,3,8-12,,,2,2 min,Slight forward torso lean; stretch lower/outer pecs
+13,2,Push B (Mid Chest / Delts),4,Dumbbell Lateral Raise,hypertrophy,4,12-15,,,2,1–1.5 min,Lead with elbows in scapular plane; control lowering
+13,2,Push B (Mid Chest / Delts),5,Cable Tricep Pushdown (Straight/V-Bar),hypertrophy,3,10-12,,,2,1.5 min,Pin elbows to ribs; full lockout squeeze each rep
+13,2,Push B (Mid Chest / Delts),6,Single-Arm Cable Overhead Extension,hypertrophy,3,12-15,,,2,1.5 min,Match weaker arm first to balance left/right mass
+14,2,Pull B (Upper Back / Bi),1,Chest-Supported Machine Row (Wide),hypertrophy,3,8-10,,,2,2.5 min,Elbows ~60° flared to smash mid-traps & rhomboids
+14,2,Pull B (Upper Back / Bi),2,Single-Arm Cable Pulldown / DB Row,hypertrophy,3,8-10,,,2,2 min,Drive elbow down toward hip pocket to isolate lats
+14,2,Pull B (Upper Back / Bi),3,Straight-Arm Cable Lat Pullover,hypertrophy,3,12-15,,,2,1.5 min,Slight hinge; huge lat stretch overhead with zero bicep fatigue
+14,2,Pull B (Upper Back / Bi),4,Cable Rear Delt Cross / Face Pull,hypertrophy,3,12-15,,,2,1–1.5 min,High tension in shortened position for 3D rear delts
+14,2,Pull B (Upper Back / Bi),5,Preacher Curl (Machine or EZ-Bar),hypertrophy,3,8-10,,,2,1.5 min,Strict stretch near bottom without snapping elbows
+14,2,Pull B (Upper Back / Bi),6,Behind-the-Back Cable Curl,hypertrophy,3,12-15,,,2,1.5 min,Constant cable tension in lengthened bicep position
+15,3,Legs B (Posterior / Glute),1,Dumbbell RDL (or Smith Machine RDL),hypertrophy,4,8-10,,,1-2,2.5–3 min,Soft knees; push hips straight back until max ham stretch
+15,3,Legs B (Posterior / Glute),2,Lying Leg Curl,hypertrophy,3,10-12,,,1-2,1.5–2 min,Keep hips pressed flat into bench; zero hip lift
+15,3,Legs B (Posterior / Glute),3,Pendulum Squat or Bulgarian Split Squat,hypertrophy,3,8-10,,,1-2,2.5 min,Deep quad stretch + unilateral balance without heavy spine load
+15,3,Legs B (Posterior / Glute),4,45° Back Extension (Glute/Ham Bias),hypertrophy,3,10-12,,,1-2,1.5–2 min,"Pad at hip crease; slight upper-back round, squeeze glutes"
+15,3,Legs B (Posterior / Glute),5,Seated Leg Extension,hypertrophy,3,12-15,,,1-2,1.5 min,Controlled tempo; chase quad pump and knee tendon health
+15,3,Legs B (Posterior / Glute),6,Hanging Leg Raises (or Captain's Chair),hypertrophy,3,10-15,,,1-2,1.5 min,Curl pelvis upward at top to load rectus abdominis
+16,3,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+17,3,Push A (Upper Chest / Tri),1,Incline Smith Machine Press (30°),hypertrophy,4,6-8,,,1-2,2.5–3 min,Controlled 2–3s lower; pause lightly on upper chest
+17,3,Push A (Upper Chest / Tri),2,Flat Dumbbell Press (or Converging Press),hypertrophy,3,8-10,,,1-2,2–2.5 min,Deep pec stretch at bottom; keep shoulder blades pinned
+17,3,Push A (Upper Chest / Tri),3,Seated Cable Fly or Pec Deck,hypertrophy,3,12-15,,,1-2,1.5 min,Slight bend in elbows; stretch wide then squeeze across
+17,3,Push A (Upper Chest / Tri),4,Machine Shoulder Press (Slight Incline),hypertrophy,3,8-10,,,1-2,2 min,Elbows slightly forward (scapular plane) for joint comfort
+17,3,Push A (Upper Chest / Tri),5,Behind-the-Back Cable Lateral Raise,hypertrophy,4,12-15,,,1-2,1–1.5 min,Wrist-height cable; sweep outward with zero torso swing
+17,3,Push A (Upper Chest / Tri),6,Overhead Cable Tricep Extension,hypertrophy,3,10-12,,,1-2,1.5 min,Full elbow flexion behind head to bias long head
+18,3,Pull A (Back Width / Bi),1,Weighted or Assisted Pull-Ups,hypertrophy,4,6-10,,,1-2,2.5–3 min,Full dead-hang stretch at top; drive elbows to ribs
+18,3,Pull A (Back Width / Bi),2,Chest-Supported T-Bar or Machine Row,hypertrophy,4,8-10,,,1-2,2–2.5 min,Zero low-back load; protract fully then pull shoulder blades back
+18,3,Pull A (Back Width / Bi),3,Neutral-Grip Lat Pulldown,hypertrophy,3,10-12,,,1-2,2 min,Keep torso upright; pull handles toward upper chest
+18,3,Pull A (Back Width / Bi),4,Reverse Pec Deck / Rear Delt Fly,hypertrophy,4,12-15,,,1-2,1–1.5 min,Push handles out wide rather than pinching traps
+18,3,Pull A (Back Width / Bi),5,Incline Dumbbell Curl (45° Bench),hypertrophy,3,10-12,,,1-2,1.5 min,Elbows stay behind torso for deep long-head stretch
+18,3,Pull A (Back Width / Bi),6,Dumbbell Hammer Curl,hypertrophy,3,10-12,,,1-2,1.5 min,Neutral grip; control eccentric for brachialis/forearms
+19,3,Legs A (Quad Focus),1,Hack Squat (Deep Knee Flexion),hypertrophy,4,6-8,,,1-2,3 min,Feet lower on sled; 3s controlled descent to full depth
+19,3,Legs A (Quad Focus),2,Leg Press (Low/Narrow Stance),hypertrophy,3,8-10,,,1-2,2.5–3 min,Keep lower back glued to pad; maximize knee travel
+19,3,Legs A (Quad Focus),3,Seated Leg Curl,hypertrophy,4,10-12,,,1-2,1.5–2 min,Lock lap pad tight; superior lengthened hamstring stimulus
+19,3,Legs A (Quad Focus),4,Seated Leg Extension,hypertrophy,3,12-15,,,1-2,1.5 min,Seat back far for rec-fem stretch; 1s squeeze at top
+19,3,Legs A (Quad Focus),5,Hip Adductor Machine,hypertrophy,3,10-12,,,1-2,1.5 min,Slow eccentric into full inner-thigh stretch; builds leg sweep
+19,3,Legs A (Quad Focus),6,Kneeling Cable Crunch,hypertrophy,3,12-15,,,1-2,1–1.5 min,Flex spine (ribs toward pelvis) — do not hinge at hips
+20,3,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+21,3,Push B (Mid Chest / Delts),1,Converging Machine Chest Press,hypertrophy,4,8-10,,,1-2,2.5 min,Max stability to push close to failure safely
+21,3,Push B (Mid Chest / Delts),2,Incline Dumbbell Press (30° Bench),hypertrophy,3,8-10,,,1-2,2 min,Deep stretch at bottom; smooth arc without clanging DBs
+21,3,Push B (Mid Chest / Delts),3,Weighted Chest Dips (or Machine Dip),hypertrophy,3,8-12,,,1-2,2 min,Slight forward torso lean; stretch lower/outer pecs
+21,3,Push B (Mid Chest / Delts),4,Dumbbell Lateral Raise,hypertrophy,4,12-15,,,1-2,1–1.5 min,Lead with elbows in scapular plane; control lowering
+21,3,Push B (Mid Chest / Delts),5,Cable Tricep Pushdown (Straight/V-Bar),hypertrophy,3,10-12,,,1-2,1.5 min,Pin elbows to ribs; full lockout squeeze each rep
+21,3,Push B (Mid Chest / Delts),6,Single-Arm Cable Overhead Extension,hypertrophy,3,12-15,,,1-2,1.5 min,Match weaker arm first to balance left/right mass
+22,4,Pull B (Upper Back / Bi),1,Chest-Supported Machine Row (Wide),hypertrophy,4,8-10,,,1,2.5 min,Elbows ~60° flared to smash mid-traps & rhomboids
+22,4,Pull B (Upper Back / Bi),2,Single-Arm Cable Pulldown / DB Row,hypertrophy,3,8-10,,,1,2 min,Drive elbow down toward hip pocket to isolate lats
+22,4,Pull B (Upper Back / Bi),3,Straight-Arm Cable Lat Pullover,hypertrophy,3,12-15,,,1,1.5 min,Slight hinge; huge lat stretch overhead with zero bicep fatigue
+22,4,Pull B (Upper Back / Bi),4,Cable Rear Delt Cross / Face Pull,hypertrophy,3,12-15,,,1,1–1.5 min,High tension in shortened position for 3D rear delts
+22,4,Pull B (Upper Back / Bi),5,Preacher Curl (Machine or EZ-Bar),hypertrophy,3,8-10,,,1,1.5 min,Strict stretch near bottom without snapping elbows
+22,4,Pull B (Upper Back / Bi),6,Behind-the-Back Cable Curl,hypertrophy,3,12-15,,,1,1.5 min,Constant cable tension in lengthened bicep position
+23,4,Legs B (Posterior / Glute),1,Dumbbell RDL (or Smith Machine RDL),hypertrophy,4,8-10,,,1,2.5–3 min,Soft knees; push hips straight back until max ham stretch
+23,4,Legs B (Posterior / Glute),2,Lying Leg Curl,hypertrophy,3,10-12,,,1,1.5–2 min,Keep hips pressed flat into bench; zero hip lift
+23,4,Legs B (Posterior / Glute),3,Pendulum Squat or Bulgarian Split Squat,hypertrophy,3,8-10,,,1,2.5 min,Deep quad stretch + unilateral balance without heavy spine load
+23,4,Legs B (Posterior / Glute),4,45° Back Extension (Glute/Ham Bias),hypertrophy,3,10-12,,,1,1.5–2 min,"Pad at hip crease; slight upper-back round, squeeze glutes"
+23,4,Legs B (Posterior / Glute),5,Seated Leg Extension,hypertrophy,3,12-15,,,1,1.5 min,Controlled tempo; chase quad pump and knee tendon health
+23,4,Legs B (Posterior / Glute),6,Hanging Leg Raises (or Captain's Chair),hypertrophy,3,10-15,,,1,1.5 min,Curl pelvis upward at top to load rectus abdominis
+24,4,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+25,4,Push A (Upper Chest / Tri),1,Incline Smith Machine Press (30°),hypertrophy,4,6-8,,,1,2.5–3 min,Controlled 2–3s lower; pause lightly on upper chest
+25,4,Push A (Upper Chest / Tri),2,Flat Dumbbell Press (or Converging Press),hypertrophy,3,8-10,,,1,2–2.5 min,Deep pec stretch at bottom; keep shoulder blades pinned
+25,4,Push A (Upper Chest / Tri),3,Seated Cable Fly or Pec Deck,hypertrophy,3,12-15,,,1,1.5 min,Slight bend in elbows; stretch wide then squeeze across
+25,4,Push A (Upper Chest / Tri),4,Machine Shoulder Press (Slight Incline),hypertrophy,3,8-10,,,1,2 min,Elbows slightly forward (scapular plane) for joint comfort
+25,4,Push A (Upper Chest / Tri),5,Behind-the-Back Cable Lateral Raise,hypertrophy,4,12-15,,,1,1–1.5 min,Wrist-height cable; sweep outward with zero torso swing
+25,4,Push A (Upper Chest / Tri),6,Overhead Cable Tricep Extension,hypertrophy,3,10-12,,,1,1.5 min,Full elbow flexion behind head to bias long head
+26,4,Pull A (Back Width / Bi),1,Weighted or Assisted Pull-Ups,hypertrophy,4,6-10,,,1,2.5–3 min,Full dead-hang stretch at top; drive elbows to ribs
+26,4,Pull A (Back Width / Bi),2,Chest-Supported T-Bar or Machine Row,hypertrophy,4,8-10,,,1,2–2.5 min,Zero low-back load; protract fully then pull shoulder blades back
+26,4,Pull A (Back Width / Bi),3,Neutral-Grip Lat Pulldown,hypertrophy,3,10-12,,,1,2 min,Keep torso upright; pull handles toward upper chest
+26,4,Pull A (Back Width / Bi),4,Reverse Pec Deck / Rear Delt Fly,hypertrophy,4,12-15,,,1,1–1.5 min,Push handles out wide rather than pinching traps
+26,4,Pull A (Back Width / Bi),5,Incline Dumbbell Curl (45° Bench),hypertrophy,3,10-12,,,1,1.5 min,Elbows stay behind torso for deep long-head stretch
+26,4,Pull A (Back Width / Bi),6,Dumbbell Hammer Curl,hypertrophy,3,10-12,,,1,1.5 min,Neutral grip; control eccentric for brachialis/forearms
+27,4,Legs A (Quad Focus),1,Hack Squat (Deep Knee Flexion),hypertrophy,4,6-8,,,1,3 min,Feet lower on sled; 3s controlled descent to full depth
+27,4,Legs A (Quad Focus),2,Leg Press (Low/Narrow Stance),hypertrophy,3,8-10,,,1,2.5–3 min,Keep lower back glued to pad; maximize knee travel
+27,4,Legs A (Quad Focus),3,Seated Leg Curl,hypertrophy,4,10-12,,,1,1.5–2 min,Lock lap pad tight; superior lengthened hamstring stimulus
+27,4,Legs A (Quad Focus),4,Seated Leg Extension,hypertrophy,3,12-15,,,1,1.5 min,Seat back far for rec-fem stretch; 1s squeeze at top
+27,4,Legs A (Quad Focus),5,Hip Adductor Machine,hypertrophy,3,10-12,,,1,1.5 min,Slow eccentric into full inner-thigh stretch; builds leg sweep
+27,4,Legs A (Quad Focus),6,Kneeling Cable Crunch,hypertrophy,3,12-15,,,1,1–1.5 min,Flex spine (ribs toward pelvis) — do not hinge at hips
+28,4,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+29,5,Push B (Mid Chest / Delts),1,Converging Machine Chest Press,hypertrophy,4,8-10,,,0-1,2.5 min,Max stability to push close to failure safely
+29,5,Push B (Mid Chest / Delts),2,Incline Dumbbell Press (30° Bench),hypertrophy,3,8-10,,,0-1,2 min,Deep stretch at bottom; smooth arc without clanging DBs
+29,5,Push B (Mid Chest / Delts),3,Weighted Chest Dips (or Machine Dip),hypertrophy,3,8-12,,,0-1,2 min,Slight forward torso lean; stretch lower/outer pecs
+29,5,Push B (Mid Chest / Delts),4,Dumbbell Lateral Raise,hypertrophy,5,12-15,,,0-1,1–1.5 min,Lead with elbows in scapular plane; control lowering
+29,5,Push B (Mid Chest / Delts),5,Cable Tricep Pushdown (Straight/V-Bar),hypertrophy,4,10-12,,,0-1,1.5 min,Pin elbows to ribs; full lockout squeeze each rep
+29,5,Push B (Mid Chest / Delts),6,Single-Arm Cable Overhead Extension,hypertrophy,3,12-15,,,0-1,1.5 min,Match weaker arm first to balance left/right mass
+30,5,Pull B (Upper Back / Bi),1,Chest-Supported Machine Row (Wide),hypertrophy,4,8-10,,,0-1,2.5 min,Elbows ~60° flared to smash mid-traps & rhomboids
+30,5,Pull B (Upper Back / Bi),2,Single-Arm Cable Pulldown / DB Row,hypertrophy,3,8-10,,,0-1,2 min,Drive elbow down toward hip pocket to isolate lats
+30,5,Pull B (Upper Back / Bi),3,Straight-Arm Cable Lat Pullover,hypertrophy,4,12-15,,,0-1,1.5 min,Slight hinge; huge lat stretch overhead with zero bicep fatigue
+30,5,Pull B (Upper Back / Bi),4,Cable Rear Delt Cross / Face Pull,hypertrophy,3,12-15,,,0-1,1–1.5 min,High tension in shortened position for 3D rear delts
+30,5,Pull B (Upper Back / Bi),5,Preacher Curl (Machine or EZ-Bar),hypertrophy,4,8-10,,,0-1,1.5 min,Strict stretch near bottom without snapping elbows
+30,5,Pull B (Upper Back / Bi),6,Behind-the-Back Cable Curl,hypertrophy,3,12-15,,,0-1,1.5 min,Constant cable tension in lengthened bicep position
+31,5,Legs B (Posterior / Glute),1,Dumbbell RDL (or Smith Machine RDL),hypertrophy,4,8-10,,,0-1,2.5–3 min,Soft knees; push hips straight back until max ham stretch
+31,5,Legs B (Posterior / Glute),2,Lying Leg Curl,hypertrophy,4,10-12,,,0-1,1.5–2 min,Keep hips pressed flat into bench; zero hip lift
+31,5,Legs B (Posterior / Glute),3,Pendulum Squat or Bulgarian Split Squat,hypertrophy,3,8-10,,,0-1,2.5 min,Deep quad stretch + unilateral balance without heavy spine load
+31,5,Legs B (Posterior / Glute),4,45° Back Extension (Glute/Ham Bias),hypertrophy,3,10-12,,,0-1,1.5–2 min,"Pad at hip crease; slight upper-back round, squeeze glutes"
+31,5,Legs B (Posterior / Glute),5,Seated Leg Extension,hypertrophy,3,12-15,,,0-1,1.5 min,Controlled tempo; chase quad pump and knee tendon health
+31,5,Legs B (Posterior / Glute),6,Hanging Leg Raises (or Captain's Chair),hypertrophy,3,10-15,,,0-1,1.5 min,Curl pelvis upward at top to load rectus abdominis
+32,5,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+33,5,Push A (Upper Chest / Tri),1,Incline Smith Machine Press (30°),hypertrophy,4,6-8,,,0-1,2.5–3 min,Controlled 2–3s lower; pause lightly on upper chest
+33,5,Push A (Upper Chest / Tri),2,Flat Dumbbell Press (or Converging Press),hypertrophy,3,8-10,,,0-1,2–2.5 min,Deep pec stretch at bottom; keep shoulder blades pinned
+33,5,Push A (Upper Chest / Tri),3,Seated Cable Fly or Pec Deck,hypertrophy,4,12-15,,,0-1,1.5 min,Slight bend in elbows; stretch wide then squeeze across
+33,5,Push A (Upper Chest / Tri),4,Machine Shoulder Press (Slight Incline),hypertrophy,3,8-10,,,0-1,2 min,Elbows slightly forward (scapular plane) for joint comfort
+33,5,Push A (Upper Chest / Tri),5,Behind-the-Back Cable Lateral Raise,hypertrophy,5,12-15,,,0-1,1–1.5 min,Wrist-height cable; sweep outward with zero torso swing
+33,5,Push A (Upper Chest / Tri),6,Overhead Cable Tricep Extension,hypertrophy,4,10-12,,,0-1,1.5 min,Full elbow flexion behind head to bias long head
+34,5,Pull A (Back Width / Bi),1,Weighted or Assisted Pull-Ups,hypertrophy,4,6-10,,,0-1,2.5–3 min,Full dead-hang stretch at top; drive elbows to ribs
+34,5,Pull A (Back Width / Bi),2,Chest-Supported T-Bar or Machine Row,hypertrophy,4,8-10,,,0-1,2–2.5 min,Zero low-back load; protract fully then pull shoulder blades back
+34,5,Pull A (Back Width / Bi),3,Neutral-Grip Lat Pulldown,hypertrophy,3,10-12,,,0-1,2 min,Keep torso upright; pull handles toward upper chest
+34,5,Pull A (Back Width / Bi),4,Reverse Pec Deck / Rear Delt Fly,hypertrophy,5,12-15,,,0-1,1–1.5 min,Push handles out wide rather than pinching traps
+34,5,Pull A (Back Width / Bi),5,Incline Dumbbell Curl (45° Bench),hypertrophy,4,10-12,,,0-1,1.5 min,Elbows stay behind torso for deep long-head stretch
+34,5,Pull A (Back Width / Bi),6,Dumbbell Hammer Curl,hypertrophy,3,10-12,,,0-1,1.5 min,Neutral grip; control eccentric for brachialis/forearms
+35,5,Legs A (Quad Focus),1,Hack Squat (Deep Knee Flexion),hypertrophy,4,6-8,,,0-1,3 min,Feet lower on sled; 3s controlled descent to full depth
+35,5,Legs A (Quad Focus),2,Leg Press (Low/Narrow Stance),hypertrophy,3,8-10,,,0-1,2.5–3 min,Keep lower back glued to pad; maximize knee travel
+35,5,Legs A (Quad Focus),3,Seated Leg Curl,hypertrophy,5,10-12,,,0-1,1.5–2 min,Lock lap pad tight; superior lengthened hamstring stimulus
+35,5,Legs A (Quad Focus),4,Seated Leg Extension,hypertrophy,4,12-15,,,0-1,1.5 min,Seat back far for rec-fem stretch; 1s squeeze at top
+35,5,Legs A (Quad Focus),5,Hip Adductor Machine,hypertrophy,3,10-12,,,0-1,1.5 min,Slow eccentric into full inner-thigh stretch; builds leg sweep
+35,5,Legs A (Quad Focus),6,Kneeling Cable Crunch,hypertrophy,3,12-15,,,0-1,1–1.5 min,Flex spine (ribs toward pelvis) — do not hinge at hips
+36,6,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+37,6,Push B (Mid Chest / Delts),1,Converging Machine Chest Press,hypertrophy,2,8-10,,,3-4,2.5 min,Max stability to push close to failure safely | Deload ~15% lighter
+37,6,Push B (Mid Chest / Delts),2,Incline Dumbbell Press (30° Bench),hypertrophy,2,8-10,,,3-4,2 min,Deep stretch at bottom; smooth arc without clanging DBs | Deload ~15% lighter
+37,6,Push B (Mid Chest / Delts),3,Weighted Chest Dips (or Machine Dip),hypertrophy,2,8-12,,,3-4,2 min,Slight forward torso lean; stretch lower/outer pecs | Deload ~15% lighter
+37,6,Push B (Mid Chest / Delts),4,Dumbbell Lateral Raise,hypertrophy,2,12-15,,,3-4,1–1.5 min,Lead with elbows in scapular plane; control lowering | Deload ~15% lighter
+37,6,Push B (Mid Chest / Delts),5,Cable Tricep Pushdown (Straight/V-Bar),hypertrophy,2,10-12,,,3-4,1.5 min,Pin elbows to ribs; full lockout squeeze each rep | Deload ~15% lighter
+37,6,Push B (Mid Chest / Delts),6,Single-Arm Cable Overhead Extension,hypertrophy,2,12-15,,,3-4,1.5 min,Match weaker arm first to balance left/right mass | Deload ~15% lighter
+38,6,Pull B (Upper Back / Bi),1,Chest-Supported Machine Row (Wide),hypertrophy,2,8-10,,,3-4,2.5 min,Elbows ~60° flared to smash mid-traps & rhomboids | Deload ~15% lighter
+38,6,Pull B (Upper Back / Bi),2,Single-Arm Cable Pulldown / DB Row,hypertrophy,2,8-10,,,3-4,2 min,Drive elbow down toward hip pocket to isolate lats | Deload ~15% lighter
+38,6,Pull B (Upper Back / Bi),3,Straight-Arm Cable Lat Pullover,hypertrophy,2,12-15,,,3-4,1.5 min,Slight hinge; huge lat stretch overhead with zero bicep fatigue | Deload ~15% lighter
+38,6,Pull B (Upper Back / Bi),4,Cable Rear Delt Cross / Face Pull,hypertrophy,2,12-15,,,3-4,1–1.5 min,High tension in shortened position for 3D rear delts | Deload ~15% lighter
+38,6,Pull B (Upper Back / Bi),5,Preacher Curl (Machine or EZ-Bar),hypertrophy,2,8-10,,,3-4,1.5 min,Strict stretch near bottom without snapping elbows | Deload ~15% lighter
+38,6,Pull B (Upper Back / Bi),6,Behind-the-Back Cable Curl,hypertrophy,2,12-15,,,3-4,1.5 min,Constant cable tension in lengthened bicep position | Deload ~15% lighter
+39,6,Legs B (Posterior / Glute),1,Dumbbell RDL (or Smith Machine RDL),hypertrophy,2,8-10,,,3-4,2.5–3 min,Soft knees; push hips straight back until max ham stretch | Deload ~15% lighter
+39,6,Legs B (Posterior / Glute),2,Lying Leg Curl,hypertrophy,2,10-12,,,3-4,1.5–2 min,Keep hips pressed flat into bench; zero hip lift | Deload ~15% lighter
+39,6,Legs B (Posterior / Glute),3,Pendulum Squat or Bulgarian Split Squat,hypertrophy,2,8-10,,,3-4,2.5 min,Deep quad stretch + unilateral balance without heavy spine load | Deload ~15% lighter
+39,6,Legs B (Posterior / Glute),4,45° Back Extension (Glute/Ham Bias),hypertrophy,2,10-12,,,3-4,1.5–2 min,"Pad at hip crease; slight upper-back round, squeeze glutes | Deload ~15% lighter"
+39,6,Legs B (Posterior / Glute),5,Seated Leg Extension,hypertrophy,2,12-15,,,3-4,1.5 min,Controlled tempo; chase quad pump and knee tendon health | Deload ~15% lighter
+39,6,Legs B (Posterior / Glute),6,Hanging Leg Raises (or Captain's Chair),hypertrophy,2,10-15,,,3-4,1.5 min,Curl pelvis upward at top to load rectus abdominis | Deload ~15% lighter
+40,6,Rest + Zone 2 Cardio,—,Incline Treadmill Walk / Cycling + Mobility,rest,0,,,,,,25–30 min
+41,6,Push A (Upper Chest / Tri),1,Incline Smith Machine Press (30°),hypertrophy,2,6-8,,,3-4,2.5–3 min,Controlled 2–3s lower; pause lightly on upper chest | Deload ~15% lighter
+41,6,Push A (Upper Chest / Tri),2,Flat Dumbbell Press (or Converging Press),hypertrophy,2,8-10,,,3-4,2–2.5 min,Deep pec stretch at bottom; keep shoulder blades pinned | Deload ~15% lighter
+41,6,Push A (Upper Chest / Tri),3,Seated Cable Fly or Pec Deck,hypertrophy,2,12-15,,,3-4,1.5 min,Slight bend in elbows; stretch wide then squeeze across | Deload ~15% lighter
+41,6,Push A (Upper Chest / Tri),4,Machine Shoulder Press (Slight Incline),hypertrophy,2,8-10,,,3-4,2 min,Elbows slightly forward (scapular plane) for joint comfort | Deload ~15% lighter
+41,6,Push A (Upper Chest / Tri),5,Behind-the-Back Cable Lateral Raise,hypertrophy,2,12-15,,,3-4,1–1.5 min,Wrist-height cable; sweep outward with zero torso swing | Deload ~15% lighter
+41,6,Push A (Upper Chest / Tri),6,Overhead Cable Tricep Extension,hypertrophy,2,10-12,,,3-4,1.5 min,Full elbow flexion behind head to bias long head | Deload ~15% lighter
+42,6,Pull A (Back Width / Bi),1,Weighted or Assisted Pull-Ups,hypertrophy,2,6-10,,,3-4,2.5–3 min,Full dead-hang stretch at top; drive elbows to ribs | Deload ~15% lighter
+42,6,Pull A (Back Width / Bi),2,Chest-Supported T-Bar or Machine Row,hypertrophy,2,8-10,,,3-4,2–2.5 min,Zero low-back load; protract fully then pull shoulder blades back | Deload ~15% lighter
+42,6,Pull A (Back Width / Bi),3,Neutral-Grip Lat Pulldown,hypertrophy,2,10-12,,,3-4,2 min,Keep torso upright; pull handles toward upper chest | Deload ~15% lighter
+42,6,Pull A (Back Width / Bi),4,Reverse Pec Deck / Rear Delt Fly,hypertrophy,2,12-15,,,3-4,1–1.5 min,Push handles out wide rather than pinching traps | Deload ~15% lighter
+42,6,Pull A (Back Width / Bi),5,Incline Dumbbell Curl (45° Bench),hypertrophy,2,10-12,,,3-4,1.5 min,Elbows stay behind torso for deep long-head stretch | Deload ~15% lighter
+42,6,Pull A (Back Width / Bi),6,Dumbbell Hammer Curl,hypertrophy,2,10-12,,,3-4,1.5 min,Neutral grip; control eccentric for brachialis/forearms | Deload ~15% lighter
