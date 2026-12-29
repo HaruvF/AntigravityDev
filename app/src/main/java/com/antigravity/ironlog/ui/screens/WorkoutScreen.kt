@@ -2716,17 +2716,21 @@ private fun ExerciseCard(
                 }
             }
 
+            val restPrefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("session_rest",0)
+            Row(verticalAlignment=Alignment.CenterVertically) {
             CyberTonalButton(
                 onClick = onAddSet,
                 accentColor = MaterialTheme.colorScheme.primary,
                 contentPadding = PaddingValues(vertical = 8.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .padding(top = 4.dp)
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("ADD SET", style = MaterialTheme.typography.labelSmall)
+            }
+            TextButton(onClick={gym.duplicate(sets.last(),restPrefs)}) { Text("Duplicate last") }
             }
         }
     }

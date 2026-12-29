@@ -14,7 +14,7 @@ export function duration(plan, history) {
   for (const w of history
     .filter((w) => w.source === plan.id)
     .sort((a, b) => b.start - a.start)) {
-    const elapsed = (w.end - w.start) / 60000;
+    const elapsed = (w.end - w.start - (w.excludedMs||0)) / 60000;
     if (!(elapsed >= 5 && elapsed <= 300) || w.end > Date.now()) continue;
     const done = w.ex.flatMap((x) =>
       x.sets

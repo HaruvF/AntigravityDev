@@ -582,7 +582,7 @@ const elapsed = computed(() =>
   fmtTime(
     Math.max(
       0,
-      Math.floor((now.value - (d.value.active?.start || now.value)) / 1000),
+      Math.floor((now.value - (d.value.active?.start || now.value) - (d.value.active?.excludedMs||0)) / 1000),
     ),
   ),
 );
@@ -965,6 +965,40 @@ onMounted(() => {
   navigator.serviceWorker?.ready.then(() => (offline.value = true));
   if (d.value.active) tab.value = "Train";
 });
+const removed=ref([]);
+function removeSet(x,s){
+ const index=x.sets.indexOf(s);
+ if(index<0)return;
+ x.sets.splice(index,1);modal.value="";
+ if(!active.value)return;
+ const w=d.value.active;
+ removed.value.push({w,x,s,index});
+ if(removed.value.length>10)removed.value.shift();
+ rateActive()
+}
+const undoable=computed(()=>removed.value.at(-1)?.w===d.value.active && removed.value.length);
+function undoSet(){
+ const entry=removed.value.pop();if(!entry)return;
+ const {w,x,s,index}=entry;
+ if(w!==d.value.active||!w.ex.includes(x)||x.sets.includes(s))return;
+ x.sets.splice(index,0,s);x.expanded=true;rateActive()
+}
+function duplicateLast(x){
+ const s=x.sets.at(-1);if(!s)return;
+ x.sets.push({...prescribe(set(s.intent?.load??s.w,s.targetReps||s.r,s.t&95)),id:id(),manualTarget:true,
+ duration:s.duration||0,restOverride:s.restOverride});x.expanded=true
+}
+function resume(w){
+ if(d.value.active)return message("Finish or discard the active session first.");
+ if(w.id!==d.value.history[0]?.id)return message("Only the latest workout can be resumed.");
+ const reopened=copy(w);
+ reopened.ex=reopened.resumeRows||reopened.ex;
+ delete reopened.resumeRows;
+ reopened.excludedMs=(w.excludedMs||0)+Math.max(0,Date.now()-w.end);
+ delete reopened.end;
+ d.value.history.shift();d.value.active=reopened;summary.value=null;
+ refreshRecords(d.value);go("Train");
+}
 function complete(x, s, i) {
   dismissRest();
   if (!s.done && x.sets.every((t) => t === s || t.done)) {
@@ -1054,12 +1088,15 @@ function commit(mode) {
     name: w.name,
     source: w.source,
     start: w.start,
+    excludedMs:w.excludedMs||0,
+    resumeRows:copy(w.ex),
     end: Date.now(),
     ex: completed(w),
     notes: w.notes,
   };
   if (w.source && w.nextNote?.trim())
     d.value.nextNotes = { ...d.value.nextNotes, [w.source]: w.nextNote.trim() };
+  if(d.value.history[0])delete d.value.history[0].resumeRows;
   d.value.history.unshift(result);
   recovery.value = balance.value.recovery;
   d.value.active = null;
@@ -1866,7 +1903,9 @@ watch(page, () => window.scrollTo(0, 0));
             ><em v-if="s.pr?.length">{{ s.pr.join(" + ") }} PR</em>
           </div>
         </section>
-        </details><button class="primary" v-if="!d.active" @click="repeat(summary)">
+        </details>
+        <button class="secondary" v-if="summary.id===d.history[0]?.id" @click="resume(summary)">Resume workout</button>
+        <button class="primary" v-if="!d.active" @click="repeat(summary)">
           <Repeat2 />Repeat workout
         </button>
         <button class="secondary" @click="previewCard=!previewCard">
@@ -2140,6 +2179,7 @@ watch(page, () => window.scrollTo(0, 0));
                 Backoff
               </button>
             </template>
+            <div style="display:flex;gap:6px;align-items:baseline">
             <button
               class="addset"
               @click="
@@ -2153,7 +2193,9 @@ watch(page, () => window.scrollTo(0, 0));
               "
             >
               <Plus />Add set
-            </button></template
+            </button>
+            <button v-if="active" class="chip" style="flex-shrink:0" @click="duplicateLast(x)">Duplicate last</button>
+            </div></template
           >
         </section>
         <button class="primary" @click="pick()"><Plus />Add exercise</button>
@@ -2204,7 +2246,8 @@ watch(page, () => window.scrollTo(0, 0));
             <small v-if="todayDuration">{{ todayDuration }}</small>
             <button class="primary" @click="launch(scheduled(today))">
               <Play />Start workout
-            </button></template
+            </button>
+            </template
           >
           <div class="row">
             <button
@@ -2317,7 +2360,8 @@ watch(page, () => window.scrollTo(0, 0));
             </div>
             <button class="secondary" @click="go('Coach')">
               Open Coach Chat
-            </button></template
+            </button>
+            </template
           >
         </section>
         <div class="spread folderhead">
@@ -3196,10 +3240,10 @@ watch(page, () => window.scrollTo(0, 0));
           >
           <button class="primary" @click="modal = ''">Done</button>
           <button
-            v-if="focus.sets.length > 1 && !currentSet.done"
+            v-if="focus.sets.length > 1"
             class="danger"
             @click="
-              focus.sets.splice(focus.sets.indexOf(currentSet), 1);
+              removeSet(focus,currentSet);
               modal = '';
             "
           >
@@ -3225,7 +3269,8 @@ watch(page, () => window.scrollTo(0, 0));
               @click="commit('trim')"
             >
               Update and remove unfinished sets
-            </button></template
+            </button>
+            </template
           >
         </template>
         <form v-if="modal === 'body'" @submit.prevent="saveLog">
@@ -3502,6 +3547,7 @@ watch(page, () => window.scrollTo(0, 0));
         <button class="primary" @click="fresh.shift()">Continue</button>
       </section>
     </div>
+    <button v-if="undoable" class="chip" style="position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));right:12px;z-index:15;background:var(--bg)" @click="undoSet">Undo deleted set</button>
     <div class="toast" role="status" v-if="toast || reading">
       {{ reading ? "Reading local file…" : toast }}
     </div>

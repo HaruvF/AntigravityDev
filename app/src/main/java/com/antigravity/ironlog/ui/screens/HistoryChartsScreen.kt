@@ -112,6 +112,7 @@ fun HistoryChartsScreen(
     stats: WorkoutStatsSummary,
     weightUnit: WeightUnit,
     prTimeRange: PrTimeRange,
+    onResumeWorkout: (Long) -> Unit = {},
     onRepeatWorkout: (WorkoutWithSets) -> Unit,
     onSaveAsTemplate: (WorkoutWithSets) -> Unit,
     onDeleteWorkout: (WorkoutEntity) -> Unit,
@@ -533,12 +534,14 @@ fun HistoryChartsScreen(
                     }
                 }
             } else {
+                val latest=workouts.maxWithOrNull(compareBy({it.workout.finishedAtEpochMs},{it.workout.id}))?.workout?.id
                 items(filteredWorkouts.take(120), key = { it.workout.id }) { session ->
                     HistorySessionCard(
                         session = session,
                         outlierSetIds = outlierSetIds,
                         weightUnit = weightUnit,
                         dateFormatter = dateFormatter,
+                        resume = if(session.workout.id==latest) ({onResumeWorkout(session.workout.id)}) else null,
                         onRepeat = { onRepeatWorkout(session) },
                         onSaveAsTemplate = { onSaveAsTemplate(session) },
                         onDelete = { pendingDelete = session.workout }
@@ -822,6 +825,7 @@ private fun HistorySessionCard(
     outlierSetIds: Set<Long>,
     weightUnit: WeightUnit,
     dateFormatter: DateTimeFormatter,
+    resume:(()->Unit)?,
     onRepeat: () -> Unit,
     onSaveAsTemplate: () -> Unit,
     onDelete: () -> Unit
@@ -942,6 +946,7 @@ private fun HistorySessionCard(
 
         AnimatedVisibility(visible = expanded) {
             Column(modifier = Modifier.padding(top = 10.dp)) {
+                resume?.let { action -> androidx.compose.material3.TextButton(onClick=action){Text("Resume workout")} }
                 ShareCardButton(session, weightUnit)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(8.dp))

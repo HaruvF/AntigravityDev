@@ -1,6 +1,7 @@
 package com.antigravity.ironlog.viewmodel
 
 import android.app.Application
+import androidx.room.withTransaction
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -1077,8 +1078,48 @@ class IronLogViewModel(
         }
     }
 
+    private val deleted=ArrayDeque<ExerciseSetEntity>()
+    val pendingUndo=MutableStateFlow<ExerciseSetEntity?>(null)
     fun deleteSet(set: ExerciseSetEntity) {
-        viewModelScope.launch { repository.deleteSet(set) }
+        viewModelScope.launch {
+            val dao=database.workoutDao()
+            val removed=database.withTransaction {
+                val current=dao.findSet(set.id) ?: return@withTransaction null
+                if(dao.activeById(current.workoutId)==null) return@withTransaction null
+                repository.deleteSet(current)
+                current
+            } ?: return@launch
+            deleted.removeAll { it.workoutId!=removed.workoutId }
+            deleted.addLast(removed)
+            if(deleted.size>10) deleted.removeFirst()
+            pendingUndo.value=removed
+        }
+    }
+
+    fun undoSet(row:ExerciseSetEntity) {
+        if(deleted.lastOrNull()!=row) return
+        deleted.removeLast()
+        pendingUndo.value=deleted.lastOrNull()
+        viewModelScope.launch {
+            database.withTransaction {
+                val dao=database.workoutDao()
+                if(dao.activeById(row.workoutId)==null || dao.findSet(row.id)!=null) return@withTransaction
+                val peers=dao.getSetsForExercise(row.workoutId,row.exerciseName)
+                peers.filter{it.setNumber>=row.setNumber}.forEach{dao.updateSet(it.copy(setNumber=it.setNumber+1))}
+                dao.insertSet(row.copy(exerciseOrder=peers.firstOrNull()?.exerciseOrder ?: row.exerciseOrder))
+                dao.refreshRecords(row.workoutId,row.exerciseName)
+            }
+        }
+    }
+
+    fun resumeWorkout(id:Long, opened:()->Unit) {
+        viewModelScope.launch {
+            if(database.workoutDao().reopen(id,System.currentTimeMillis())) {
+                _postWorkoutSummary.value=null
+                WorkoutNotificationManager.dismissRestDone(getApplication())
+                opened()
+            } else _snackbarMessages.emit("Only the latest workout can resume. Finish or discard any active session first.")
+        }
     }
 
     fun removeExercise(exerciseName: String) {

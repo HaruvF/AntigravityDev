@@ -74,6 +74,7 @@ fun PostWorkoutSummaryDialog(
     summary: PostWorkoutSummaryData,
     weightUnit: WeightUnit,
     onSaveRpe: (setId: Long, rpe: Double) -> Unit,
+    onResume: () -> Unit = {},
     onDone: (String) -> Unit
 ) {
     val tokens = LocalRpeThemeTokens.current
@@ -185,6 +186,7 @@ fun PostWorkoutSummaryDialog(
                     }
                 }
 
+                androidx.compose.material3.TextButton(onClick=onResume){Text("Resume workout")}
                 com.antigravity.ironlog.ui.screens.ShareCardButton(summary.finishedWorkout, weightUnit)
 
                 Spacer(Modifier.height(12.dp))

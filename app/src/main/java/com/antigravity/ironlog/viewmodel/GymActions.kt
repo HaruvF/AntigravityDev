@@ -72,6 +72,18 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         }
     }
 
+    fun duplicate(set:ExerciseSetEntity, prefs:android.content.SharedPreferences) = edit(set){all,current->
+        val last=all.filter {it.exerciseName==current.exerciseName}.maxByOrNull {it.setNumber} ?: return@edit
+        if(last.id!=current.id) return@edit
+        val weight=last.intent?.let { runCatching { org.json.JSONObject(it).getDouble("load") }.getOrNull() } ?: last.weightKg
+        val fresh=dao.insertSet(last.copy(id=0,setNumber=last.setNumber+1,weightKg=weight,
+            reps=last.prescription ?: 0,targetReps=last.prescription,manualTarget=true,notes="",intent=null,
+            tags=last.tags and LiftingMath.COMPARISON,isCompleted=false,completedAtEpochMs=null,
+            rpe=null,isPr=false,prMask=0,prDelta=0.0))
+        val seconds=prefs.getInt("${last.workoutId}:${last.id}",0)
+        if(seconds in 5..600) prefs.edit().putInt("${last.workoutId}:$fresh",seconds).apply()
+    }
+
     fun accept(set: ExerciseSetEntity, ghost: ExerciseSetEntity) = edit(set) { _, s ->
         if (!s.isCompleted && s.manualTarget == false && s == set && ghost.isCompleted &&
             ghost.exerciseName.equals(s.exerciseName,true) && ((ghost.tags xor s.tags) and LiftingMath.COMPARISON) == 0 &&

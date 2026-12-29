@@ -14,7 +14,7 @@ fun durationEstimate(plan:WorkoutTemplateWithExercises,history:List<WorkoutWithS
     val minutes=history.asSequence().filter { it.workout.sourceTemplateId==plan.template.id }.sortedByDescending { it.workout.startedAtEpochMs }.mapNotNull { w->
         val start=w.workout.startedAtEpochMs
         val end=w.workout.finishedAtEpochMs ?: return@mapNotNull null
-        val elapsed=(end-start)/60000.0
+        val elapsed=(end-start-(w.workout.excludedMs ?: 0L))/60000.0
         if(elapsed !in 5.0..300.0 || end>System.currentTimeMillis())return@mapNotNull null
         val done=w.sets.filter { it.isCompleted && (it.reps>0 || it.durationSeconds>0) }
         if(done.map { it.exerciseName }.distinct().sorted()!=exercises)return@mapNotNull null

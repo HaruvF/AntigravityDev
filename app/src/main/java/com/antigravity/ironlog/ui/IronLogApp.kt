@@ -93,6 +93,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
             dismissButton={androidx.compose.material3.TextButton(onClick={csvPreview=null}){androidx.compose.material3.Text("Cancel")}})
     }
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
+    val undo by viewModel.pendingUndo.collectAsStateWithLifecycle()
     val completedWorkouts by viewModel.completedWorkouts.collectAsStateWithLifecycle()
     val templates by viewModel.workoutTemplates.collectAsStateWithLifecycle()
     val scheduledWorkouts by viewModel.scheduledWorkouts.collectAsStateWithLifecycle()
@@ -196,6 +197,13 @@ fun IronLogApp(viewModel: IronLogViewModel) {
         ThemeSoundEngine.soundEffectsEnabled = preferences.soundEffectsEnabled
     }
 
+    LaunchedEffect(undo,activeWorkout?.workout?.id) {
+        val row=undo ?: return@LaunchedEffect
+        if(activeWorkout?.workout?.id!=row.workoutId) return@LaunchedEffect
+        if(snackbarHostState.showSnackbar("Set removed · "+row.exerciseName,actionLabel="Undo",
+            duration=androidx.compose.material3.SnackbarDuration.Long)==androidx.compose.material3.SnackbarResult.ActionPerformed)
+            viewModel.undoSet(row)
+    }
     LaunchedEffect(Unit) {
         viewModel.snackbarMessages.collect { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -407,6 +415,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 stats = stats,
                                 weightUnit = preferences.weightUnit,
                                 prTimeRange = preferences.prTimeRange,
+                                onResumeWorkout = { id -> viewModel.resumeWorkout(id){currentTab=SidebarTab.TEMPLATES} },
                                 onRepeatWorkout = { session ->
                                     viewModel.repeatWorkout(session)
                                     if (activeWorkout == null) {
@@ -539,6 +548,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                         summary = summary,
                         weightUnit = preferences.weightUnit,
                         onSaveRpe = { setId, rpe -> viewModel.ratePostWorkoutHardestSetRpe(setId, rpe) },
+                        onResume = { viewModel.resumeWorkout(summary.finishedWorkout.workout.id){currentTab=SidebarTab.TEMPLATES} },
                         onDone = { viewModel.dismissPostWorkoutSummary(it) }
                     )
                 }

@@ -14,6 +14,23 @@ interface WorkoutDao {
     @Query("SELECT id FROM workouts WHERE finishedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
     suspend fun activeId(): Long?
 
+    @Query("SELECT id FROM workouts WHERE finishedAtEpochMs IS NOT NULL ORDER BY finishedAtEpochMs DESC,id DESC LIMIT 1")
+    suspend fun latestFinish(): Long?
+
+    @Query("UPDATE workouts SET excludedMs=:gap,finishedAtEpochMs=NULL WHERE id=:id AND finishedAtEpochMs IS NOT NULL")
+    suspend fun reopenRow(id:Long,gap:Long)
+
+    @Transaction
+    suspend fun reopen(id:Long, now:Long):Boolean {
+        val active=activeId()
+        if(active!=null) return active==id
+        if(latestFinish()!=id) return false
+        val w=getWorkout(id).workout
+        reopenRow(id,(now-w.startedAtEpochMs-w.durationSeconds*1000).coerceAtLeast(0))
+        refreshActiveRecords(id)
+        return true
+    }
+
     @Transaction
     suspend fun startOnce(parent: WorkoutEntity, rows: List<ExerciseSetEntity>): Long {
         activeId()?.let { return it }
