@@ -9,7 +9,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
 
-class GymActions(private val db: IronLogDatabase, private val scope: CoroutineScope,
+class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineScope,
     val active: StateFlow<WorkoutWithSets?>, val history: StateFlow<List<WorkoutWithSets>>,
     private val notify: (String) -> Unit) {
     private val dao = db.workoutDao()

@@ -164,6 +164,7 @@ fun TodayScheduledWorkoutCard(
  */
 @Composable
 fun WorkoutCalendarCard(
+    blockDates:Map<String,String> = emptyMap(),blockLabel:String="+ Block",onBlock:(LocalDate)->Unit={},
     modifier: Modifier = Modifier,
     restoreRotation:(String)->Unit={},
     rotation:com.antigravity.ironlog.util.Rotation=com.antigravity.ironlog.util.Rotation(),
@@ -214,7 +215,7 @@ fun WorkoutCalendarCard(
                     )
                     val scheduledCount = (1..visibleMonth.lengthOfMonth()).count { n ->
                         val date=visibleMonth.atDay(n)
-                        (scheduledByDate[date.toString()]?.templateId ?: rotation.at(date)) in templateById
+                        blockDates[date.toString()]?.let{it!="Recovery"} ?: ((scheduledByDate[date.toString()]?.templateId ?: rotation.at(date)) in templateById)
                     }
                     Text(
                         text = if (scheduledCount == 0) "Tap to assign templates to dates"
@@ -233,6 +234,7 @@ fun WorkoutCalendarCard(
 
         AnimatedVisibility(visible = expanded) {
             Column(modifier = Modifier.padding(top = 10.dp)) {
+                TextButton({onBlock(today)}){Text(blockLabel)}
                 // Month selector header
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -288,17 +290,18 @@ fun WorkoutCalendarCard(
                                 val date = visibleMonth.atDay(dayNum)
                                 val iso = date.toString()
                                 val assigned = templateById[scheduledByDate[iso]?.templateId ?: rotation.at(LocalDate.parse(iso))]
+                                val planned=assigned!=null || iso in blockDates
                                 val isToday = date == today
 
                                 val cellBg = when {
-                                    isToday && assigned != null -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
+                                    isToday && planned -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
                                     isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                    assigned != null -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.20f)
+                                    planned -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.20f)
                                     else -> Color.Transparent
                                 }
                                 val borderCol = when {
                                     isToday -> MaterialTheme.colorScheme.secondary
-                                    assigned != null -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                    planned -> MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                                     else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                                 }
 
@@ -319,7 +322,7 @@ fun WorkoutCalendarCard(
                                             fontWeight = if (isToday || assigned != null) FontWeight.Black else FontWeight.Medium,
                                             color = if (isToday) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
                                         )
-                                        if (assigned != null) {
+                                        if (planned) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(5.dp)
@@ -384,6 +387,9 @@ fun WorkoutCalendarCard(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
+                    blockDates[iso]?.let{Text("Block · "+it)}
+                    TextButton({selectedDateForPicker=null;onBlock(pickedDate)}){Text(blockLabel)}
+                    if(iso in blockDates)Text("A manual assignment takes priority.",style=MaterialTheme.typography.bodySmall)
                     val generated=rotation.rule(pickedDate)?.at(pickedDate)
                     if(generated!=null){
                         Text("Rotation · "+(templateById[generated]?.template?.title ?: if(generated==0L)"Rest" else "Removed template"))

@@ -567,6 +567,7 @@ fun SettingsScreen(
                     }
 
                     if (preferences.coachSuggestionsEnabled) {
+                        BlockGoal()
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant,
                             modifier = Modifier.padding(vertical = 10.dp)

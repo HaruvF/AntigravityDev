@@ -1,5 +1,7 @@
 package com.antigravity.ironlog.data.backup
 
+import com.antigravity.ironlog.blocks.decode
+import com.antigravity.ironlog.data.local.BlockRecord
 import android.content.Context
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -150,6 +152,14 @@ class DatabaseArchive(private val room: IronLogDatabase, private val context: Co
         for (table in tables) require(copy.getJSONArray(table).length()==data.getJSONArray(table).length())
         val sessions=copy.getJSONArray("workouts")
         require((0 until sessions.length()).count { sessions.getJSONObject(it).isNull("finishedAtEpochMs") }<=1)
+        val blocks=copy.getJSONArray("training_blocks")
+        var running=0
+        for (i in 0 until blocks.length()) {
+            val row=blocks.getJSONObject(i)
+            val b=BlockRecord(row.getString("id"),row.getString("status"),row.getString("payload")).decode().checked()
+            if(b.status=="active" || b.status=="paused")running++
+        }
+        require(running<=1)
         checkMedia(copy)
     }
 

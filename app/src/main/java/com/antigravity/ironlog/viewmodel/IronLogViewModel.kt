@@ -32,6 +32,7 @@ import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.data.preferences.UserPreferencesRepository
 import com.antigravity.ironlog.util.AchievementItem
 import com.antigravity.ironlog.util.AchievementsEngine
+import com.antigravity.ironlog.blocks.*
 import kotlinx.coroutines.flow.update
 import com.antigravity.ironlog.util.AchievementsOverview
 import com.antigravity.ironlog.util.BodyMetricsCalculator
@@ -229,14 +230,24 @@ class IronLogViewModel(
     private val weighIns = combine(bodyMeasurements, weightLogs) { measurements, logs ->
         measurements.map { it.recordedAtEpochMs to it.weightKg } + logs.map { it.recordedAtEpochMs to it.weightKg }
     }
-    val overloadSuggestions: StateFlow<List<OverloadSuggestion>> = combine(
+    private val blockPrefs=application.getSharedPreferences("training_views",0)
+    private val goal=MutableStateFlow(blockPrefs.getString("blockGoal","automatic").orEmpty())
+    private val goalListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{p,key->
+        if(key==null || key=="blockGoal")goal.value=p.getString("blockGoal","automatic").orEmpty()
+    }
+    init { blockPrefs.registerOnSharedPreferenceChangeListener(goalListener) }
+    private val baseCoach = combine(
         completedWorkouts, catalogLookup, gym.equipment, weighIns,
         preferences.map { it.weightUnit to it.calorieGoalMode }.distinctUntilChanged()
     ) { workouts, lookup, equipment, weights, settings ->
-        ProgressiveOverloadEngine.generateSuggestions(workouts, lookup, settings.first,
+        ProgressiveOverloadEngine.generateSuggestions(workouts.filterNot{it.workout.programmed()}, lookup, settings.first,
             equipment = equipment, weights = weights, cutting = settings.second.deltaKcal < 0)
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val overloadSuggestions=combine(baseCoach,goal,activeWorkout.map{it?.workout?.programmed()==true}.distinctUntilChanged()){items,mode,owned->
+        if(owned)emptyList() else items.map{BlockCoach.outside(mode,it)}
+    }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
 
     private val _isRefreshingSteps = MutableStateFlow(false)
     val isRefreshingSteps: StateFlow<Boolean> = _isRefreshingSteps.asStateFlow()
@@ -699,7 +710,8 @@ class IronLogViewModel(
             ?: bodyMeasurements.value.firstOrNull()?.weightKg
             ?: 78.0
         val prefs = preferences.value
-        val reply = CoachChatEngine.generateReply(
+        val blockReply=BlockCoach.advice(activeWorkout.value,preferences.value.weightUnit)
+        val reply = if(blockReply!=null) CoachChatMessage(now+1,false,blockReply) else CoachChatEngine.generateReply(
             userInput = text,
             ctx = CoachChatContext(
                 athleteName = prefs.athleteName,
@@ -1039,6 +1051,7 @@ class IronLogViewModel(
     private val setRest = application.getSharedPreferences("session_rest", 0)
     private fun restFor(set: ExerciseSetEntity) =
         setRest.getInt("${set.workoutId}:${set.id}",0).takeIf { it in 5..600 }
+        ?: set.blockRest()
         ?: com.antigravity.ironlog.util.LiftingMath.restSeconds(
         set, activeWorkout.value?.sets.orEmpty(), preferences.value.restSecondsForExercise(set.exerciseName)
     )

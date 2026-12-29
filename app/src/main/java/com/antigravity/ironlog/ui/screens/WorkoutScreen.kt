@@ -157,6 +157,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import com.antigravity.ironlog.blocks.*
 
 @Composable
 fun WorkoutScreen(
@@ -245,7 +246,7 @@ fun WorkoutScreen(
             exerciseCatalog = exerciseCatalog,
             personalRecords = personalRecords,
             userBodyWeightKg = userBodyWeightKg,
-            overloadSuggestions = overloadSuggestions,
+            overloadSuggestions = if(activeWorkout.workout.programmed())emptyList() else overloadSuggestions,
             preferences = preferences,
             restTimerStateFlow = restTimerStateFlow,
             openSettings = openSettings,
@@ -321,6 +322,16 @@ private fun WorkoutTemplatesDashboard(
     androidx.compose.runtime.LaunchedEffect(Unit){while(true){today=LocalDate.now();kotlinx.coroutines.delay(30000)}}
     val todayIso=today.toString()
     val (rotation,saveRotation)=rotationState()
+    val panel=remember{BlockPanel()}
+    TrainingBlocks(panel,history,exerciseCatalog,weightUnit,scheduledWorkouts,rotation,saveRotation,today)
+    val block=panel.active?.takeIf{it.status=="active"}
+    val blockDatesMap=remember(block){block?.plan?.slots.orEmpty().associate { s->
+        val row=block!!.rows(s).first()
+        s.date to if(row.recovery)"Recovery" else row.session
+    }}
+    val slot=block?.day(today)?.takeIf{scheduledWorkouts.none{it.dateIso==todayIso}}
+    val blockRows=if(slot!=null)block.rows(slot) else emptyList()
+    val pending=slot!=null && !blockRows.first().recovery && history.none{it.workout.exchangeId==block.link(slot)}
     fun clearDate(iso:String){
         val date=LocalDate.parse(iso)
         if(scheduledWorkouts.any { it.dateIso==iso })onClearScheduledDate(iso)
@@ -334,7 +345,8 @@ private fun WorkoutTemplatesDashboard(
         }
     }
     // Clear today's workout highlight once the user has already completed a workout today
-    val todayScheduledTemplate = remember(rotation, scheduledWorkouts, templates, todayIso, hasCompletedWorkoutToday, history) {
+    val todayScheduledTemplate = remember(rotation, scheduledWorkouts, templates, todayIso, hasCompletedWorkoutToday, history,slot) {
+        if(slot!=null)return@remember null
         if (com.antigravity.ironlog.util.WorkoutCalendarHelper.hasCompletedWorkoutOnDate(history,today)) {
             null
         } else {
@@ -372,7 +384,13 @@ private fun WorkoutTemplatesDashboard(
                         Modifier.weight(1f).padding(start=8.dp), color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
                     if (todayScheduledTemplate != null) OverflowActions("Schedule options", listOf("Dismiss today" to { clearDate(todayIso) }))
                 }
-                if(todayScheduledTemplate==null && rotation.at(today)==0L && !hasCompletedWorkoutToday){
+                if(slot!=null){
+                    Text(if(blockRows.first().recovery)"REST DAY" else blockRows.first().session,style=MaterialTheme.typography.headlineSmall)
+                    Text("Stage "+blockRows.first().stage+" · "+if(blockRows.first().recovery)
+                        (blockDatesMap.entries.firstOrNull{it.key>todayIso && it.value!="Recovery"}?.let{"Next · "+it.value+" · "+it.key}?:blockRows.first().exercise)
+                        else if(pending)blockRows.joinToString(", "){it.exercise} else "Completed",maxLines=2,overflow=TextOverflow.Ellipsis)
+                }
+                if(slot==null && todayScheduledTemplate==null && rotation.at(today)==0L && !hasCompletedWorkoutToday){
                     Text("REST DAY",style=MaterialTheme.typography.titleLarge)
                     next?.let { Text(it) }
                 }
@@ -383,21 +401,21 @@ private fun WorkoutTemplatesDashboard(
                     DurationLabel(plan,history)
                 }
                 Spacer(Modifier.height(10.dp))
-                CyberButton(onClick={ if(todayScheduledTemplate!=null) onStartTemplate(todayScheduledTemplate) else showQuickStartDialog=true },
+                CyberButton(onClick={ if(pending)panel.start=slot else if(todayScheduledTemplate!=null) onStartTemplate(todayScheduledTemplate) else showQuickStartDialog=true },
                     modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)) {
                     Icon(Icons.Rounded.PlayArrow,null)
-                    Text(if(todayScheduledTemplate!=null) "START WORKOUT" else "EMPTY WORKOUT")
+                    Text(if(pending || todayScheduledTemplate!=null) "START WORKOUT" else "EMPTY WORKOUT")
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(todayScheduledTemplate!=null) CyberOutlinedButton(onClick={showQuickStartDialog=true},modifier=Modifier.weight(1.2f).heightIn(min=46.dp)) { Text("Empty workout",fontFamily=FontFamily.SansSerif) }
+                    if(pending || todayScheduledTemplate!=null) CyberOutlinedButton(onClick={showQuickStartDialog=true},modifier=Modifier.weight(1.2f).heightIn(min=46.dp)) { Text("Empty workout",fontFamily=FontFamily.SansSerif) }
                     CyberOutlinedButton(onClick={destination=null;showCreateTemplateDialog=true},modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text("+ Template") }
                 }
             }
         }
         item {
             val count = if(coachSuggestionsEnabled) overloadSuggestions.count { it.canApply } else 0
-            val days = (scheduledWorkouts+(0L..27L).mapNotNull { n->val date=today.plusDays(n);rotation.at(date)?.let { ScheduledWorkoutEntity(date.toString(),it) } }).filter { row -> row.dateIso >= todayIso && templates.any { it.template.id == row.templateId } }.distinctBy { it.dateIso }.size
+            val days = (blockDatesMap.count{it.key>=todayIso && it.key<=today.plusDays(27).toString() && it.value!="Recovery" && scheduledWorkouts.none{m->m.dateIso==it.key}}) + (scheduledWorkouts+(0L..27L).mapNotNull { n->val date=today.plusDays(n);rotation.at(date)?.let { ScheduledWorkoutEntity(date.toString(),it) } }).filter { row -> row.dateIso >= todayIso && templates.any { it.template.id == row.templateId } }.distinctBy { it.dateIso }.size
             @Composable fun shortcut(modifier: Modifier, title: String, sub: String, agenda: Boolean, click: ()->Unit) {
                 Surface(onClick=click,modifier=modifier,shape=CyberButtonShape,color=MaterialTheme.colorScheme.surfaceContainerHigh,
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.5f))) {
@@ -423,6 +441,7 @@ private fun WorkoutTemplatesDashboard(
         if(calendar) item(key="calendar") {
             RotationEditor(rotation,saveRotation,today,templates,scheduledWorkouts,history,onStartTemplate)
             WorkoutCalendarCard(
+                blockDates=blockDatesMap,blockLabel=if(panel.active==null)"+ Block" else "Manage block",onBlock={panel.show(it)},
                 restoreRotation={ iso->
                     if(scheduledWorkouts.any { it.dateIso==iso })onClearScheduledDate(iso)
                     saveRotation(rotation.copy(skip=rotation.skip-LocalDate.parse(iso)))
@@ -577,6 +596,7 @@ private fun WorkoutTemplatesDashboard(
             }
         }
 
+        item { TextButton({panel.show(today,true)}) { Text("Program templates") } }
         // Folders & Routines Header + New Folder Button
         item {
             Row(
@@ -2157,7 +2177,7 @@ private fun ActiveWorkoutContent(
                     val prSetIds = remember(sets) {
                         sets.filter { it.isCompleted && it.isPr }.map { it.id }.toSet()
                     }
-                    val exerciseRestSec = preferences.restSecondsForExercise(exerciseName)
+                    val exerciseRestSec = sets.firstOrNull{!it.isCompleted}?.blockRest() ?: preferences.restSecondsForExercise(exerciseName)
                     val hasCustomRest = preferences.exerciseRestSeconds.containsKey(exerciseName.trim().lowercase())
                     ExerciseCard(
                         compound = exerciseCatalog.firstOrNull { it.name == exerciseName }?.isCompound
@@ -2478,7 +2498,7 @@ private fun ExerciseCard(
     val badgeColor = com.antigravity.ironlog.ui.theme.liftAccent(Color(muscleGroup.accentHex))
     val (cue,saveCue)=viewPreference("cue."+exerciseName)
     val currentNote = remember(sets) {
-        sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
+        sets.firstOrNull { !it.isCompleted && it.blockRest()!=null }?.notes ?: sets.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty()
     }
     val allCompleted = sets.isNotEmpty() && sets.all { it.isCompleted }
     var manual by rememberSaveable(sets.first().workoutId, exerciseName, allCompleted) { mutableStateOf(false) }
@@ -2672,7 +2692,7 @@ private fun ExerciseCard(
             val refs by gym.ghosts.collectAsStateWithLifecycle()
             val next=sets.firstOrNull { !it.isCompleted }
             val nextId = if(group==null) next?.id else linkedNext?.id
-            if(next!=null && (hideCoach || suggestion==null) && next.weightKg>0 && !next.isWarmup){
+            if(next!=null && next.blockRest()==null && (hideCoach || suggestion==null) && next.weightKg>0 && !next.isWarmup){
                 val history by gym.history.collectAsStateWithLifecycle()
                 val workout by gym.active.collectAsStateWithLifecycle()
                 val equipment by gym.equipment.collectAsStateWithLifecycle()
