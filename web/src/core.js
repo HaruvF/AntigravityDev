@@ -85,15 +85,18 @@ export function clearEx(list) {
     notes,
     rest,
     link,
-    sets: sets.map(({ w, r, t }) => ({ w, r, t: t & ~160 })),
+    sets: sets.map(({ w, r, t, targetReps, duration, restOverride }) => ({
+      w, r: targetReps > 0 ? targetReps : r, t: t & 95,
+      ...(duration ? {duration} : {}), ...(restOverride ? {restOverride} : {})
+    })),
   }));
 }
 export function templateEx(w) {
-  return clearEx(w.ex.filter((x) => !x.splitPart).map((x) => x.original || x));
+  return clearEx(w.ex.filter((x) => !x.splitPart).map((x) => x.original || {...x,notes:x.programNotes || ""}));
 }
 export const prescribe = (s) => ({
   ...s,
-  targetReps: s.r,
+  targetReps: s.r || null,
   manualTarget: false,
 });
 export function references(history, x) {
@@ -138,7 +141,9 @@ export function start(p) {
     name: p?.name || "Quick workout",
     start: Date.now(),
     ex: clearEx(p?.ex || []).map((x) => ({
+      programNotes: p?.end ? "" : x.notes,
       ...x,
+      notes: p?.end ? "" : x.notes,
       sets: x.sets.map(prescribe),
     })),
   };

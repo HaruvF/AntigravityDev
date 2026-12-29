@@ -11,6 +11,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface WorkoutDao {
+    @Query("SELECT id FROM workouts WHERE finishedAtEpochMs IS NULL ORDER BY startedAtEpochMs DESC LIMIT 1")
+    suspend fun activeId(): Long?
+
+    @Transaction
+    suspend fun startOnce(parent: WorkoutEntity, rows: List<ExerciseSetEntity>): Long {
+        activeId()?.let { return it }
+        val id = insertWorkout(parent)
+        insertSets(rows.map { it.copy(workoutId = id) })
+        return id
+    }
+
     @Transaction
     suspend fun reorderWorkout(workoutId: Long, orderedNames: List<String>) {
         orderedNames.forEachIndexed { index, name -> updateExerciseOrder(workoutId, name, index) }
@@ -128,6 +139,8 @@ interface WorkoutDao {
 
     @Transaction
     suspend fun finishWorkout(id: Long, now: Long, duration: Long): WorkoutWithSets {
+        if (activeById(id) == null) return getWorkout(id)
+        require(getSetsForWorkout(id).any { it.isCompleted && it.validAttempt })
         refreshActiveRecords(id)
         markFinished(id, now, duration)
         return getWorkout(id)

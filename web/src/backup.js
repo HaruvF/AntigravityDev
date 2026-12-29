@@ -89,6 +89,9 @@ function validate(d) {
       d.schedule &&
       d.unlocks,
   );
+  for (const list of [d.plans, [...d.history, ...(d.active ? [d.active] : [])]]) {
+    valid(list.every(w=>w.id?.trim()) && new Set(list.map(w=>w.id)).size===list.length);
+  }
   for (const x of d.custom)
     valid(
       typeof x.name === "string" &&
@@ -307,6 +310,8 @@ export function restore(raw) {
           group: s.muscleGroup,
           notes: s.notes,
           link: s.supersetGroupId,
+          ...(s.originalExercise ? {original:d.plans.find(p=>p.id===work.source)?.ex.find(x=>x.name===s.originalExercise),
+            splitPart:work.ex.some(x=>x.name===s.originalExercise) || !d.plans.find(p=>p.id===work.source)?.ex.some(x=>x.name===s.originalExercise)} : {}),
           sets: [],
         });
         last = k;
@@ -375,7 +380,7 @@ export function csv(history) {
           s.rpe,
           s.t,
           x.notes,
-          s.targetReps,
+          s.targetReps,w.id,w.start,w.end,s.duration||0,x.link,
         ]),
     ),
   );
@@ -390,7 +395,7 @@ export function csv(history) {
       "RPE",
       "Tag mask",
       "Notes",
-      "target_reps",
+      "target_reps","session_id","start_ms","end_ms","seconds","superset",
     ],
     ...rows,
   ]

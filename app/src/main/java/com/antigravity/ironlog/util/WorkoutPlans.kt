@@ -34,7 +34,7 @@ object WorkoutPlans {
     }
 
     private fun plans(sets: List<ExerciseSetEntity>) =
-        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.reps, it.weightKg, it.isWarmup, it.tags and (LiftingMath.TOP or LiftingMath.BACKOFF or LiftingMath.DROP)) }
+        sets.sortedWith(compareBy({ it.setNumber }, { it.id })).map { TemplateSetPlan(it.prescription ?: 0, it.weightKg, it.isWarmup, it.tags and (LiftingMath.TOP or LiftingMath.BACKOFF or LiftingMath.DROP)) }
 
     // Skipped sets aren't performances. A partially completed session still supersedes an older one.
     fun history(workouts: List<WorkoutWithSets>): Map<String, List<TemplateSetPlan>> = buildMap {
@@ -69,7 +69,7 @@ object WorkoutPlans {
                     .copy(notes = original.notes)
             } else {
                 draft(first.exerciseName, MuscleGroup.fromNameOrDefault(first.muscleGroup), plans(rows))
-                    .copy(notes = rows.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty())
+                    .copy(notes = source?.exercises?.firstOrNull { it.exerciseName == first.exerciseName }?.notes.orEmpty())
             }
         }
 

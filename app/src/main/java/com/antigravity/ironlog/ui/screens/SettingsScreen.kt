@@ -831,7 +831,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("EXPORT WORKOUT LOG (CSV)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("EXPORT LIMITED CSV", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     Spacer(Modifier.height(8.dp))

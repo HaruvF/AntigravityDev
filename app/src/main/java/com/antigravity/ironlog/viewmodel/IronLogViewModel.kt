@@ -869,11 +869,17 @@ class IronLogViewModel(
     }
 
     fun finishActiveWorkout() {
-        val current = activeWorkout.value?.workout ?: return
+        val session = activeWorkout.value ?: return
+        if (session.completedSets.none { it.validAttempt }) {
+            viewModelScope.launch { _snackbarMessages.emit("Complete a set before finishing.") }
+            return
+        }
+        val current = session.workout
         com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.WORKOUT_START)
         viewModelScope.launch {
             restTimerController.skip()
-            val finishedSnapshot = repository.finishWorkout(current)
+            val finishedSnapshot = try { repository.finishWorkout(current) }
+            catch (_: IllegalArgumentException) { _snackbarMessages.emit("Complete a set first."); return@launch }
             WorkoutNotificationManager.cancelActiveWorkoutNotification(getApplication())
 
             viewModelScope.launch(Dispatchers.IO) {

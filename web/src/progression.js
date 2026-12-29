@@ -43,7 +43,7 @@ function sample(w, x, rows, order, body, volume, formula) {
         s.r < 0 ||
         s.r > 100 ||
         s.w !== main[0].w ||
-        s.durationSeconds > 0,
+        (s.duration || s.durationSeconds) > 0,
     )
   )
     return null;

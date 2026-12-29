@@ -26,7 +26,7 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     suspend fun complete(id: Long, done: Boolean): ExerciseSetEntity? {
         val result = db.withTransaction {
             val current = dao.findSet(id) ?: return@withTransaction null
-            if (current.isCompleted == done || dao.activeById(current.workoutId) == null) return@withTransaction null
+            if ((done && !current.validAttempt) || current.isCompleted == done || dao.activeById(current.workoutId) == null) return@withTransaction null
             val row = current.copy(isCompleted = done, completedAtEpochMs = if (done) System.currentTimeMillis() else null)
             val saved = saveRated(row)
             val remaining = if (done) dao.getWorkout(row.workoutId).sets.filterNot { it.isCompleted } else emptyList()

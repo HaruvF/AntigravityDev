@@ -111,13 +111,13 @@ object CsvWorkoutImporter {
 
             val tzRaw = cell(tzIdx)
             val workoutName = cell(workoutIdx).ifEmpty { "Workout" }
-            val startedAtMs = parseTimestampMs(dateRaw, tzRaw, fallbackZoneId)
-            val workoutDurSec = if (headers.getOrNull(workoutDurationIdx) == "duration_min")
+            val startedAtMs = cell(col("start_ms")).toLongOrNull() ?: parseTimestampMs(dateRaw, tzRaw, fallbackZoneId)
+            val workoutDurSec = cell(col("end_ms")).toLongOrNull()?.let { (it-startedAtMs)/1000 } ?: if (headers.getOrNull(workoutDurationIdx) == "duration_min")
                 ((cell(workoutDurationIdx).toDoubleOrNull() ?: 0.0) * 60).toLong()
             else parseWorkoutDurationSeconds(cell(workoutDurationIdx))
             val workoutNote = cell(workoutNotesIdx)
 
-            val bucketKey = "$dateRaw|$workoutName"
+            val bucketKey = cell(col("session_id")).ifBlank { "$startedAtMs|$workoutName" }
             val bucket = buckets.getOrPut(bucketKey) {
                 WorkoutBucket(
                     name = workoutName,

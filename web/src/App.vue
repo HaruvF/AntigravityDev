@@ -959,7 +959,7 @@ function complete(x, s, i) {
     rest(0);
     return;
   }
-  if (!Number.isInteger(s.r) || s.r < 0 || (!s.r && !(s.t & 32)) || s.w < 0)
+  if (!Number.isInteger(s.r) || s.r < 0 || (!s.r && !s.duration && !(s.t & 32)) || s.w < 0)
     return message("Enter the reps you completed.");
   unlockSound();
   s.done = true;
@@ -991,6 +991,7 @@ function finish() {
 }
 function commit(mode) {
   const w = d.value.active;
+  if(!w) return;
   if (target.value && mode !== "keep") {
     const exercises = templateEx(
       mode === "trim"
@@ -1040,7 +1041,7 @@ function discard() {
   }
 }
 function repeat(w) {
-  launch({ name: w.name, ex: w.ex, id: w.source });
+  launch({ name: w.name, ex: w.ex, end:w.end, id: w.source });
 }
 async function share(w) {
   const output = [
@@ -1105,7 +1106,9 @@ async function importFile(e) {
   reading.value = true;
   try {
     if (fileType.value === "csv") {
-      const rows = importCsv(await file.text(), d.value.history);
+      const raw=await file.text();
+      const rows = importCsv(raw, d.value.history);
+      if (!raw.split("\n")[0].includes("session_id") && !confirm("Legacy CSV groups matching names and dates and can skip overlaps. Preview "+rows.length+" sessions\n"+rows.slice(0,5).map(w=>w.name+" · "+new Date(w.start).toLocaleString()).join("\n"))) return;
       if (!rows.length) throw Error("No new completed workouts.");
       if (!confirm("Add " + rows.length + " workouts to your log?")) return;
       d.value.history = [...d.value.history, ...rows].sort(
@@ -1625,7 +1628,7 @@ watch(page, () => window.scrollTo(0, 0));
             <Download />Export JSON backup
           </button>
           <button class="secondary" @click="download('csv')">
-            <Download />Export workouts CSV
+            <Download />Export limited CSV
           </button>
           <button class="secondary" @click="chooseFile('backup')">
             <Upload />Restore Android or web JSON
@@ -1849,7 +1852,7 @@ watch(page, () => window.scrollTo(0, 0));
             edit({
               id: id(),
               name: summary.name,
-              ex: clearEx(summary.ex),
+              ex: templateEx(summary),
               folder: 'My plans',
             })
           "

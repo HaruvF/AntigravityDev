@@ -62,6 +62,8 @@ data class ExerciseSetEntity(
     // Null means a legacy row whose edit history is unknown. Never overwrite it.
     val manualTarget: Boolean? = false
 ) {
+    val prescription: Int? get() = targetReps?.takeIf { it > 0 } ?: reps.takeIf { it > 0 }
+    val validAttempt: Boolean get() = reps > 0 || durationSeconds > 0 || tags and 32 != 0
     val missedTarget: Boolean get() = reps <= 0 || (targetReps != null && reps < targetReps)
     val isWarmup: Boolean get() = tags and 1 != 0
 }

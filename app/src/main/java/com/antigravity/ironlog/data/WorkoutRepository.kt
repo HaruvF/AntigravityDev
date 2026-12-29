@@ -243,13 +243,11 @@ class WorkoutRepository(
         exercises: List<TemplateExerciseDraft>
     ): Long {
         val now = System.currentTimeMillis()
-        val workoutId = dao.insertWorkout(
-            WorkoutEntity(
+        val parent = WorkoutEntity(
                 name = title.trim().ifEmpty { "Coach Workout" },
                 startedAtEpochMs = now,
                 sourceTemplateId = null
             )
-        )
         val sets = buildList {
             exercises.forEachIndexed { exIdx, ex ->
                 val performedBefore = hasPerformedExercise(ex.name)
@@ -258,7 +256,7 @@ class WorkoutRepository(
                 for (setNum in 1..ex.defaultSets.coerceIn(1, 10)) {
                     add(
                         ExerciseSetEntity(
-                            workoutId = workoutId,
+                            workoutId = 0,
                             exerciseName = ex.name,
                             muscleGroup = ex.muscleGroup.name,
                             setNumber = setNum,
@@ -272,10 +270,7 @@ class WorkoutRepository(
                 }
             }
         }
-        if (sets.isNotEmpty()) {
-            dao.insertSets(sets)
-        }
-        return workoutId
+        return dao.startOnce(parent, sets)
     }
 
     suspend fun deleteTemplate(templateId: Long) {
@@ -287,24 +282,22 @@ class WorkoutRepository(
     }
 
     suspend fun startEmptyWorkout(name: String = "Quick Session"): Long {
-        return dao.insertWorkout(
+        return dao.startOnce(
             WorkoutEntity(
                 name = name.trim().ifEmpty { "Quick Session" },
                 startedAtEpochMs = System.currentTimeMillis(),
                 sourceTemplateId = null
-            )
+            ), emptyList()
         )
     }
 
     suspend fun startFromTemplate(template: WorkoutTemplateWithExercises): Long {
         val now = System.currentTimeMillis()
-        val workoutId = dao.insertWorkout(
-            WorkoutEntity(
+        val parent = WorkoutEntity(
                 name = template.template.title,
                 startedAtEpochMs = now,
                 sourceTemplateId = template.template.id
             )
-        )
         val sets = buildList {
             template.exercises.sortedBy { it.orderIndex }.forEachIndexed { exIdx, ex ->
                 val plans = com.antigravity.ironlog.util.TemplateDefaultsHelper.decodeSetPlans(
@@ -316,7 +309,7 @@ class WorkoutRepository(
                 plans.forEachIndexed { idx, plan ->
                     add(
                         ExerciseSetEntity(
-                            workoutId = workoutId,
+                            workoutId = 0,
                             exerciseName = ex.exerciseName,
                             muscleGroup = ex.muscleGroup,
                             setNumber = idx + 1,
@@ -332,21 +325,16 @@ class WorkoutRepository(
                 }
             }
         }
-        if (sets.isNotEmpty()) {
-            dao.insertSets(sets)
-        }
-        return workoutId
+        return dao.startOnce(parent, sets)
     }
 
     suspend fun repeatWorkout(source: WorkoutWithSets): Long {
         val now = System.currentTimeMillis()
-        val workoutId = dao.insertWorkout(
-            WorkoutEntity(
+        val parent = WorkoutEntity(
                 name = source.workout.name,
                 startedAtEpochMs = now,
                 sourceTemplateId = source.workout.sourceTemplateId
             )
-        )
         val orderByName = source.sets
             .groupBy { it.exerciseName }
             .keys
@@ -354,27 +342,26 @@ class WorkoutRepository(
             .associate { it.value to it.index }
         val copiedSets = source.sets.map { s ->
             ExerciseSetEntity(
-                workoutId = workoutId,
+                workoutId = 0,
                 exerciseName = s.exerciseName,
                 muscleGroup = s.muscleGroup,
                 setNumber = s.setNumber,
-                reps = s.reps,
-                targetReps = s.reps,
+                reps = s.prescription ?: 0,
+                targetReps = s.prescription,
                 weightKg = s.weightKg,
                 durationSeconds = s.durationSeconds,
-                tags = s.tags and LiftingMath.FAILURE.inv(),
+                tags = s.tags and LiftingMath.COMPARISON,
                 supersetGroupId = s.supersetGroupId,
                 originalExercise = s.originalExercise,
                 originalMuscle = s.originalMuscle,
-                notes = s.notes,
+                notes = "",
                 exerciseOrder = orderByName[s.exerciseName] ?: s.exerciseOrder,
                 isCompleted = false,
                 completedAtEpochMs = null,
                 isPr = false
             )
         }
-        dao.insertSets(copiedSets)
-        return workoutId
+        return dao.startOnce(parent, copiedSets)
     }
 
     suspend fun saveWorkoutAsTemplate(
@@ -433,6 +420,7 @@ class WorkoutRepository(
                 reps = plan.reps,
                 targetReps = plan.reps.takeIf { previous.isNotEmpty() && lastSet == null },
                 weightKg = plan.weightKg,
+                tags = plan.tags,
                 notes = lastSet?.notes.orEmpty(),
                 supersetGroupId = lastSet?.supersetGroupId,
                 originalExercise = lastSet?.originalExercise,
@@ -532,8 +520,12 @@ class WorkoutRepository(
 
         return CsvWorkoutImporter.parse(rawCsv, catalogLookup = catalog).map { parsed ->
             val existingTimestamps = dao.getAllWorkoutStartTimestamps().toHashSet()
-            val newWorkouts = parsed.workouts
-                .filter { it.workout.startedAtEpochMs !in existingTimestamps }
+            val precise = "start_ms" in rawCsv.substringBefore('\n')
+            val minutes = existingTimestamps.mapTo(hashSetOf()) { it / 60000 }
+            val newWorkouts = parsed.workouts.filter {
+                if (precise) it.workout.startedAtEpochMs !in existingTimestamps
+                else it.workout.startedAtEpochMs / 60000 !in minutes
+            }
 
             val existingKeys = catalogList.map { it.name.lowercase() }.toHashSet()
             val newCatalogItems = parsed.discoveredExercises.mapNotNull { (rawName, group) ->

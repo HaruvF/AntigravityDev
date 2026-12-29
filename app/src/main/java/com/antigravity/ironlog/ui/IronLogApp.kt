@@ -80,6 +80,18 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 fun IronLogApp(viewModel: IronLogViewModel) {
+    var csvPreview by remember { mutableStateOf<String?>(null) }
+    val importLimited: (String) -> Unit = { raw ->
+        if ("session_id" in raw.substringBefore('\n')) viewModel.importCsvWorkouts(raw)
+        else csvPreview = raw
+    }
+    csvPreview?.let { raw ->
+        androidx.compose.material3.AlertDialog(onDismissRequest={csvPreview=null},
+            title={androidx.compose.material3.Text("Legacy CSV preview")},
+            text={androidx.compose.material3.Text("Matching names and dates may group sessions. Existing minute matches are skipped.\n"+raw.lineSequence().drop(1).take(3).joinToString("\n"){it.take(70)})},
+            confirmButton={androidx.compose.material3.TextButton(onClick={csvPreview=null; viewModel.importCsvWorkouts(raw)}){androidx.compose.material3.Text("Import")}},
+            dismissButton={androidx.compose.material3.TextButton(onClick={csvPreview=null}){androidx.compose.material3.Text("Cancel")}})
+    }
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
     val completedWorkouts by viewModel.completedWorkouts.collectAsStateWithLifecycle()
     val templates by viewModel.workoutTemplates.collectAsStateWithLifecycle()
@@ -403,7 +415,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 },
                                 onSaveAsTemplate = { viewModel.saveHistoryAsTemplate(it) },
                                 onDeleteWorkout = { viewModel.deleteHistoryWorkout(it) },
-                                onImportCsv = { viewModel.importCsvWorkouts(it) },
+                                onImportCsv = importLimited,
                                 onSeedSampleWorkouts = { viewModel.seedSampleWorkouts() },
                                 onNotify = { viewModel.notifyMessage(it) }
                             )
@@ -485,7 +497,7 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 onSetWeeklySummaryDayOfWeek = { viewModel.setWeeklySummaryDayOfWeek(it) },
                                 onOpenWeeklySummaryNow = { viewModel.openWeeklySummaryNow() },
                                 onSyncOnlineExercises = { viewModel.syncOnlineExerciseDatabase() },
-                                onImportCsv = { viewModel.importCsvWorkouts(it) },
+                                onImportCsv = importLimited,
                                 onBuildJsonExport = { viewModel.buildJsonExport() },
                                 onBuildCsvExport = { viewModel.buildCsvExport() },
                                 onImportJson = { viewModel.importJsonBackup(it) },
