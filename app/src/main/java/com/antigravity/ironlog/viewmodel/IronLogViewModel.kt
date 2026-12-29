@@ -1068,6 +1068,10 @@ class IronLogViewModel(
     }
 
     fun toggleSetCompleted(set: ExerciseSetEntity) {
+        if (!set.isCompleted && !set.validAttempt) {
+            viewModelScope.launch { _snackbarMessages.emit("Enter reps or mark the failed attempt.") }
+            return
+        }
         val newCompleted = !set.isCompleted
         viewModelScope.launch {
             val saved = gym.complete(set.id, newCompleted) ?: return@launch
@@ -1281,7 +1285,7 @@ class IronLogViewModel(
         }
     }
 
-    suspend fun buildJsonExport(): String = kotlinx.coroutines.withContext(Dispatchers.IO) { archive.snapshot().toString() }
+    suspend fun buildJsonExport(): String = kotlinx.coroutines.withContext(Dispatchers.IO) { archive.verifiedJson() }
 
     suspend fun buildCsvExport(): String = repository.exportCsv(preferences.value.weightUnit)
 

@@ -13,8 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
-import com.antigravity.ironlog.IronLogApplication
-import com.antigravity.ironlog.R
 import com.antigravity.ironlog.data.local.WorkoutWithSets
 import com.antigravity.ironlog.data.model.ThemeMode
 import com.antigravity.ironlog.data.model.WeightUnit
@@ -27,13 +25,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
-private data class Palette(val mode: ThemeMode, val bg: Int, val panel: Int, val ink: Int, val accent: Int, val muted: Int)
+private data class Palette(val mode: ThemeMode, val logo:Int, val bg: Int, val panel: Int, val ink: Int, val accent: Int, val muted: Int)
 
 @Composable
 internal fun ShareCardButton(session: WorkoutWithSets, unit: WeightUnit) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    val colors = Palette(LocalRpeThemeTokens.current.mode, scheme.background.toArgb(), scheme.surfaceContainerHigh.toArgb(),
+    val colors = Palette(LocalRpeThemeTokens.current.mode,LocalRpeThemeTokens.current.logoResId, scheme.background.toArgb(), scheme.surfaceContainerHigh.toArgb(),
         scheme.onSurface.toArgb(), scheme.primary.toArgb(), scheme.onSurfaceVariant.toArgb())
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -134,8 +132,9 @@ private fun renderCard(context: Context, palette: Palette, session: WorkoutWithS
         paint.alpha=17
         for(y in 56..1290 step 5) canvas.drawLine(60f,y.toFloat(),1020f,y.toFloat(),paint)
     }
-    val logo = BitmapFactory.decodeResource(context.resources,R.drawable.rpe11_logo)
+    val logo = BitmapFactory.decodeResource(context.resources,palette.logo)
     canvas.drawBitmap(logo,null,Rect(792,72,1004,284),Paint(Paint.FILTER_BITMAP_FLAG))
+    logo.recycle()
     val date = Instant.ofEpochMilli(session.workout.startedAtEpochMs).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
     text("RPE 11     /     TRAINING LOG",84f,122f,30f,676f,palette.accent)

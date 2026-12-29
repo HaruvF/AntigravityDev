@@ -11,7 +11,7 @@ import java.util.Base64
 /** Portable user data outside Room. No content URIs, credentials or OS permission grants. */
 internal class PersonalArchive(private val context: Context) {
     private val preferences = UserPreferencesRepository(context)
-    private val stores = listOf("lift_goals", "next_workout_notes", "training_views")
+    private val stores = listOf("lift_goals", "next_workout_notes", "training_views", "session_rest")
     private val photo = File(context.filesDir, "profile.jpg")
 
     suspend fun snapshot(): JSONObject {
@@ -30,12 +30,18 @@ internal class PersonalArchive(private val context: Context) {
             require(bounds.outWidth in 1..4096 && bounds.outHeight in 1..4096)
             decoded
         }
-        val edits = stores.filter { it != "training_views" || data.has(it) }.map { name ->
+        val edits = stores.filter { it !in listOf("session_rest","training_views") || data.has(it) }.map { name ->
             val values = data.getJSONObject(name)
             val edit = context.getSharedPreferences(name, 0).edit().clear()
             for (key in values.keys()) {
                 val value = values.get(key)
-                if (name == "lift_goals" && key == "months") {
+                if(name=="session_rest"){
+                    if(key=="session") edit.putLong(key,values.getLong(key))
+                    else {
+                        require(key.matches(Regex("[0-9]+:[0-9]+")))
+                        edit.putInt(key,values.getInt(key).also { require(it in 0..600) })
+                    }
+                } else if (name == "lift_goals" && key == "months") {
                     require(value == 1 || value == 12)
                     edit.putInt(key, value as Int)
                 } else {

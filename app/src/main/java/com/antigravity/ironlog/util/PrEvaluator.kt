@@ -14,6 +14,13 @@ object PrEvaluator {
         var lastLoad = 0.0
         val loads = mutableMapOf<Int, Double>()
 
+        fun snapshot()=Best().also {
+            it.estimate=estimate
+            it.volume=volume
+            it.lastLoad=lastLoad
+            it.loads.putAll(loads)
+        }
+
         fun observe(s: ExerciseSetEntity, value: Double): StrengthAnalytics.Records {
             if (OutlierFilter.isExtremeFirstSetTypo(s) ||
                 (lastLoad > 0 && s.weightKg - lastLoad > OutlierFilter.MAX_WEIGHT_JUMP_KG))
@@ -36,6 +43,16 @@ object PrEvaluator {
     class Index(private val formula: String) {
         private val lifts = mutableMapOf<Pair<String, Int>, Best>()
         private val keys = mutableMapOf<String, String>()
+
+        fun forLift(name:String):Index {
+            val key=StatsCalculator.profileKey(name)
+            return Index(formula).also { copy ->
+                for(variation in listOf(0,8,16,24)){
+                    val id=key to variation
+                    lifts[id]?.let { copy.lifts[id]=it.snapshot() }
+                }
+            }
+        }
 
         fun add(s: ExerciseSetEntity): StrengthAnalytics.Records {
             val estimate = if (s.isCompleted) LiftingMath.estimate(s, formula) else 0.0

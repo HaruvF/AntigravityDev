@@ -85,7 +85,7 @@ class StrengthAnalyticsTest {
         val points = Strength.trends(history,listOf(body,body.copy(recordedAtEpochMs=99,weightKg=120.0)),prefs,true,"Squat",0)
         assertEquals(2,points.size)
         assertEquals(2250.0,points.first().tonnage,0.01)
-        assertEquals(4,points.first().hard["LEGS"])
+        assertNull(points.first().hard["LEGS"]) // No recorded effort
         assertEquals(Strength.dots(100.0*7/6,80.0,false),points.first().dots!!,0.01)
         assertTrue(Strength.trends(history,emptyList(),prefs,true,"Squat",8).first().max!! > points.first().max!!)
         assertNull(Strength.trends(history,emptyList(),prefs,false,null,0).first().max)

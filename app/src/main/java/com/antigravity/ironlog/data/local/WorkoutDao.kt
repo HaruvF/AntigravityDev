@@ -297,6 +297,15 @@ interface WorkoutDao {
     @Insert
     suspend fun insertTemplateExercises(exercises: List<TemplateExerciseEntity>)
 
+    @Query("DELETE FROM scheduled_workouts WHERE templateId = :templateId")
+    suspend fun clearAssignments(templateId: Long)
+
+    @Transaction
+    suspend fun deleteWithSchedule(templateId:Long){
+        clearAssignments(templateId)
+        deleteTemplateById(templateId)
+    }
+
     @Query("DELETE FROM workout_templates WHERE id = :templateId")
     suspend fun deleteTemplateById(templateId: Long)
 

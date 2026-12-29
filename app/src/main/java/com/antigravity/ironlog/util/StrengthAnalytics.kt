@@ -70,7 +70,7 @@ object StrengthAnalytics {
                 weights.lastOrNull { it.first <= time }?.second
             }.takeIf { it.size == names.size }?.average()
             Point(label, rows.sumOf { it.weightKg * it.reps },
-                rows.filter { (it.rpe ?: 7.0) >= 7 }.groupingBy { it.muscleGroup }.eachCount(), max,
+                rows.filter { (it.rpe ?: 0.0) >= 7 }.groupingBy { it.muscleGroup }.eachCount(), max,
                 if (max != null && body != null) dots(max, body, prefs.female) else null,
                 if (max != null && body != null) gl(max, body, prefs.female, prefs.equipped) else null)
         }

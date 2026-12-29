@@ -329,16 +329,16 @@ private fun WorkoutTemplatesDashboard(
     val next=remember(rotation,templates,scheduledWorkouts,today){
         (1L..365L).firstNotNullOfOrNull { n->
             val date=today.plusDays(n)
-            val id=scheduledWorkouts.find { it.dateIso==date.toString() }?.templateId ?: rotation.at(date)
+            val id=scheduledWorkouts.find { it.dateIso==date.toString() }?.templateId?.takeIf { id -> templates.any { it.template.id==id } } ?: rotation.at(date)
             templates.find { it.template.id==id }?.let { "Next: "+it.template.title+" · "+if(n==1L)"Tomorrow" else date.toString() }
         }
     }
     // Clear today's workout highlight once the user has already completed a workout today
-    val todayScheduledTemplate = remember(rotation, scheduledWorkouts, templates, todayIso, hasCompletedWorkoutToday) {
-        if (hasCompletedWorkoutToday) {
+    val todayScheduledTemplate = remember(rotation, scheduledWorkouts, templates, todayIso, hasCompletedWorkoutToday, history) {
+        if (com.antigravity.ironlog.util.WorkoutCalendarHelper.hasCompletedWorkoutOnDate(history,today)) {
             null
         } else {
-            val scheduledId = scheduledWorkouts.firstOrNull { it.dateIso == todayIso }?.templateId ?: rotation.at(today)
+            val scheduledId = scheduledWorkouts.firstOrNull { it.dateIso == todayIso }?.templateId?.takeIf { id->templates.any { it.template.id==id } } ?: rotation.at(today)
             if (scheduledId != null) templates.firstOrNull { it.template.id == scheduledId } else null
         }
     }
@@ -2677,8 +2677,10 @@ private fun ExerciseCard(
                 val workout by gym.active.collectAsStateWithLifecycle()
                 val equipment by gym.equipment.collectAsStateWithLifecycle()
                 val session=workout
-                val goal by rememberResult<Int?>(null,next,history,session,equipment.formula){
-                    session?.let { com.antigravity.ironlog.util.TrainingTools.repTarget(next,history,it,equipment.formula) }
+                val baseline by gym.baseline.collectAsStateWithLifecycle()
+                val snapshot=baseline?.takeIf { it.history===history && it.formula==equipment.formula }
+                val goal by rememberResult<Int?>(null,next,snapshot,session,equipment.formula){
+                    if(snapshot==null)null else session?.let { com.antigravity.ironlog.util.TrainingTools.repTarget(next,history,it,equipment.formula,snapshot) }
                 }
                 goal?.let { Text("$it reps for a new PR",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary) }
             }

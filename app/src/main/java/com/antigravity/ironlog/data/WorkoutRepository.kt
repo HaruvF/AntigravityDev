@@ -37,8 +37,8 @@ class WorkoutRepository(
 
     val activeWorkout: Flow<WorkoutWithSets?> = dao.observeActiveWorkout()
     val completedWorkouts: Flow<List<WorkoutWithSets>> = dao.observeCompletedWorkouts()
-        .distinctUntilChanged().combine(dao.equipment()) { workouts, equipment ->
-            PrEvaluator.history(workouts, equipment?.formula ?: "Auto")
+        .distinctUntilChanged().combine(dao.equipment().map { it?.formula ?: "Auto" }.distinctUntilChanged()) { workouts, formula ->
+            PrEvaluator.history(workouts, formula)
         }.flowOn(Dispatchers.Default)
     val exerciseCatalog: Flow<List<ExerciseCatalogEntity>> = dao.observeExerciseCatalog()
     val workoutTemplates: Flow<List<WorkoutTemplateWithExercises>> = dao.observeTemplates()
@@ -276,7 +276,7 @@ class WorkoutRepository(
     }
 
     suspend fun deleteTemplate(templateId: Long) {
-        dao.deleteTemplateById(templateId)
+        dao.deleteWithSchedule(templateId)
     }
 
     suspend fun deleteTemplateExercise(exerciseId: Long) {

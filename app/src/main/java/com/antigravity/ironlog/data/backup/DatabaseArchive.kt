@@ -217,6 +217,13 @@ class DatabaseArchive(private val room: IronLogDatabase, private val context: Co
         }
     }
 
+    suspend fun verifiedJson():String=withContext(Dispatchers.IO){
+        val payload=snapshot().toString()
+        val temp=File.createTempFile("verify",".sqlite",context.cacheDir)
+        try { verifyCopy(temp, JSONObject(payload)) } finally { temp.delete() }
+        payload
+    }
+
     suspend fun roll(folder: File) = withContext(Dispatchers.IO) {
         folder.mkdirs()
         val tmp = File.createTempFile("snapshot", ".tmp", folder)

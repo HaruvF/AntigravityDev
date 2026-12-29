@@ -35,17 +35,39 @@ object TrainingTools {
         return presets.getValue("Standard")
     }
 
-    fun repTarget(set:ExerciseSetEntity,history:List<WorkoutWithSets>,session:WorkoutWithSets,formula:String):Int? {
+    /** One immutable lifetime index per emitted history and formula. Only the active lift is copied. */
+    class Baseline(val history:List<WorkoutWithSets>,val formula:String){
+        private val index=PrEvaluator.Index(formula)
+        private val best=mutableMapOf<Triple<String,Int,Long>,Int>()
+        private fun slot(s:ExerciseSetEntity)=Triple(s.exerciseName,s.tags and 24,kotlin.math.round(s.weightKg*10000).toLong())
+        init {
+            for(w in history.sortedWith(compareBy({it.workout.startedAtEpochMs},{it.workout.id}))){
+                if(w.workout.finishedAtEpochMs==null) continue
+                for(s in w.completedSets.sortedWith(order)){
+                    if(index.add(s).estimate>0){
+                        val key=slot(s)
+                        best[key]=maxOf(best[key]?:0,s.reps)
+                    }
+                }
+            }
+        }
+        fun bestAt(s:ExerciseSetEntity)=best[slot(s)]?:0
+        fun fork(name:String)=index.forLift(name)
+        companion object {
+            val order=compareBy<ExerciseSetEntity>({it.completedAtEpochMs ?: Long.MAX_VALUE},{it.exerciseOrder},{it.setNumber},{it.id})
+        }
+    }
+    fun repTarget(set:ExerciseSetEntity,history:List<WorkoutWithSets>,session:WorkoutWithSets,formula:String,baseline:Baseline?=null):Int? {
         if(set.isCompleted || set.rpe!=null || set.tags and (1 or 4 or 32 or 64)!=0 || set.weightKg<=0 || LiftingMath.assisted(set.exerciseName))return null
         val notes=session.workout.notes+" "+set.notes
         if(ProgressiveOverloadEngine.special.containsMatchIn(notes)||Regex("(?i)\\b(rpe|rir)\\b").containsMatchIn(notes))return null
         val range=ProgressiveOverloadEngine.range(notes)
         val identity=StatsCalculator.profileKey(set.exerciseName)
-        val prior=(history.filter { it.workout.finishedAtEpochMs!=null && it.workout.id!=session.workout.id }.sortedBy { it.workout.startedAtEpochMs }+session)
+        val prior=((if(baseline==null)history else emptyList()).filter { it.workout.finishedAtEpochMs!=null && it.workout.id!=session.workout.id }.sortedBy { it.workout.startedAtEpochMs }+session)
             .flatMap { w->w.completedSets.filter { StatsCalculator.profileKey(it.exerciseName)==identity }
                 .sortedWith(compareBy({it.completedAtEpochMs ?: Long.MAX_VALUE},{it.exerciseOrder},{it.setNumber},{it.id})) }
-        val index=PrEvaluator.Index(formula)
-        var best=0
+        val index=baseline?.fork(set.exerciseName) ?: PrEvaluator.Index(formula)
+        var best=baseline?.bestAt(set) ?: 0
         for(row in prior){
             val rated=index.add(row)
             if(rated.estimate>0 && row.exerciseName==set.exerciseName && (row.tags xor set.tags) and LiftingMath.VARIATIONS==0 &&

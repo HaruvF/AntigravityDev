@@ -129,6 +129,8 @@ object CsvWorkoutImporter {
                     notes = workoutNote
                 )
             }
+            require(bucket.startedAtEpochMs==startedAtMs && bucket.name==workoutName &&
+                (bucket.end==null || bucket.end>=startedAtMs)) { "Conflicting CSV session identity or timestamp" }
             if (bucket.durationSeconds == 0L && workoutDurSec > 0L) {
                 bucket.durationSeconds = workoutDurSec
             }

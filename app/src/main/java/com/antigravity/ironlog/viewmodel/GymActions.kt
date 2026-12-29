@@ -14,6 +14,10 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
     private val notify: (String) -> Unit) {
     private val dao = db.workoutDao()
     val equipment = dao.equipment().map { it ?: Equipment() }.stateIn(scope, SharingStarted.Eagerly, Equipment())
+    val baseline=combine(history,equipment.map{it.formula}.distinctUntilChanged()){ workouts,formula ->
+        TrainingTools.Baseline(workouts,formula)
+    }.flowOn(Dispatchers.Default).stateIn(scope,SharingStarted.Eagerly,null)
+
     private val latestRoles = history.map { sessions ->
         val seen=mutableSetOf<Pair<String,Int>>()
         sessions.sortedByDescending { it.workout.finishedAtEpochMs }.mapNotNull { session ->
@@ -57,7 +61,21 @@ class GymActions(private val db: IronLogDatabase, private val scope: CoroutineSc
         val wasDone = dao.findSet(row.id)?.isCompleted == true
         dao.updateSet(saved)
         if (!row.isCompleted && !wasDone) return saved
-        dao.refreshRecords(row.workoutId, row.exerciseName)
+        val base=baseline.value
+        val live=dao.activeById(row.workoutId)
+        if(base==null || live==null || base.history!==history.value || base.history.isEmpty() ||
+            base.formula!=equipment.value.formula || base.history.first().workout.startedAtEpochMs>live.startedAtEpochMs) {
+            dao.refreshRecords(row.workoutId, row.exerciseName)
+        } else {
+            val index=base.fork(row.exerciseName)
+            val name=com.antigravity.ironlog.util.StatsCalculator.profileKey(row.exerciseName)
+            dao.getSetsForWorkout(row.workoutId).filter { it.isCompleted &&
+                com.antigravity.ironlog.util.StatsCalculator.profileKey(it.exerciseName)==name }
+                .sortedWith(TrainingTools.Baseline.order).forEach {
+                    val rated=index.rate(it)
+                    if(rated!=it)dao.updateSet(rated)
+                }
+        }
         return dao.findSet(row.id) ?: saved
     }
 
