@@ -362,9 +362,12 @@ class IronLogViewModel(
                 WorkoutNotificationManager.dismissRestDone(getApplication())
             }
         }
-        // React to a set change immediately. The timer already emits each second while running.
+        // The system chronometer advances without a notification rebuild every second.
         viewModelScope.launch(Dispatchers.Default) {
             combine(activeWorkout, restTimerState) { current, timer -> current to timer }
+                .distinctUntilChangedBy { (session,timer) ->
+                    session to if(timer.isRunning) timer.copy(remainingSeconds=timer.remainingSeconds/15) else timer
+                }
                 .collect { (current, timer) ->
                     WorkoutNotificationManager.updateActiveWorkoutNotification(
                         getApplication(), current, timer, preferences.value.weightUnit
@@ -1071,10 +1074,11 @@ class IronLogViewModel(
             if (newCompleted && !saved.isPr) com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.SET_CHECK)
             if (saved.isPr) vibrateRestFinished(longArrayOf(0, 45, 50, 80, 60, 170))
             if (newCompleted && preferences.value.autoStartRestTimer &&
-                com.antigravity.ironlog.util.LiftingMath.restAfter(set, activeWorkout.value?.sets.orEmpty())) {
+                (setRest.getInt("${set.workoutId}:${set.id}",0) in 5..600 ||
+                com.antigravity.ironlog.util.LiftingMath.restAfter(saved, activeWorkout.value?.sets.orEmpty()))) {
                 val restSec = restFor(saved)
                 restTimerController.start(restSec, anchorSetId = set.id)
-            } else restTimerController.skip()
+            } else if(newCompleted || restTimerState.value.anchorSetId==saved.id) restTimerController.skip()
         }
     }
 

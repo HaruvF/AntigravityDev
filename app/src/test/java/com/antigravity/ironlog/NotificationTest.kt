@@ -35,7 +35,7 @@ class NotificationTest {
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         send()
         assertEquals(3,manager.activeNotifications.size)
-        assertEquals(2,manager.activeNotifications.first { it.id==1101 }.notification.actions.size)
+        assertEquals(3,manager.activeNotifications.first { it.id==1101 }.notification.actions.size)
         manager.cancelAll()
         shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         send()

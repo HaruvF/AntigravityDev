@@ -118,7 +118,8 @@ object WorkoutNotificationManager {
     }
 
     private fun formatNextSetLine(activeWorkout: WorkoutWithSets, weightUnit: WeightUnit): String {
-        val nextSet = activeWorkout.sets
+        val anchor=activeWorkout.sets.firstOrNull { it.id==activeWorkout.workout.restAnchor }
+        val nextSet = anchor?.supersetGroupId?.let { SessionRules.nextInGroup(activeWorkout.sets,it) } ?: activeWorkout.sets
             .sortedWith(compareBy({ it.exerciseOrder }, { it.setNumber }, { it.id }))
             .firstOrNull { !it.isCompleted }
             ?: return "All sets complete — tap Finish!"
@@ -172,8 +173,9 @@ object WorkoutNotificationManager {
             builder.setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
                 .setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(1L))
                 .setContentText(nextSetLine).setStyle(NotificationCompat.BigTextStyle().bigText(nextSetLine))
-                .addAction(0, "+30s", RestActions.action(context, RestActions.ADD, id))
-                .addAction(0, "Skip", RestActions.action(context, RestActions.SKIP, id))
+                .addAction(0, "+30s", RestActions.action(context, RestActions.ADD, id,end))
+                .addAction(0, "Skip", RestActions.action(context, RestActions.SKIP, id,end))
+                .addAction(0, "−30s", RestActions.action(context, RestActions.SUBTRACT, id,end))
         }
         builder.setProgress(restTimerState.totalSeconds, restTimerState.remainingSeconds, false)
 

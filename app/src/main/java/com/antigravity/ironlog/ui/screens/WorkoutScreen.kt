@@ -2660,14 +2660,18 @@ private fun ExerciseCard(
                 if(reason) Text(suggestion.rationale,style=MaterialTheme.typography.bodySmall)
             }
 
-            sets.first().supersetGroupId?.let {
-                Text("Superset · ${it.take(4).uppercase()}", color = MaterialTheme.colorScheme.primary)
+            val group=sets.first().supersetGroupId
+            val linkedNext=group?.let {
+                val live by LocalGym.current.active.collectAsStateWithLifecycle()
+                val upcoming=com.antigravity.ironlog.util.SessionRules.nextInGroup(live?.sets.orEmpty(),it)
+                Text(upcoming?.let { s-> "Next · ${s.exerciseName} · set ${s.setNumber}" } ?: "Superset", color = MaterialTheme.colorScheme.primary)
+                upcoming
             }
             sets.first().originalExercise?.let { Text("Today only · replaces $it") }
             val gym = LocalGym.current
             val refs by gym.ghosts.collectAsStateWithLifecycle()
             val next=sets.firstOrNull { !it.isCompleted }
-            val nextId = next?.id
+            val nextId = if(group==null) next?.id else linkedNext?.id
             if(next!=null && (hideCoach || suggestion==null) && next.weightKg>0 && !next.isWarmup){
                 val history by gym.history.collectAsStateWithLifecycle()
                 val workout by gym.active.collectAsStateWithLifecycle()

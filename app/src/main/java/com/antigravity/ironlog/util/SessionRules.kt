@@ -5,6 +5,17 @@ import com.antigravity.ironlog.data.local.WorkoutWithSets
 import kotlin.math.abs
 
 object SessionRules {
+    fun nextInGroup(sets:List<ExerciseSetEntity>, group:String):ExerciseSetEntity? {
+        val members=sets.filter { it.supersetGroupId==group }
+            .sortedWith(compareBy({it.exerciseOrder},{it.setNumber},{it.id})).groupBy { it.exerciseName }.values
+        for(warm in listOf(true,false)) {
+            val lanes=members.map { rows -> rows.filter { it.isWarmup==warm } }
+            for(i in 0 until (lanes.maxOfOrNull { it.size } ?: 0))
+                lanes.firstNotNullOfOrNull { it.getOrNull(i)?.takeUnless { s -> s.isCompleted } }?.let{return it}
+        }
+        return null
+    }
+
     fun historyExercises(sets: List<ExerciseSetEntity>): List<Pair<String, List<ExerciseSetEntity>>> =
         sets.groupBy { it.exerciseName }.toList().sortedWith(
             compareBy<Pair<String, List<ExerciseSetEntity>>> { (_, rows) ->

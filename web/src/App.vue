@@ -104,7 +104,7 @@ import { duration } from "./duration.js";
 import WarmupTool from "./WarmupTool.vue";
 import PlateTool from "./PlateTool.vue";
 import { barbell } from "./loading.js";
-import {searchCatalog} from "./session.js";
+import {searchCatalog,nextInGroup,roundRest} from "./session.js";
 import SessionCard from "./SessionCard.vue";
 import Collection from "./Collection.vue";
 import catalogAwards from "../../ACHIEVEMENT_CATALOG.json";
@@ -1030,7 +1030,7 @@ function complete(x,s,i,keep=false) {
     s.done = false;
     delete s.completedAt;
     rateActive();
-    rest(0);
+    if(s.timerId===workout.value.timerId)rest(0);
     return;
   }
   if (!Number.isInteger(s.r) || s.r < 0 || (!s.r && !s.duration && !(s.t & 32)) || s.w < 0)
@@ -1043,10 +1043,7 @@ function complete(x,s,i,keep=false) {
   cue(s.pr.length ? "pr" : x.sets.every((v) => v.done) ? "complete" : "set");
 
   if (
-    !x.link ||
-    workout.value.ex
-      .filter((y) => y.link === x.link)
-      .every((y) => !y.sets[i] || y.sets[i].done)
+    roundRest(workout.value.ex,x,s)
   ) {
     s.timerId = id();
     workout.value.timerId = s.timerId;
@@ -2063,7 +2060,8 @@ watch(page, () => window.scrollTo(0, 0));
             <small class="accent" v-if="active && repHints.get(x)"
               >{{ repHints.get(x) }} reps for a new PR</small
             >
-            <small v-if="x.link"
+            <small v-if="active && x.link && nextInGroup(workout.ex,x.link)">Next · {{nextInGroup(workout.ex,x.link).name}} · set {{nextInGroup(workout.ex,x.link).index+1}}</small>
+            <small v-else-if="x.link"
               >Superset ·
               {{
                 workout.ex
@@ -2097,7 +2095,7 @@ watch(page, () => window.scrollTo(0, 0));
                   {
                     done: s.done,
                     editing,
-                    next3: active && s === x.sets.find((y) => !y.done),
+                    next3: active && s === (x.link ? nextInGroup(workout.ex,x.link)?.s : x.sets.find((y) => !y.done)),
                   },
                 ]"
                 @touchstart.passive="swipe = $event.touches[0]"
