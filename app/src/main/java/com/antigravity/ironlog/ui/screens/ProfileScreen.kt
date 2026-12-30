@@ -177,7 +177,7 @@ fun ProfileScreen(
                 Column(Modifier.weight(1f).clickable { account=true }) {
                     Text(athleteName.ifBlank { "RPE 11 ATHLETE" },fontWeight=FontWeight.Black,
                         fontFamily=tokens.headerFontFamily,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    equipped?.let { Text(it.title.substringBefore(" ("),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodyMedium) }
+                    equipped?.let { Text(it.title.substringBefore(" ("),color=achievementInk(),style=MaterialTheme.typography.bodyMedium) }
                     Text("$totalWorkouts workout${if(totalWorkouts==1)"" else "s"} · ${achievements.unlockedCount}/${achievements.totalCount} achievements",style=MaterialTheme.typography.bodySmall)
                 }
                 IconButton({account=true}) { Icon(Icons.Rounded.Edit,"Edit athlete",tint=MaterialTheme.colorScheme.primary) }
@@ -290,7 +290,7 @@ fun ProfileScreen(
                     showcasedTrophies.forEachIndexed { i, t ->
                         Column(Modifier.weight(1f).padding(horizontal=3.dp).clickable { medal = t }, horizontalAlignment=Alignment.CenterHorizontally) {
                             BadgeArt(t,Modifier.widthIn(max=104.dp).fillMaxWidth().aspectRatio(1f),i)
-                            Text(t.title.substringBefore(" ("), fontWeight=FontWeight.Bold, textAlign=androidx.compose.ui.text.style.TextAlign.Center, style=MaterialTheme.typography.bodyMedium)
+                            Text(t.title.substringBefore(" ("),color=achievementInk(), fontWeight=FontWeight.Bold, textAlign=androidx.compose.ui.text.style.TextAlign.Center, style=MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -360,7 +360,7 @@ fun ProfileScreen(
                     items(earned,key={it.id}) { item -> TextButton({equip(item.id);titles=false}) {
                         BadgeArt(item, Modifier.size(36.dp), sizeDp = 36)
                         Spacer(Modifier.width(8.dp))
-                        Text(item.title)
+                        Text(item.title,color=achievementInk())
                     } }
                 }
             }
@@ -650,7 +650,7 @@ private fun SelectThreeAchievementsDialog(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = item.title,
+                                text = item.title,color=achievementInk(),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold
                             )

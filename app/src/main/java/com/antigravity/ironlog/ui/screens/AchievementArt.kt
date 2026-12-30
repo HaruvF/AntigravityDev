@@ -20,6 +20,12 @@ import com.antigravity.ironlog.R
 import com.antigravity.ironlog.ui.theme.LocalRpeThemeTokens
 import com.antigravity.ironlog.util.AchievementItem
 
+@Composable internal fun achievementInk()=when(LocalRpeThemeTokens.current.mode){
+    com.antigravity.ironlog.data.model.ThemeMode.ABYSSAL_METAL,
+    com.antigravity.ironlog.data.model.ThemeMode.FORGE -> androidx.compose.ui.graphics.Color.White
+    else -> MaterialTheme.colorScheme.onSurface
+}
+
 internal val specialMedals=listOf("wk_streak_12","cnt_250","vol_1m")
 internal fun emblemPath(theme:String,id:String)="achievements/$theme/$id.png"
 
@@ -74,7 +80,7 @@ internal fun MedalDetails(t:AchievementItem,pins:List<String> = emptyList(),upda
         Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(18.dp),
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
             BadgeArt(t, Modifier.size(152.dp), sizeDp = 152)
-            Text(t.title,style=MaterialTheme.typography.titleLarge)
+            Text(t.title,color=achievementInk(),style=MaterialTheme.typography.titleLarge)
             Text(t.tier.label+" · "+t.category.label,color=MaterialTheme.colorScheme.primary)
             Text(t.description)
             Text(t.currentValueLabel+" / "+t.targetValueLabel)

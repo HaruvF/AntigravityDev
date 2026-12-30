@@ -89,7 +89,7 @@ fun AchievementsScreen(overview:AchievementsOverview,pins:List<String> = emptyLi
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 Text("${overview.unlockedCount} / ${rows.size}  ·  ${(1000*ratio).toInt()/10.0}%",style=MaterialTheme.typography.headlineSmall,color=accent)
                 LinearProgressIndicator(progress={ratio},modifier=Modifier.fillMaxWidth())
-                Text(TrophyTier.entries.joinToString("   "){ tier->tier.label+" "+rows.count { it.tier==tier && it.isUnlocked } },style=MaterialTheme.typography.labelMedium)
+                Text(TrophyTier.entries.joinToString("   "){ tier->tier.label+" "+rows.count { it.tier==tier && it.isUnlocked } },color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
                 val closest=nearest(rows)
                 if(filter=="All"&&closest.isNotEmpty()){
                     Text("CLOSEST TO UNLOCK",color=accent)
@@ -97,8 +97,8 @@ fun AchievementsScreen(overview:AchievementsOverview,pins:List<String> = emptyLi
                         Row(Modifier.fillMaxWidth().clickable {detail=t.id},verticalAlignment=Alignment.CenterVertically){
                             BadgeArt(t, Modifier.size(50.dp), sizeDp = 50)
                             Column(Modifier.weight(1f).padding(start=10.dp)){
-                                Text(t.title,style=MaterialTheme.typography.titleSmall)
-                                Text(t.currentValueLabel+" · "+t.remaining+" left",style=MaterialTheme.typography.bodySmall)
+                                Text(t.title,color=achievementInk(),style=MaterialTheme.typography.titleSmall)
+                                Text(t.currentValueLabel+" · "+t.remaining+" left",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
                                 LinearProgressIndicator(progress={t.progress},modifier=Modifier.fillMaxWidth().height(3.dp))
                             }
                         }
@@ -121,9 +121,9 @@ fun AchievementsScreen(overview:AchievementsOverview,pins:List<String> = emptyLi
             Column(Modifier.clickable {detail=t.id},horizontalAlignment=Alignment.CenterHorizontally){
                 Box {
                     BadgeArt(t,Modifier.size(100.dp))
-                    if(!t.isUnlocked)Icon(Icons.Rounded.Lock,"Locked",Modifier.align(Alignment.BottomEnd).size(16.dp))
+                    if(!t.isUnlocked)Icon(Icons.Rounded.Lock,"Locked",Modifier.align(Alignment.BottomEnd).size(16.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(t.title.substringBefore(" ("),style=MaterialTheme.typography.labelMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                Text(t.title.substringBefore(" ("),color=achievementInk(),style=MaterialTheme.typography.labelMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
@@ -180,7 +180,7 @@ internal fun TrophyPopup(item: AchievementItem, remaining: Int, dismiss: () -> U
                     Text(item.tier.label.uppercase(), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         color = Color.Black, style = MaterialTheme.typography.labelLarge)
                 }
-                Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                Text(item.title,color=achievementInk(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Text(item.description, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 androidx.compose.material3.Button(onClick = dismiss, modifier = Modifier.fillMaxWidth()) {
