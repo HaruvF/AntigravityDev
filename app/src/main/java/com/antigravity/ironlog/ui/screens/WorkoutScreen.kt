@@ -2157,8 +2157,8 @@ private fun ActiveWorkoutContent(
         gymActions.completions.collect { completion ->
             val set = completion.set
             if (set.workoutId != sessionId) return@collect
-            pendingFinish = completion.workoutDone
-            if (completion.exerciseDone && !completion.workoutDone) completedLift = set.exerciseName
+            pendingFinish = completion.workoutDone && set.targetInfo()?.test!=true
+            if (completion.exerciseDone && !completion.workoutDone && set.targetInfo()?.test!=true) completedLift = set.exerciseName
             if (!set.isPr) {
                 if (completion.exerciseDone) triggerSetCompleteAnimation(set.exerciseName)
                 return@collect
@@ -2256,7 +2256,20 @@ private fun ActiveWorkoutContent(
 
     val allDone = activeWorkout.sets.isNotEmpty() && activeWorkout.sets.all { it.isCompleted }
     val celebrating = fullScreenFx.activePrEvent != null || fullScreenFx.activeSetEvent != null
-    LaunchedEffect(pendingFinish, allDone, celebrating) {
+    val testGear by gymActions.equipment.collectAsStateWithLifecycle()
+    val attempt=remember(activeWorkout.sets,testGear){extraAttempt(activeWorkout.sets,testGear)}
+    var declined by rememberSaveable(sessionId){mutableStateOf(-1L)}
+    val offer=attempt?.takeUnless{it.first.id==declined}
+    if(offer!=null && !celebrating && !showFinishDialog){
+        val (single,load)=offer
+        AlertDialog(onDismissRequest={declined=single.id},title={Text("Another single?")},
+            text={Text(single.exerciseName+" · "+weightUnit.format(single.weightKg)+" × 1 @ RPE "+single.rpe+
+                "\nOptional next attempt · "+weightUnit.format(load))},
+            confirmButton={TextButton({pendingFinish=false;declined=single.id;gymActions.addAttempt(single,load)}){Text("Add attempt")}},
+            dismissButton={TextButton({declined=single.id}){Text("Finish testing")}})
+    }
+    LaunchedEffect(pendingFinish, allDone, celebrating,offer) {
+        if(offer!=null)return@LaunchedEffect
         if (pendingFinish && allDone && !celebrating) {
             pendingFinish = false
             showFinishDialog = true

@@ -103,6 +103,16 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
         }
     }
 
+    fun addAttempt(set:ExerciseSetEntity,load:Double)=edit(set){all,current->
+        val offer=extraAttempt(all,equipment.value)?:return@edit
+        if(offer.first!=current || offer.second!=load)return@edit
+        val n=all.count{it.targetInfo()?.test==true}+1
+        val t=current.targetInfo()!!.copy(order="test$n",text="Attempt $n · optional single",plannedKg=load)
+        dao.insertSet(ExerciseSetEntity(workoutId=current.workoutId,exerciseName=current.exerciseName,
+            muscleGroup=current.muscleGroup,setNumber=current.setNumber+1,exerciseOrder=current.exerciseOrder,
+            weightKg=load,reps=1,targetReps=1,tags=LiftingMath.TOP,manualTarget=true,blockTarget=t.encode()))
+    }
+
     fun duplicate(set:ExerciseSetEntity, prefs:android.content.SharedPreferences) = edit(set){all,current->
         val last=all.filter {it.exerciseName==current.exerciseName}.maxByOrNull {it.setNumber} ?: return@edit
         if(last.id!=current.id) return@edit
