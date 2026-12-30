@@ -14,7 +14,7 @@ fun WorkoutEntity.programmed()=exchangeId?.startsWith("block:")==true
 @Serializable data class BlockTarget(val order:String,val text:String,val seconds:Int?,val deload:Boolean,
     val plannedKg:Double,val plannedReps:Int,val role:Int,val suggestion:Double?=null,
     val originalKg:Double?=null,val stage:Int?=null,val targetRir:String="",val variation:String="",
-    val percent:Double?=null,val reference:Double?=null,val offerReps:Int?=null){
+    val percent:Double?=null,val reference:Double?=null,val offerReps:Int?=null,val test:Boolean=false,val stepKg:Double?=null,val startKg:Double?=null){
     fun encode()=Json.encodeToString(this)
 }
 fun ExerciseSetEntity.targetInfo()=blockTarget?.let{raw->
@@ -99,19 +99,22 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
     val newest=history.sortedByDescending{it.workout.startedAtEpochMs}
     val names=mutableMapOf<String,Int>()
     val counts=mutableMapOf<String,Int>()
-    return rows(slot).filterNot{it.recovery}.flatMap{r->
+    val work=rows(slot).filterNot{it.recovery}.flatMap{r->
         val bodyDrop=source.mode=="bodybuilding" && !source.custom && r.stage==6
         val (kg,reps)=slot.weights[r.order]?.let{it to r.low}?:if(r.percent!=null)0.0 to r.low else BlockCoach.accessory(r,newest,e,bodyDrop,adaptive=="Fixed" && !bodyDrop)
         val note=listOfNotNull(r.role,if(kg==0.0 && r.percent!=null)"Check plates · load unset" else null,r.reps+" reps",r.rir.takeIf{it.isNotBlank()}?.let{if(it.equals("Pump",true))it else "$it RIR"},
             r.rest.takeIf{it.isNotBlank()}?.let{"Rest $it"},if(bodyDrop)"Deload" else null,
-            if((r.percent?:0.0)>=97.5)"Optional · lower or skip after a hard warmup" else null,
+            if(slot.finish.isEmpty() && (r.percent?:0.0)>=97.5)"Optional · lower or skip after a hard warmup" else null,
             r.cue.ifBlank{cues[r.base].orEmpty()}.takeIf{it.isNotEmpty()}).joinToString(" · ")
         val prior=if(awaitAcceptance && !bodyDrop && r.load==null && r.percent==null)
             BlockCoach.accessory(r,newest,e,bodyDrop,true) else kg to reps
         val pending=abs(prior.first-kg)>.001 && !bodyDrop && adaptive!="Fixed"
         val prescribed=if(pending || adaptive=="Fixed" && !bodyDrop)prior.first else kg
         val target=BlockTarget(r.order,note,r.seconds,isDeload(slot),prescribed,if(pending)prior.second else reps,r.tags,if(pending)kg else null,
-            slot.original[r.order]?:r.percent?.let{initial[r.base]?.weight(it,e)}?:prescribed,r.stage,r.rir,r.key,r.percent,plan.maxes[r.base]?.value,if(pending)reps else null).encode()
+            slot.original[r.order]?:r.percent?.let{initial[r.base]?.weight(it,e)}?:prescribed,r.stage,r.rir,r.key,r.percent,plan.maxes[r.base]?.value,if(pending)reps else null,
+            slot.finish.isNotEmpty() && r.order.startsWith("test"),
+            if(slot.finish.isEmpty())null else plan.maxes[r.base]?.let{it.step/it.factor},
+            if(slot.finish.isEmpty())null else initial[r.base]?.let{it.value/it.factor}).encode()
         val actualReps=if(pending)prior.second else reps
         List(r.sets){
             val n=(counts[r.key]?:0)+1
@@ -121,6 +124,13 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
                 manualTarget=true,tags=r.tags)
         }
     }
+    val first=work.firstOrNull()?:return work
+    if(first.targetInfo()?.test!=true || first.weightKg<=e.barKg)return work
+    val warm=listOf(e.barKg to 8,first.weightKg*.45 to 5,first.weightKg*.67 to 3,first.weightKg*.81 to 2,first.weightKg*.92 to 1)
+        .map{LiftingMath.load(it.first,e).total to it.second}.distinctBy{it.first}.filter{it.first<first.weightKg}
+        .mapIndexed{i,(kg,n)->first.copy(setNumber=i+1,tags=1,weightKg=kg,reps=n,targetReps=n,
+            blockTarget=BlockTarget("warm$i","Warmup · $n reps",90,false,kg,n,1).encode())}
+    return warm+work.map{it.copy(setNumber=it.setNumber+warm.size)}
 }
 fun List<ExerciseSetEntity>.drafts()=groupBy{it.exerciseName}.map{(name,g)->
     TemplateExerciseDraft(name,MuscleGroup.fromNameOrDefault(g.first().muscleGroup),setPlans=g.map{TemplateSetPlan(it.reps,it.weightKg,isWarmup=it.isWarmup,workTag=it.tags)},

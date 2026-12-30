@@ -23,6 +23,7 @@ fun String.numeric()=trim().replace(',','.').toDoubleOrNull()?.takeIf { it.isFin
     val low get()=reps.bounds().first().toInt()
     val high get()=reps.bounds().last().toInt()
     val tags get()=when {
+        role.startsWith("Attempt ")->2
         exercise.contains("back-off",true)||exercise.contains("backoff",true)||role.contains("backoff",true)->4
         exercise.contains("top ",true)||role.contains("heavy strength",true) && reps=="2"||role.contains("top",true)||percent!=null && reps=="1"->2
         else->0
@@ -78,14 +79,14 @@ fun restSeconds(raw:String):Int? {
     }
 }
 @Serializable data class Slot(val date:String,val day:Int,val token:String=UUID.randomUUID().toString(),
-    val weights:Map<String,Double> = emptyMap(),val locked:Boolean=false,val original:Map<String,Double> = emptyMap())
+    val weights:Map<String,Double> = emptyMap(),val locked:Boolean=false,val original:Map<String,Double> = emptyMap(),val finish:List<Rx> = emptyList())
 @Serializable data class Plan(val maxes:Map<String,Max>,val slots:List<Slot>)
 @Serializable data class Block(val source:Program,val initial:Map<String,Max>,val plan:Plan,
     val id:String=UUID.randomUUID().toString(),val status:String="active",val previous:List<Plan> = emptyList(),val paused:String?=null,
     val adaptive:String="Assisted",val lockedLifts:Set<String> = emptySet(),
-    val adjustments:List<Adjustment> = emptyList(),val reviewed:Set<String> = emptySet()){
+    val adjustments:List<Adjustment> = emptyList(),val reviewed:Set<String> = emptySet(),val finishVersion:Int=0){
     fun link(s:Slot)="block:$id:${s.token}"
-    fun rows(s:Slot)=if(s.day==0)listOf(Rx(0,1,"Recovery","1","Optional mobility","rest",0,"")) else source.rows.filter{it.day==s.day}
+    fun rows(s:Slot)=if(s.finish.isNotEmpty())s.finish else if(s.day==0)listOf(Rx(0,1,"Recovery","1","Optional mobility","rest",0,"")) else source.rows.filter{it.day==s.day}
     fun recovery(date:String,done:Set<String>):Block{
         val shifted=shift(date,1,done)
         return shifted.copy(plan=shifted.plan.copy(slots=(shifted.plan.slots+Slot(date,0)).sortedBy{it.date})).checked()
@@ -118,7 +119,7 @@ fun restSeconds(raw:String):Int? {
         val tail=plan.slots.drop(head.size)
         require(tail.none{link(it) in done || it.locked}){"Pick a date after locked work"}
         val base=LocalDate.parse(from)
-        val add=new.mapIndexed{i,n->Slot(base.plusDays(i.toLong()).toString(),n,weights=plan.slots.first{it.day==n}.weights)}
+        val add=new.mapIndexed{i,n->plan.slots.first{it.day==n}.copy(date=base.plusDays(i.toLong()).toString(),token=UUID.randomUUID().toString(),locked=false)}
         val shifted=if(deload)emptyList() else tail.map{it.copy(date=LocalDate.parse(it.date).plusDays(new.size.toLong()).toString())}
         return revise(plan.copy(slots=head+add+shifted)).checked()
     }
@@ -133,6 +134,8 @@ fun restSeconds(raw:String):Int? {
             require(p.slots.zipWithNext().all{it.first.date<it.second.date}){"Dates overlap. Move later or choose another day."}
             p.slots.forEach{
                 LocalDate.parse(it.date)
+                require(it.finish.size<=3 && it.finish.all{r->r.day==it.day && r.stage==5})
+                it.finish.forEachIndexed{i,r->r.validate(i+1)}
                 require(it.day in 0..source.days && it.weights.values.all{w->w.isFinite()&&w in 0.0..3000.0})
                 if(status!="draft")require(rows(it).all{r->r.recovery || r.key.isNotBlank() && (r.percent==null && r.load==null || r.order in it.weights)})
             }

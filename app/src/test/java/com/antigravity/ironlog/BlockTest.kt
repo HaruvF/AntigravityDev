@@ -131,8 +131,8 @@ class BlockTest {
         }
         val due=b.plan.slots[16].date
         fun hint(vararg w:WorkoutWithSets)=BlockCoach.hint(b,"squat",w.toList(),e,due)
-        assertNull(hint(work(0,5.0)))
-        assertNull(hint(work(0,null),work(8,5.0)))
+        assertEquals(142.5,hint(work(0,5.0))!!,.01)
+        assertEquals(142.5,hint(work(0,null),work(8,5.0))!!,.01)
         assertEquals(142.5,hint(work(0,5.0),work(8,5.0))!!,.01)
         assertEquals(137.5,hint(work(0,10.0),work(8,10.0))!!,.01)
         val sets=work(0,6.0).sets
@@ -258,13 +258,13 @@ class BlockTest {
         val auto=review(b.copy(adaptive="Automatic")).single()
         assertTrue(auto.applied)
         val changed=auto.block
-        assertEquals(102.5,auto.change.after,.001)
+        assertEquals(106.25,auto.change.after,.001)
         assertEquals(80.0,a.sets.first().targetInfo()!!.plannedKg,.01)
         assertEquals(85.0,a.sets.first().weightKg,.01)
         assertEquals(b.plan.slots.take(2),changed.plan.slots.take(2))
         val next=changed.prescribe(changed.plan.slots[2],listOf(a,z),e,emptyMap(),true).first()
         assertEquals(80.0,next.targetInfo()!!.originalKg!!,.001)
-        assertEquals(82.5,next.weightKg,.001)
+        assertEquals(85.0,next.weightKg,.001)
         assertEquals(next.weightKg,next.targetInfo()!!.plannedKg,.001)
         assertEquals(b.plan,changed.revert(auto.change,today.toString(),links,e).plan)
         assertEquals(changed,changed.record().decode())
@@ -278,8 +278,8 @@ class BlockTest {
         val b=benchPlan()
         val a=b.lift(0);val z=b.lift(1)
         fun suggest(vararg sessions:WorkoutWithSets)=b.evaluate(sessions.toList(),e,today.toString())
-        assertTrue(suggest(a).isEmpty())
-        assertTrue(suggest(a,a).isEmpty())
+        assertEquals(106.25,suggest(a).single().after,.001)
+        assertEquals(1,suggest(a,a).single().evidence.size)
         assertTrue(suggest(a,b.lift(1,rpe=null)).isEmpty())
         assertTrue(suggest(a,b.lift(1,rpe=10.0)).isEmpty())
         assertTrue(suggest(a,b.lift(1,kg=120.0)).isEmpty())
@@ -403,5 +403,88 @@ class BlockTest {
         assertEquals(b.plan,swapped.undo(today.toString(),emptySet()).plan)
         assertTrue(runCatching{b.toggleLock(rest).moveOne(first,to,emptySet())}.isFailure)
         assertTrue(runCatching{b.moveOne(first,to,b.protectedLinks(setOf(rest.date)))}.isFailure)
+    }
+
+    @Test fun oneRatedSetAfterAnEasyOpener(){
+        val b=benchPlan().copy(adaptive="Automatic")
+        val a=b.lift(0)
+        val link=b.link(b.plan.slots.first())
+        fun review(w:WorkoutWithSets)=b.review(link,listOf(w),e,today.toString(),setOf(link))
+        val mixed=a.copy(sets=a.sets.mapIndexed{i,s->if(i==0)s.copy(weightKg=80.0,rpe=5.0) else s})
+        val updated=review(mixed).single()
+        assertTrue(updated.applied)
+        assertEquals(106.25,updated.change.after,.0001)
+        val m=updated.block.plan.maxes.getValue("bench")
+        assertEquals(listOf(75.0,80.0,85.0,90.0,95.0,100.0,107.5),listOf(70,75,80,85,90,95,100).map{m.weight(it.toDouble(),e)})
+        assertTrue(review(b.lift(0,rpe=9.5)).isEmpty())
+        assertTrue(review(b.lift(0,rpe=null)).isEmpty())
+        assertTrue(review(b.lift(0,80.0,5.0)).single().applied)
+        val big=review(b.lift(0,87.5)).single()
+        assertFalse(big.applied)
+        assertEquals(109.375,big.change.after,.001)
+        assertEquals(b.plan,big.block.plan)
+    }
+    @Test fun taperAndTestDays(){
+        for((mode,days) in mapOf("powerbuilding" to listOf(37,38,39),"powerlifting" to listOf(31,33,35))){
+            val old=plan(mode)
+            val b=old.upgradeFinish(today.toString(),emptySet(),e).checked()
+            val tests=b.plan.slots.filter{b.phase(it)=="1RM test"}
+            assertEquals(days,tests.map{it.day})
+            assertEquals(old.plan,b.undo(today.toString(),emptySet()).plan)
+            assertEquals(b,b.record().decode())
+            val slot=tests.first()
+            val all=b.prescribe(slot,emptyList(),e,emptyMap(),true)
+            assertTrue(all.first().isWarmup)
+            val singles=all.filterNot{it.isWarmup}
+            assertEquals(3,singles.size)
+            val attempts=singles.mapIndexed{i,s->s.copy(isCompleted=i<2,rpe=if(i<2)8.0 else null)}
+            assertTrue(attemptAdvice(attempts,attempts.last(),e)!!.load!!>140)
+            assertNull(attemptAdvice(attempts.map{it.copy(rpe=10.0)},attempts.last(),e)!!.load)
+            assertNull(attemptAdvice(attempts.map{it.copy(reps=0)},attempts.last(),e)!!.load)
+            val workout=WorkoutWithSets(WorkoutEntity(1L,"Test",startedAtEpochMs=1,finishedAtEpochMs=2,exchangeId=b.link(slot)),attempts)
+            assertEquals(mapOf("squat" to singles[1].weightKg),b.tested(listOf(workout)))
+            val protected=old.upgradeFinish(today.toString(),setOf(b.link(slot)),e)
+            assertEquals(old.plan.slots[slot.day-1],protected.plan.slots[slot.day-1])
+            assertEquals(old.plan,old.copy(source=old.source.copy(step=2.5)).upgradeFinish(today.toString(),emptySet(),e).plan)
+        }
+        val bb=plan("bodybuilding")
+        assertEquals(bb,bb.upgradeFinish(today.toString(),emptySet(),e))
+    }
+    @Test fun upgradeExistingCalendarOnce()=runBlocking{
+        val context=RuntimeEnvironment.getApplication()
+        val db=Room.inMemoryDatabaseBuilder(context,IronLogDatabase::class.java).allowMainThreadQueries().build()
+        try{
+            val old=plan("powerbuilding")
+            db.savePlan(null,old)
+            val slot=old.plan.slots[32]
+            db.launchDay(old,slot,old.prescribe(slot,emptyList(),e,emptyMap(),true),false)
+            db.upgradeStrengthBlock(old.id,today,files)
+            suspend fun read()=db.workoutDao().block(old.id)!!.decode()
+            val b=read()
+            assertEquals(1,b.finishVersion)
+            assertEquals(slot,b.plan.slots[32])
+            assertEquals("1RM test",b.phase(b.plan.slots[36]))
+            val archive=DatabaseArchive(db,context)
+            archive.restore(archive.snapshot())
+            assertEquals(b,read())
+            val original=b.undo(today.toString(),setOf(b.link(slot)))
+            db.savePlan(b,original)
+            db.upgradeStrengthBlock(old.id,today,files)
+            assertEquals(old.plan,read().plan)
+        }finally{db.close()}
+    }
+
+    @Test fun laterWorkCanQualifyButNeverOverrulesAMiss(){
+        val original=benchPlan()
+        val b=original.copy(source=original.source.copy(rows=original.source.rows.flatMap{listOf(it,it.copy(order="2",role="Backoff"))}),
+            plan=original.plan.copy(slots=original.plan.slots.map{it.copy(weights=it.weights+("2" to 80.0))}))
+        val workout=b.lift(0)
+        fun rated(first:Double,second:Double,effort:Double)=workout.copy(sets=workout.sets.map{
+            if(it.targetInfo()!!.order=="1")it.copy(weightKg=first) else it.copy(weightKg=second,rpe=effort)
+        })
+        fun check(w:WorkoutWithSets)=b.evaluate(listOf(w),e,today.toString())
+        assertEquals(106.25,check(rated(80.0,85.0,8.0)).single().after,.001)
+        assertTrue(check(rated(85.0,80.0,9.0)).isEmpty())
+        assertTrue(check(rated(85.0,75.0,8.0)).isEmpty())
     }
 }

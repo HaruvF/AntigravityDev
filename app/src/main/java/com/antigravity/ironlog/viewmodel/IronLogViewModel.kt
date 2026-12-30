@@ -374,6 +374,18 @@ class IronLogViewModel(
         }
         viewModelScope.launch(Dispatchers.Default) {
             repository.ensureSeeded()
+            viewModelScope.launch(Dispatchers.IO){
+                val files=BlockFiles{getApplication<Application>().assets.open("blocks/$it").bufferedReader().use{r->r.readText()}}
+                database.workoutDao().blocks().collect{records->
+                    records.firstOrNull{it.status=="active" || it.status=="paused"}?.let{record->
+                        try{database.upgradeStrengthBlock(record.id,LocalDate.now(),files)}
+                        catch(ex:Exception){
+                            if(ex is kotlinx.coroutines.CancellationException)throw ex
+                            _snackbarMessages.emit("Block kept unchanged · check the final week")
+                        }
+                    }
+                }
+            }
             refreshHealthSteps(showFeedback = false)
             delay(900L)
             checkAndTriggerWeeklySummaryIfDue()
