@@ -33,7 +33,7 @@ object BlockCoach {
     }
 
     fun scheduled(b:Block,s:Slot,unit:WeightUnit,history:List<WorkoutWithSets>,equipment:Equipment):List<OverloadSuggestion>{
-        val rows=b.prescribe(s,history,equipment,emptyMap(),true)
+        val rows=b.prescribe(s,history,equipment,emptyMap(),true).filterNot{it.isWarmup}
         return rows.groupBy{it.exerciseName}.map{(name,g)->
             val first=g.first()
             val headline=g.groupBy{it.blockTarget}.values.joinToString(" · "){group->
@@ -95,7 +95,7 @@ object BlockCoach {
     }
 }
 
-fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:Map<String,String>,awaitAcceptance:Boolean=false):List<ExerciseSetEntity>{
+fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:Map<String,String>,awaitAcceptance:Boolean=false,warmups:Map<String,String> = emptyMap()):List<ExerciseSetEntity>{
     val newest=history.sortedByDescending{it.workout.startedAtEpochMs}
     val names=mutableMapOf<String,Int>()
     val counts=mutableMapOf<String,Int>()
@@ -129,7 +129,23 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
                 manualTarget=true,tags=r.tags)
         }
     }
-    val first=work.firstOrNull()?:return work
+    return work.groupBy{it.exerciseName}.flatMap{(name,sets)->
+        val first=sets.first()
+        if(first.targetInfo()?.test==true)return@flatMap testRamp(sets,e)
+        if(name !in lifts.values || sets.any{it.isWarmup} || first.weightKg<=e.barKg)return@flatMap sets
+        val standard=TrainingTools.presets.getValue("Standard")
+        val spec=warmups[name]?.takeIf{it.isNotBlank()}?:standard
+        val ramp=TrainingTools.warmup(spec,first.weightKg,e,true,emptyList()).ifEmpty{
+            TrainingTools.warmup(standard,first.weightKg,e,true,emptyList())
+        }
+        val warm=ramp.mapIndexed{i,(kg,n)->first.copy(setNumber=i+1,tags=LiftingMath.WARMUP or TrainingTools.GENERATED,
+            weightKg=kg,reps=n,targetReps=n,blockTarget=BlockTarget("warm$i","Warmup · $n reps",90,false,kg,n,1).encode())}
+        warm+sets.map{it.copy(setNumber=it.setNumber+warm.size)}
+    }
+}
+
+private fun testRamp(work:List<ExerciseSetEntity>,e:Equipment):List<ExerciseSetEntity>{
+    val first=work.first()
     if(first.targetInfo()?.test!=true || first.weightKg<=e.barKg)return work
     val warm=listOf(e.barKg to 8,first.weightKg*.31 to 5,first.weightKg*.46 to 3,first.weightKg*.615 to 2,first.weightKg*.77 to 1,first.weightKg*.923 to 1)
         .map{LiftingMath.load(it.first,e).total to it.second}.distinctBy{it.first}.filter{it.first<first.weightKg}
@@ -138,7 +154,7 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
     return warm+work.map{it.copy(setNumber=it.setNumber+warm.size)}
 }
 fun List<ExerciseSetEntity>.drafts()=groupBy{it.exerciseName}.map{(name,g)->
-    TemplateExerciseDraft(name,MuscleGroup.fromNameOrDefault(g.first().muscleGroup),setPlans=g.map{TemplateSetPlan(it.reps,it.weightKg,isWarmup=it.isWarmup,workTag=it.tags)},
+    TemplateExerciseDraft(name,MuscleGroup.fromNameOrDefault(g.first().muscleGroup),setPlans=g.map{TemplateSetPlan(it.reps,it.weightKg,isWarmup=it.isWarmup,workTag=if(it.isWarmup)0 else it.tags)},
         notes=g.map{it.targetInfo()?.text?:it.notes}.distinct().joinToString("\n"))
 }
 

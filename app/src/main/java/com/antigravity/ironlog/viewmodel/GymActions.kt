@@ -161,7 +161,8 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
             val index=keep.indexOf(work)
             if(keep.drop(index).any { it.isCompleted } || plan.any { it.first<=0 || it.first>=work.weightKg || it.second !in 1..20 })return@edit
             rows.filter(TrainingTools::generated).forEach { dao.deleteSetById(it.id) }
-            val added=plan.map { (kg,reps)-> work.copy(id=0,weightKg=kg,reps=reps,targetReps=reps,manualTarget=true,
+            val added=plan.mapIndexed { i,(kg,reps)-> work.copy(id=0,weightKg=kg,reps=reps,targetReps=reps,manualTarget=true,
+                blockTarget=work.blockTarget?.let{BlockTarget("warm$i","Warmup · $reps reps",90,false,kg,reps,1).encode()},
                 tags=LiftingMath.WARMUP or TrainingTools.GENERATED,rpe=null,isPr=false,prMask=0,prDelta=0.0,completedAtEpochMs=null) }
             (keep.take(index)+added+keep.drop(index)).forEachIndexed { i,row->
                 if(row.id==0L)dao.insertSet(row.copy(setNumber=i+1))
@@ -183,8 +184,21 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
         }
     }
 
+    val futureSwap=MutableStateFlow<FutureSwap?>(null)
     fun swap(set: ExerciseSetEntity, name: String, muscle: String) = scope.launch {
-        replacePending(set, name, muscle)?.let(notify)
+        futureSwap.value=null
+        replacePending(set, name, muscle)?.let{notify(it);return@launch}
+        futureSwap.value=withContext(Dispatchers.IO){db.futureSwap(set,name,java.time.LocalDate.now().toString())}
+    }
+
+    fun applyFuture(request:FutureSwap,tokens:Set<String>){
+        if(!futureSwap.compareAndSet(request,null) || tokens.isEmpty())return
+        scope.launch {
+            try{
+                withContext(Dispatchers.IO){db.applyFutureSwap(request,tokens,history.value)}
+                notify("Updated "+tokens.size+" upcoming workouts")
+            }catch(ex:IllegalArgumentException){notify(ex.message?:"Schedule changed. Review in Calendar.")}
+        }
     }
 
     internal suspend fun replacePending(set: ExerciseSetEntity, name: String, muscle: String): String? =
@@ -200,7 +214,12 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
                 ?: ExerciseCatalogEntity(name=name, muscleGroup=muscle, equipment="custom", isCustom=true)
                     .also { dao.upsertCatalogExercise(it) }
             val past = dao.replacementHistory(entry.name)
-            WorkoutPlans.replace(pending, entry.name, entry.muscleGroup, past).forEach { dao.updateSet(it) }
+            val generated=pending.filter{TrainingTools.generated(it) && it.blockTarget!=null}
+            if(generated.size==pending.size)return@withTransaction "No remaining working sets"
+            generated.forEach{dao.deleteSetById(it.id)}
+            WorkoutPlans.replace(pending-generated.toSet(), entry.name, entry.muscleGroup, past).forEachIndexed{i,row->
+                dao.updateSet(if(generated.isEmpty())row else row.copy(setNumber=i+1))
+            }
             null
         }
 

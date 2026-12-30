@@ -3,9 +3,11 @@ package com.antigravity.ironlog.blocks
 import com.antigravity.ironlog.data.local.*
 import com.antigravity.ironlog.util.*
 import kotlinx.serialization.Serializable
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
-@Serializable data class Swap(val name:String,val kg:Double,val reps:Int,val equipment:String,val estimated:Boolean=false){
+@Serializable data class Swap(val name:String,val kg:Double,val reps:Int,val equipment:String,val estimated:Boolean=false,val liveFrom:String?=null){
     fun weight(r:Rx,e:Equipment):Double{
         if(kg<=0 || LiftingMath.assisted(name))return kg
         val effort=10-(r.rir.bounds().firstOrNull()?:0.0)
@@ -59,9 +61,13 @@ fun Block.replaceExercise(slot:Slot,key:String,choice:Swap,tokens:Set<String>,pr
 // Rebase only block replacements, never the corresponding competition lift.
 fun Block.calibrate(w:WorkoutWithSets,from:String,protected:Set<String>,e:Equipment):Block{
     val slot=plan.slots.find{link(it)==w.workout.exchangeId}?:return this
-    if(status!="active" || isDeload(slot) || slot.locked || slot.swaps.isEmpty() || w.workout.finishedAtEpochMs==null)return this
-    val samples=w.sets.filter{a->a.validSample() && a.originalExercise==null && slot.swaps[a.targetInfo()?.order]?.name==a.exerciseName &&
-        rows(slot).none{it.key==a.exerciseName && it.easy}}
+    if(status!="active" || isDeload(slot) || slot.locked || w.workout.finishedAtEpochMs==null)return this
+    val samples=w.sets.filter{a->
+        val source=a.originalExercise
+        a.validSample() && rows(slot).none{it.key==(source?:a.exerciseName) && it.easy} &&
+            (if(source==null)slot.swaps[a.targetInfo()?.order]?.name==a.exerciseName
+             else rows(slot).any{it.key==source})
+    }
         .groupBy{it.exerciseName}.mapValues{it.value.maxBy{a->a.weightKg}}.filterValues{it.targetInfo()?.plannedKg!=it.weightKg}
     if(samples.isEmpty())return this
     val next=plan.slots.map{s->
@@ -69,11 +75,46 @@ fun Block.calibrate(w:WorkoutWithSets,from:String,protected:Set<String>,e:Equipm
         val loads=s.weights.toMutableMap()
         val changes=s.swaps.mapValues{(order,swap)->
             val a=samples[swap.name]?:return@mapValues swap
+            if(a.originalExercise!=null && swap.liveFrom!=link(slot))return@mapValues swap
             val r=rows(s).first{it.order==order}
             if(r.base in lockedLifts)return@mapValues swap
-            swap.copy(kg=a.weightKg,reps=a.reps,estimated=false).also{loads[order]=it.weight(r,e)}
+            swap.copy(kg=a.weightKg,reps=a.reps,estimated=false,liveFrom=null).also{loads[order]=it.weight(r,e)}
         }
         s.copy(swaps=changes,weights=loads)
     }
     return revise(plan.copy(slots=next))
+}
+
+data class FutureSwap(val workoutId:Long,val block:Block,val key:String,val replacement:ExerciseCatalogEntity,val days:List<Slot>)
+
+suspend fun IronLogDatabase.futureSwap(set:ExerciseSetEntity,name:String,today:String):FutureSwap? {
+    val dao=workoutDao()
+    val link=dao.activeById(set.workoutId)?.exchangeId?:return null
+    if(!link.startsWith("block:"))return null
+    val b=dao.runningBlock()?.let{dao.block(it)?.decode()}?:return null
+    val current=b.plan.slots.find{b.link(it)==link}?:return null
+    val key=set.originalExercise?:set.exerciseName
+    if(b.status!="active" || b.rows(current).none{it.key==key && !it.order.startsWith("test")})return null
+    val entry=dao.getExerciseCatalogOnce().find{it.name.equals(name,true)}?:return null
+    val protected=dao.linkedDays().toSet()+b.protectedLinks(dao.manualDates())
+    val days=b.swapDays(current,key,protected).filter{s->s.date>current.date && s.date>=today &&
+        b.rows(s).none{it.key.equals(entry.name,true)}}
+    return if(days.isEmpty())null else FutureSwap(set.workoutId,b,key,entry,days)
+}
+
+suspend fun IronLogDatabase.applyFutureSwap(request:FutureSwap,tokens:Set<String>,history:List<WorkoutWithSets>){
+    val b=request.block
+    val dao=workoutDao()
+    require(tokens.isNotEmpty() && request.days.map{it.token}.containsAll(tokens))
+    val first=request.days.first{it.token in tokens}
+    val gear=dao.equipment().first()?:Equipment()
+    val link=requireNotNull(dao.activeById(request.workoutId)?.exchangeId)
+    val ref=replacementReference(request.replacement,history,dao.getExerciseCatalogOnce(),gear).copy(liveFrom=link)
+    val protected=dao.linkedDays().toSet()+b.protectedLinks(dao.manualDates())
+    val updated=b.replaceExercise(first,request.key,ref,tokens,protected,gear)
+    withTransaction{
+        require(dao.activeById(request.workoutId)?.exchangeId==link){"Workout already finished"}
+        require(dao.getWorkout(request.workoutId).sets.any{it.originalExercise==request.key && it.exerciseName==request.replacement.name}){"Replacement changed"}
+        savePlan(b,updated)
+    }
 }

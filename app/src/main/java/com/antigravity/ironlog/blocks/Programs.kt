@@ -23,6 +23,7 @@ fun String.numeric()=trim().replace(',','.').toDoubleOrNull()?.takeIf { it.isFin
     val low get()=reps.bounds().first().toInt()
     val high get()=reps.bounds().last().toInt()
     val tags get()=when {
+        role.equals("warmup",true) || role.equals("warm-up",true)->1
         role.startsWith("Attempt ")->2
         exercise.contains("back-off",true)||exercise.contains("backoff",true)||role.contains("backoff",true)->4
         exercise.contains("top ",true)||role.contains("heavy strength",true) && reps=="2"||role.contains("top",true)||percent!=null && reps=="1"->2
