@@ -15,11 +15,13 @@ import com.antigravity.ironlog.data.model.WeightUnit
 import com.antigravity.ironlog.util.*
 import com.antigravity.ironlog.ui.components.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.*
 import java.time.format.DateTimeFormatter
 
 @Composable internal fun WorkoutPreview(title:String,sets:List<ExerciseSetEntity>,unit:WeightUnit,
-    history:List<WorkoutWithSets>,template:WorkoutTemplateWithExercises?=null){
+    history:List<WorkoutWithSets>,template:WorkoutTemplateWithExercises?=null,swap:((String)->Unit)?=null,replaceable:Set<String> = emptySet()){
     val groups=remember(sets){sets.groupBy{it.exerciseOrder to it.exerciseName}}
     val count=sets.count{!it.isWarmup}
     val duration=remember(sets,history,template){if(template!=null)durationEstimate(template,history)
@@ -49,6 +51,7 @@ import java.time.format.DateTimeFormatter
                     t?.targetRir?.takeIf{it.isNotBlank()}?.let{if(it=="Pump")it else "$it RIR"}).joinToString(" · "),style=MaterialTheme.typography.bodyMedium)
                 if(expanded)listOfNotNull(t?.text,t?.suggestion?.let{"Optional · "+unit.format(it)}).forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
             }
+            if(expanded && swap!=null && key.second in replaceable)TextButton({swap(key.second)}){Text("Replace exercise ›")}
             if(expanded)rows.map{it.notes}.distinct().filter{it.isNotBlank()}.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
         }
     }
@@ -175,7 +178,17 @@ import java.time.format.DateTimeFormatter
             val sets=remember(agenda,date,underlying,equipment,catalog){
                 plan?.resolveSets()?:b!!.prescribe(s!!,agenda.history,equipment,catalog.associate{it.name to it.muscleGroup},true)
             }
-            WorkoutPreview(title,sets,unit,agenda.history,plan)
+            var swapKey by remember(date){mutableStateOf<String?>(null)}
+            val protected=agenda.linked.keys+b?.protectedLinks(agenda.manual.keys).orEmpty()
+            val options=if(plan==null && b!=null && s!=null && !underlying && agenda.live==null && !s.locked && b.status=="active")
+                b.rows(s).filter{it.base !in b.lockedLifts && !it.order.startsWith("test")}.map{it.key}.toSet() else emptySet()
+            WorkoutPreview(title,sets,unit,agenda.history,plan,{swapKey=it},options)
+            swapKey?.let{key->
+                if(b!=null && s!=null)BlockSwapDialog(b,s,key,catalog,agenda.history,protected,equipment,unit,{swapKey=null}){updated->
+                    swapKey=null
+                    perform{db.savePlan(b,updated)}
+                }
+            }
             if(!underlying && agenda.live==null){
                 CyberButton({
                     perform{
@@ -228,4 +241,84 @@ import java.time.format.DateTimeFormatter
         }
         if(s!=null && agenda.live==null)TextButton({close();panel.show(date)}){Text("Block details ›")}
     }
+}
+
+@Composable internal fun BlockSwapDialog(b:Block,slot:Slot,key:String,catalog:List<ExerciseCatalogEntity>,
+    history:List<WorkoutWithSets>,protected:Set<String>,e:Equipment,unit:WeightUnit,
+    close:()->Unit,apply:(Block)->Unit){
+    var search by remember{mutableStateOf("")}
+    var selected by remember{mutableStateOf<ExerciseCatalogEntity?>(null)}
+    val source=catalog.find{it.name==key}
+    val scope=rememberCoroutineScope()
+    var saving by remember{mutableStateOf(false)}
+    var options by remember(key,catalog,history){mutableStateOf<List<ExerciseCatalogEntity>?>(null)}
+    LaunchedEffect(key,catalog,history){
+        options=withContext(Dispatchers.Default){
+            val present=b.rows(slot).map{it.key}.toSet()
+            val pool=catalog.filter{it.name !in present}
+            val same=pool.filter{it.muscleGroup==source?.muscleGroup}
+            val ranked=source?.let{ExerciseTaxonomy.rank(it,pool,history.asSequence().flatMap{w->w.sets.asSequence()}.map{it.exerciseName}.toSet())}.orEmpty()
+            (ranked+same+pool).distinctBy{it.name}
+        }
+    }
+    val matches=remember(search,options){options.orEmpty().filter{search.isBlank() || ExerciseSearchEngine.matchesAllTokens(search,it.name,it.muscleGroup,it.primaryMuscle,it.equipment)}}
+    val choice=selected
+    var reference by remember(choice,history,e){mutableStateOf<Swap?>(null)}
+    LaunchedEffect(choice,history,e){
+        if(choice!=null)reference=withContext(Dispatchers.Default){replacementReference(choice,history,catalog,e)}
+    }
+    val ref=reference
+    val days=remember(b,key,protected){b.swapDays(slot,key,protected)}
+    val groups=days.groupBy{(it.day-1)%b.source.rotationDays}
+    var tokens by remember{mutableStateOf(setOf(slot.token))}
+    var error by remember{mutableStateOf("")}
+    AlertDialog(onDismissRequest=close,title={Text(if(choice==null)"Replace $key" else choice.name)},text={
+        if(options==null || choice!=null && ref==null || saving)LinearProgressIndicator()
+        else if(choice==null){
+            Column{
+                OutlinedTextField(search,{search=it},singleLine=true,label={Text("Search all exercises")})
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max=350.dp)){
+                    items(matches.size){i->
+                        val x=matches[i]
+                        TextButton({selected=x},Modifier.fillMaxWidth()){Text(x.name,Modifier.fillMaxWidth())}
+                    }
+                }
+            }
+        }else if(ref!=null){
+            Column(Modifier.verticalScroll(rememberScrollState())){
+                Text(if(ref.estimated)"Estimated start · adjust in the logger" else "Highest recorded · "+unit.format(ref.kg)+" × "+ref.reps)
+                b.rows(slot).filter{it.key==key}.forEach{r->
+                    val load=if(r.easy && !LiftingMath.assisted(ref.name))kotlin.math.round(ref.weight(r,e)*.5/e.incrementKg)*e.incrementKg else ref.weight(r,e)
+                    Text(r.sets.toString()+" × "+r.reps+" · "+if(load>0)unit.format(load) else "Bodyweight / load unset")
+                }
+                Text("This workout · "+slot.date,style=MaterialTheme.typography.titleSmall)
+                if(days.size>1)Text("Also replace on",style=MaterialTheme.typography.labelLarge)
+                groups.values.forEach{group->
+                    val others=group.filter{it.token!=slot.token}
+                    if(others.isNotEmpty()){
+                        val ids=others.map{it.token}.toSet()
+                        val checked=tokens.containsAll(ids)
+                        Row(Modifier.fillMaxWidth().clickable{tokens=if(checked)tokens-ids else tokens+ids},verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                            Checkbox(checked,null,Modifier.padding(12.dp))
+                            Text(b.rows(others.first()).first().session+" · "+ids.size+" more")
+                        }
+                    }
+                }
+                Text("Each day keeps its own sets, reps and intensity.",style=MaterialTheme.typography.bodySmall)
+                if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
+            }
+        }
+    },confirmButton={
+        if(ref!=null && !saving)TextButton({
+            saving=true
+            val selectedTokens=tokens
+            scope.launch{
+                val result=withContext(Dispatchers.Default){
+                    runCatching{b.replaceExercise(slot,key,ref,selectedTokens,protected,e)}
+                }
+                saving=false
+                result.onSuccess{apply(it)}.onFailure{error=it.message.orEmpty()}
+            }
+        }){Text("Replace · "+tokens.size)}
+    },dismissButton={if(!saving)TextButton({if(choice==null)close() else {selected=null;error="";tokens=setOf(slot.token)}}){Text(if(choice==null)"Cancel" else "Back")}})
 }

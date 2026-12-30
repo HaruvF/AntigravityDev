@@ -143,6 +143,10 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
     val done=remember(history){history.mapNotNull{it.workout.exchangeId}.toSet()}
     var original by remember{mutableStateOf(if(panel.templates || panel.tool=="import")null else active)}
     var category by remember{mutableStateOf("powerlifting")}
+    var stagedSwaps by remember{mutableStateOf<Map<Int,Map<String,Swap>>>(emptyMap())}
+    var goalInputs by remember{mutableStateOf<Map<String,String>>(emptyMap())}
+    var swapDay by remember{mutableStateOf<Pair<Slot,String>?>(null)}
+    var recoveryMenu by remember{mutableStateOf(false)}
     var adaptive by remember{mutableStateOf(active?.adaptive?:"Assisted")}
     var revisions by remember{mutableStateOf(false)}
     var management by remember{mutableStateOf(false)}
@@ -177,12 +181,13 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
             it.weightKg>0 && !it.missedTarget && it.durationSeconds==0 && !OutlierFilter.isExtremeFirstSetTypo(it)}.map{it to w.workout.startedAtEpochMs}}
     }}
     fun begin(p:Program,quickStart:Boolean=false,old:Block?=null,adjust:Boolean=false,reuse:Block?=null,one:String?=null,results:Map<String,Double> = emptyMap()){
-        only=one;adaptive=old?.adaptive?:reuse?.adaptive?:"Assisted"
+        stagedSwaps=old?.plan?.slots?.associate{it.day to it.swaps}.orEmpty();goalInputs=emptyMap();only=one;adaptive=old?.adaptive?:reuse?.adaptive?:"Assisted"
         original=old;mode=p.mode;standalone=quickStart;adjusting=adjust
         program=if(p.rows.any{it.key.isNotBlank()})p else p.mapped(files.names,catalog)
         val first=when{quickStart->today;adjust->maxOf(selected,today);mode=="powerlifting" && selected==today->today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));else->selected}
         start=first.toString();expanded=start
         units=if(old!=null)WeightUnit.entries.firstOrNull{it.symbol==old.plan.maxes.values.firstOrNull()?.unit}?:unit else if(p.inputs.isNotEmpty())WeightUnit.KG else unit
+        goalInputs=old?.plan?.goals?.mapValues{short(units.fromKg(it.value))}.orEmpty()
         val inputs=mutableMapOf<String,String>();val labels=mutableMapOf<String,String>()
         steps=p.required.associateWith{base->
             val prior=(old?:reuse?:active?.takeIf{quickStart})?.plan?.maxes?.get(base)
@@ -230,10 +235,18 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
         key to Max(v,step,units.symbol,sources[key].orEmpty())
     }.toMap()
     val protected=done+baseBlock?.protectedLinks(manual.map{it.dateIso}).orEmpty()
-    val preview=remember(p,date,maxes,equipment,adjusting,protected,adaptive,only){
+    val goals=goalInputs.mapNotNull{(base,text)->text.numeric()?.let{base to units.toKg(it)}}.toMap()
+    val preview=remember(p,date,maxes,equipment,adjusting,protected,adaptive,only,goals,stagedSwaps){
         if(p==null || date==null || date.year !in 1900..2200)null
-        else if(adjusting && baseBlock!=null)baseBlock.modify(baseBlock.plan.maxes+maxes.filterKeys{only==null || it==only},start,protected,equipment)
-        else Block.create(p,date,maxes,equipment).copy(adaptive=adaptive).let{if(p.required.all{key->key in maxes})it.upgradeFinish(start,emptySet(),equipment,false) else it}.let{if(baseBlock?.status=="draft")it.copy(id=baseBlock.id) else it}
+        else if(adjusting && baseBlock!=null)baseBlock.modify(baseBlock.plan.maxes+maxes.filterKeys{only==null || it==only},start,protected,equipment,goals)
+        else Block.create(p,date,maxes,equipment).let{it.copy(adaptive=adaptive,plan=it.plan.copy(goals=goals))}.let{if(p.required.all{key->key in maxes})it.upgradeFinish(start,emptySet(),equipment,false) else it}.let{draft->
+            draft.copy(plan=draft.plan.copy(slots=draft.plan.slots.map{s->
+                val swaps=stagedSwaps[s.day].orEmpty()
+                if(swaps.isEmpty())s else s.copy(swaps=swaps,weights=s.weights+draft.rawRows(s).mapNotNull{r->
+                    swaps[r.order]?.let{r.order to it.weight(r,equipment)}
+                })
+            }))
+        }.let{if(baseBlock?.status=="draft")it.copy(id=baseBlock.id) else it}
     }
     val b=change?:if(page=="setup")preview else baseBlock
     val occupied=manual.map{it.dateIso}.toSet()
@@ -269,6 +282,13 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
     val aliases=remember(catalog,customAliases){
         val obj=runCatching{org.json.JSONObject(customAliases)}.getOrElse{org.json.JSONObject()}
         ExerciseSearchEngine.Index(catalog,emptySet(),obj.keys().asSequence().associateWith{obj.optString(it)})
+    }
+    swapDay?.let{(slot,key)->
+        if(b!=null)BlockSwapDialog(b,slot,key,catalog,history,protected,equipment,unit,{swapDay=null}){updated->
+            swapDay=null
+            if(page=="setup")stagedSwaps=updated.plan.slots.filter{it.swaps.isNotEmpty()}.associate{it.day to it.swaps}
+            else save(updated)
+        }
     }
     val back={page=if(baseBlock!=null && baseBlock.status!="draft")"manage" else if(standalone)"quick" else "choose";program=null;change=null;error="";adjusting=false}
     ModalBottomSheet(onDismissRequest={panel.open=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
@@ -377,7 +397,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                     if(p.required.isNotEmpty() && only==null)Action("Reference maxes · ${units.symbol} · switch units"){
                         val other=if(units==WeightUnit.KG)WeightUnit.LB else WeightUnit.KG
                         fun convert(v:String)=v.numeric()?.let{short(other.fromKg(units.toKg(it)))}.orEmpty()
-                        values=values.mapValues{convert(it.value)};steps=steps.mapValues{convert(it.value)}
+                        goalInputs=goalInputs.mapValues{convert(it.value)};values=values.mapValues{convert(it.value)};steps=steps.mapValues{convert(it.value)}
                         units=other;accepted=emptySet()
                     }
                 }
@@ -386,6 +406,15 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                     Field("$key · ${units.symbol}",values[key].orEmpty(),true){values=values+(key to it);sources=sources+(key to "Training max");accepted=accepted-key}
                     Detail(sources[key].orEmpty())
                     Field("Increment · ${units.symbol}",steps[key].orEmpty(),true){steps=steps+(key to it);accepted=accepted-key}
+                    if(!standalone && p.strengthProgram() && key in maxes){
+                        val max=maxes.getValue(key)
+                        val goal=units.fromKg(max.copy(value=max.value+goalSteps.getValue(key)*max.factor).weight(100.0,equipment))
+                        if(goal<=0)Detail("Check plate inventory")
+                        if(key in goalInputs){
+                            Field("Test goal · "+units.symbol,goalInputs.getValue(key),true){goalInputs=goalInputs+(key to it);accepted=accepted-key}
+                            Action("Use adaptive goal"){goalInputs=goalInputs-key}
+                        }else Action("Test goal · "+short(goal)+" "+units.symbol+" · edit"){goalInputs=goalInputs+(key to short(goal))}
+                    }
                     val best=remember(history,key){singles[key]?.maxByOrNull{LiftingMath.estimate(it.first,equipment.formula)}}
                     if(best!=null){
                         val estimate=LiftingMath.estimate(best.first,equipment.formula)
@@ -394,7 +423,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                             sources=sources+(key to "Estimate · ${best.first.exerciseName} × ${best.first.reps}")
                         }
                     }
-                    Action(if(key in accepted)"✓ Confirmed $key" else "Confirm $key",key in maxes){accepted=accepted+key}
+                    Action(if(key in accepted)"✓ Confirmed $key" else "Confirm $key",key in maxes && (key !in goalInputs || key in goals && goals.getValue(key)>maxes.getValue(key).weight(92.5,equipment))){accepted=accepted+key}
                     HorizontalDivider()
                 }
                 items(p.rows.filter{!it.recovery && it.key.isBlank()}.distinctBy{it.exercise}){r->
@@ -430,6 +459,14 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                     }
                     if(b.status=="archived" || next==null || b.tested(history).isNotEmpty())Detail(remember(history,b,unit,equipment){b.summary(history,unit,equipment.formula)})
                     if(b.status!="archived"){
+                        if(b.status=="active" && b.source.strengthProgram() && slots.last().day!=0){
+                            Box{
+                                TextButton({recoveryMenu=true}){Text("Add post-block deload ▾")}
+                                DropdownMenu(recoveryMenu,{recoveryMenu=false}){
+                                    (4..7).forEach{n->DropdownMenuItem({Text("$n recovery days")},{recoveryMenu=false;proposal{b.recoveryDays(n)}})}
+                                }
+                            }
+                        }
                         if(b.status=="active" && next?.date==today.toString())Action("Start today’s session"){launch(b,next,false)}
                         HorizontalDivider()
                         if(b.source.required.isNotEmpty()){
@@ -534,17 +571,21 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                 if(changed)for(r in rows)if(before.weights[r.order]!=s.weights[r.order])Detail("${r.exercise} · ${before.weights[r.order]?.let{unit.format(it)}} → ${s.weights[r.order]?.let{unit.format(it)}}")
                 if(expanded==s.date){
                     for(r in rows){
-                        Text(r.exercise,style=MaterialTheme.typography.titleSmall)
+                        val canSwap=page=="manage" && change==null && !linked && !s.locked && b.status=="active" &&
+                            !r.recovery && r.base !in b.lockedLifts && !r.order.startsWith("test") && b.link(s) !in protected
+                        if(canSwap)TextButton({swapDay=s to r.key}){Text(r.exercise+" · Replace ›")}
+                        else Text(r.exercise,style=MaterialTheme.typography.titleSmall)
                         if(!r.recovery){
-                            Detail(listOfNotNull(r.key.takeUnless{it==r.exercise},r.role,"${r.sets} × ${r.reps}",r.percent?.let{"$it%"},s.weights[r.order]?.let{unit.format(it)},
-                                if(r.rir=="Pump")"Pump" else if(r.rir!="")"${r.rir} RIR" else null,r.rest,r.cue.ifBlank{cues[r.base].orEmpty()}).filter{it.isNotBlank()}.joinToString(" · "))
+                            Detail(listOfNotNull(r.key.takeUnless{it==r.exercise},r.role,"${r.sets} × ${r.reps}",if(r.role.contains("goal"))null else r.percent?.let{"$it%"},s.weights[r.order]?.let{unit.format(it)},
+                                if(r.rir=="Pump")"Pump" else if(r.rir!="")"${r.rir} RIR" else null,r.rest,r.cue.ifBlank{if(r.order in s.swaps)"" else cues[r.base].orEmpty()}).filter{it.isNotBlank()}.joinToString(" · "))
                             if((r.percent?:0.0)>=97.5)Detail("Optional single · lower or skip if warmups feel hard")
                             if(r.percent!=null && s.weights[r.order]==0.0)Detail("Unavailable with current plates · load unset")
-                            if(!linked && r.percent==null && r.load==null && r.key.isNotBlank()){
-                                val target=remember(r,history,equipment){BlockCoach.accessory(r,history.sortedByDescending{it.workout.startedAtEpochMs},equipment,b.source.mode=="bodybuilding" && !b.source.custom && r.stage==6)}
+                            if(!linked && r.percent==null && r.order !in s.swaps && r.load==null && r.key.isNotBlank()){
+                                val target=remember(b,s,history,equipment){b.prescribe(s,history,equipment,groups,true)}.firstOrNull{it.targetInfo()?.order==r.order}?.let{it.weightKg to it.reps}?: (0.0 to r.low)
                                 Detail(if(target.first==0.0)"Load unset · choose in logger" else "Suggested · "+unit.format(target.first)+" × "+target.second)
                             }
-                            if(page=="setup" && !adjusting)Action("Swap · "+r.key){replace=r;query=""}
+                            if(page=="setup" && !adjusting && r.key.isNotBlank() && !r.order.startsWith("test") && b.source.required.all{it in maxes})
+                                Action("Replace · "+r.key){swapDay=s to r.key}
                         }
                     }
                     if(!rows.first().recovery && change==null && page=="manage"){
