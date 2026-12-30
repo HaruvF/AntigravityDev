@@ -1,6 +1,11 @@
 package com.antigravity.ironlog.ui.screens
 import androidx.compose.foundation.*
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.Alignment
+import java.time.format.DateTimeFormatter
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -87,8 +92,8 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
         }
     }
 }
-@Composable private fun Field(label:String,value:String,number:Boolean=false,change:(String)->Unit){
-    OutlinedTextField(value,change,Modifier.fillMaxWidth(),singleLine=true,label={Text(label)},
+@Composable private fun Field(label:String,value:String,modifier:Modifier=Modifier,number:Boolean=false,change:(String)->Unit){
+    OutlinedTextField(value,change,modifier.fillMaxWidth(),singleLine=true,label={Text(label)},
         keyboardOptions=KeyboardOptions(keyboardType=if(number)KeyboardType.Decimal else KeyboardType.Text))
 }
 @Composable private fun Action(label:String,enabled:Boolean=true,click:()->Unit){
@@ -108,6 +113,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
     LaunchedEffect(active){panel.active=active}
     val e by remember{db.workoutDao().equipment()}.collectAsState(null)
     val equipment=e?:Equipment()
+    val warmups=blockWarmups()
     val groups=remember(catalog){catalog.associate{it.name to it.muscleGroup}}
     val scope=rememberCoroutineScope()
     var busy by remember{mutableStateOf(false)}
@@ -126,7 +132,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
     fun launch(b:Block,s:Slot,standalone:Boolean){
         runTask{
             withContext(Dispatchers.Default){
-                val rows=b.prescribe(s,history,equipment,groups,awaitAcceptance=true)
+                val rows=b.prescribe(s,history,equipment,groups,awaitAcceptance=true,warmups=warmups)
                 db.launchDay(b,s,rows,standalone)
             }
             panel.open=null
@@ -140,7 +146,9 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
     var ready by remember{mutableStateOf(false)}
     LaunchedEffect(files){withContext(Dispatchers.IO){files.programs;files.names};ready=true}
     if(!ready)return
-    val done=remember(history){history.mapNotNull{it.workout.exchangeId}.toSet()}
+    val live by LocalGym.current.active.collectAsState()
+    val done=remember(history,live?.workout?.exchangeId){history.mapNotNull{it.workout.exchangeId}.toSet()}
+    val liveLink=live?.workout?.exchangeId
     var original by remember{mutableStateOf(if(panel.templates || panel.tool=="import")null else active)}
     var category by remember{mutableStateOf("powerlifting")}
     var stagedSwaps by remember{mutableStateOf<Map<Int,Map<String,Swap>>>(emptyMap())}
@@ -149,6 +157,9 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
     var recoveryMenu by remember{mutableStateOf(false)}
     var adaptive by remember{mutableStateOf(active?.adaptive?:"Assisted")}
     var revisions by remember{mutableStateOf(false)}
+    var confirmCancel by remember{mutableStateOf(false)}
+    var resetting by remember{mutableStateOf(false)}
+    var pickingDate by remember{mutableStateOf(false)}
     var management by remember{mutableStateOf(false)}
     var only by remember{mutableStateOf<String?>(null)}
     var page by remember{mutableStateOf(if(panel.templates)"quick" else if(original!=null)"manage" else "choose")}
@@ -234,7 +245,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
         val step=steps[key]?.numeric()?.takeIf{it in .01..500.0}?:return@mapNotNull null
         key to Max(v,step,units.symbol,sources[key].orEmpty())
     }.toMap()
-    val protected=done+baseBlock?.protectedLinks(manual.map{it.dateIso}).orEmpty()
+    val protected=done+listOfNotNull(liveLink)+baseBlock?.protectedLinks(manual.map{it.dateIso}).orEmpty()
     val goals=goalInputs.mapNotNull{(base,text)->text.numeric()?.let{base to units.toKg(it)}}.toMap()
     val preview=remember(p,date,maxes,equipment,adjusting,protected,adaptive,only,goals,stagedSwaps){
         if(p==null || date==null || date.year !in 1900..2200)null
@@ -258,7 +269,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
     }
     val askPause=page=="setup" && !standalone && !adjusting && oldRule!=null && !oldRule.paused && oldRule.days.isNotEmpty()
     fun save(incoming:Block){
-        val edits=incoming.plan.maxes.mapNotNull{(key,m)->
+        val edits=if(resetting)emptyList() else incoming.plan.maxes.mapNotNull{(key,m)->
             val prior=baseBlock?.plan?.maxes?.get(key)?:return@mapNotNull null
             if(prior.value/prior.factor==m.value/m.factor || incoming.adjustments!=baseBlock.adjustments)null
             else Adjustment(key,prior.value/prior.factor*m.factor,m.value,"Manual revision",start,unit=m.unit)
@@ -290,13 +301,13 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
             else save(updated)
         }
     }
-    val back={page=if(baseBlock!=null && baseBlock.status!="draft")"manage" else if(standalone)"quick" else "choose";program=null;change=null;error="";adjusting=false}
-    ModalBottomSheet(onDismissRequest={panel.open=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
-        LazyColumn(state=list,modifier=Modifier.fillMaxWidth().imePadding().heightIn(max=720.dp),contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+    val back={resetting=false;page=if(baseBlock!=null && baseBlock.status!="draft")"manage" else if(standalone)"quick" else "choose";program=null;change=null;error="";adjusting=false}
+    BlockSheet(list,{panel.open=null}){
+        LazyColumn(state=list,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             item{
                 Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Text(when{replace!=null->"Match exercise";change!=null->"Review changes";page=="quick"->"Workout Library";page=="manage"->"Manage block";page=="setup"->titles[modes.indexOf(mode)];else->"Training blocks"},Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                    if(page=="manage" && change==null)TextButton({more=!more}){Text("Tools")}
+                    if((page=="manage" || page=="setup" && !standalone) && change==null)TextButton({more=!more}){Text("Tools")}
                     TextButton({panel.open=null}){Text("Close")}
                 }
                 if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -354,8 +365,17 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
             }
             if(page=="choose"){
                 items(3){i->
-                    Action(titles[i]){begin(files.programs.getValue(modes[i]))}
-                    Detail(samples[i]+if(i==2)" · includes deload" else " · taper & 1RM tests")
+                    Surface(onClick={begin(files.programs.getValue(modes[i]))},modifier=Modifier.fillMaxWidth(),
+                        shape=MaterialTheme.shapes.medium,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline),
+                        color=MaterialTheme.colorScheme.surfaceContainer){
+                        Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text(titles[i],style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface)
+                                Detail(samples[i]+if(i==2)" · deload" else " · taper & 1RM tests")
+                            }
+                            Icon(Icons.Rounded.ChevronRight,null,tint=MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
                 items(blocks.filter{it.status=="archived" || it.status=="draft"}){saved->
                     Action("${saved.status} · ${saved.source.mode} · ${saved.plan.slots.first().date}"){
@@ -366,7 +386,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
             }
             if(change==null && page!="quick" && !standalone){
                 item{
-                    if(page!="manage")Action(if(more)"Less" else "More"){more=!more}
+                    if(page=="choose")OutlinedButton({more=!more},Modifier.fillMaxWidth()){Text(if(more)"Hide tools" else "Import & tools ▾")}
                     if(more){
                         if(page=="choose")Action("Import mode · $mode"){mode=modes[(modes.indexOf(mode)+1)%3]}
                         Action("Export blank template"){export=files.export();writer.launch("Block.csv")}
@@ -386,32 +406,45 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
             if(page=="setup" && p!=null && change==null){
                 if(!standalone && !adjusting && p.required.isNotEmpty())item{AdaptiveSelector(adaptive){adaptive=it}}
                 if(standalone && b!=null)item{
-                    val sets=remember(b,history,equipment,groups){b.prescribe(b.plan.slots.first(),history,equipment,groups,true)}
+                    val sets=remember(b,history,equipment,groups,warmups){b.prescribe(b.plan.slots.first(),history,equipment,groups,true,warmups)}
                     WorkoutPreview(p.rows.first().session,sets,unit,history)
                     if(p.required.all{it in accepted && it in maxes} && p.rows.none{it.key.isBlank()})
                         SavePreview(p.rows.first().session,p.mode,sets,folders,today,rotation,true){panel.open=null}
                 }
                 item{
-                    if(!standalone)Field(if(adjusting)"Adjust from YYYY-MM-DD" else "Start YYYY-MM-DD",start){start=it;expanded=it}
+                    if(!standalone)OutlinedButton({pickingDate=true},Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                        Icon(Icons.Rounded.DateRange,null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if(adjusting)"Adjust from" else "Start date")
+                        Spacer(Modifier.weight(1f))
+                        Text(date?.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy"))?:start)
+                    }
                     if(date==null || date<today)Detail("Choose today or a future date")
-                    if(p.required.isNotEmpty() && only==null)Action("Reference maxes · ${units.symbol} · switch units"){
+                    if(p.required.isNotEmpty() && only==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text("Training maxes",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+                        OutlinedButton({
                         val other=if(units==WeightUnit.KG)WeightUnit.LB else WeightUnit.KG
                         fun convert(v:String)=v.numeric()?.let{short(other.fromKg(units.toKg(it)))}.orEmpty()
                         goalInputs=goalInputs.mapValues{convert(it.value)};values=values.mapValues{convert(it.value)};steps=steps.mapValues{convert(it.value)}
                         units=other;accepted=emptySet()
+                        }){Text(units.symbol.uppercase()+" ⇄")}
                     }
                 }
-                if(p.required.isNotEmpty())item{Detail("Confirm each reference. These are not PRs.")}
+
                 items(p.required.filter{only==null || only==it}){key->
-                    Field("$key · ${units.symbol}",values[key].orEmpty(),true){values=values+(key to it);sources=sources+(key to "Training max");accepted=accepted-key}
-                    Detail(sources[key].orEmpty())
-                    Field("Increment · ${units.symbol}",steps[key].orEmpty(),true){steps=steps+(key to it);accepted=accepted-key}
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Field(key.replaceFirstChar{it.uppercase()}+" · "+units.symbol,values[key].orEmpty(),Modifier.weight(1f),number=true){
+                            values=values+(key to it);sources=sources+(key to "Training max");accepted=accepted-key
+                        }
+                        Field("Step · "+units.symbol,steps[key].orEmpty(),Modifier.weight(.85f),number=true){steps=steps+(key to it);accepted=accepted-key}
+                    }
+                    sources[key]?.takeUnless{it.isBlank() || it=="Training max"}?.let{Detail(it)}
                     if(!standalone && p.strengthProgram() && key in maxes){
                         val max=maxes.getValue(key)
                         val goal=units.fromKg(max.copy(value=max.value+goalSteps.getValue(key)*max.factor).weight(100.0,equipment))
                         if(goal<=0)Detail("Check plate inventory")
                         if(key in goalInputs){
-                            Field("Test goal · "+units.symbol,goalInputs.getValue(key),true){goalInputs=goalInputs+(key to it);accepted=accepted-key}
+                            Field("Test goal · "+units.symbol,goalInputs.getValue(key),number=true){goalInputs=goalInputs+(key to it);accepted=accepted-key}
                             Action("Use adaptive goal"){goalInputs=goalInputs-key}
                         }else Action("Test goal · "+short(goal)+" "+units.symbol+" · edit"){goalInputs=goalInputs+(key to short(goal))}
                     }
@@ -423,8 +456,14 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                             sources=sources+(key to "Estimate · ${best.first.exerciseName} × ${best.first.reps}")
                         }
                     }
-                    Action(if(key in accepted)"✓ Confirmed $key" else "Confirm $key",key in maxes && (key !in goalInputs || key in goals && goals.getValue(key)>maxes.getValue(key).weight(92.5,equipment))){accepted=accepted+key}
-                    HorizontalDivider()
+                    val valid=key in maxes && (key !in goalInputs || key in goals && goals.getValue(key)>maxes.getValue(key).weight(92.5,equipment))
+                    if(key in goalInputs && !valid)Detail("Choose a goal above the opener")
+                    OutlinedButton({accepted=accepted+key},Modifier.fillMaxWidth(),enabled=valid,
+                        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(key in accepted)MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                            contentColor=if(key in accepted)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)){
+                        Text(if(key in accepted)"✓ Confirmed $key" else "Confirm $key")
+                    }
+                    HorizontalDivider(Modifier.padding(vertical=6.dp))
                 }
                 items(p.rows.filter{!it.recovery && it.key.isBlank()}.distinctBy{it.exercise}){r->
                     Action("Match · ${r.exercise}"){query="";replace=r}
@@ -515,7 +554,12 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                                 DropdownMenu(management,{management=false}){
                                     if(b.source.required.isNotEmpty())DropdownMenuItem({Text("Adjust all maxes")},{management=false;begin(b.source,old=b,adjust=true)})
                                     if(b.previous.isNotEmpty())DropdownMenuItem({Text("Undo last revision")},{management=false;proposal{b.undo(today.toString(),protected)}})
-                                    DropdownMenuItem({Text(if(next==null)"Archive" else "End early")},{management=false;proposal{b.copy(status="archived")}})
+                                    DropdownMenuItem({Text("Reset block to defaults")},{
+                                        management=false
+                                        proposal{b.resetSchedule(today,protected,equipment).also{resetting=true}}
+                                    })
+                                    DropdownMenuItem({Text(if(next==null)"Archive block" else "Cancel block",color=MaterialTheme.colorScheme.error)},
+                                        {management=false;confirmCancel=true})
                                     DropdownMenuItem({Text("Return to original maxes")},{management=false;proposal{b.modify(b.initial,today.toString(),protected,equipment)}})
                                 }
                             }
@@ -537,6 +581,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                 }
                 if(change!=null || page=="setup"){
                     if(change!=null && baseBlock!=null){
+                        if(resetting)Detail("Restore original dates, exercises, starting maxes and Assisted progression. This clears edits, locks and undo history. Logged workouts and manual dates stay unchanged.")
                         if(baseBlock.adaptive!=b.adaptive)Detail("Adaptive progression · "+b.adaptive)
                         if(baseBlock.lockedLifts!=b.lockedLifts)Detail("Locked lifts · "+b.lockedLifts.joinToString().ifBlank{"None"})
                     }
@@ -544,7 +589,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                         (date!=null && date>=today && b.source.required.all{it in accepted && it in maxes} && b.source.rows.none{!it.recovery && it.key.isBlank()}))
                     if(active!=null && original==null && !standalone)Detail("Save as draft or end the current block before scheduling.")
                     Button({if(standalone)launch(b,slots.first(),true) else save(b)},Modifier.fillMaxWidth(),enabled=!busy && (valid && (active==null || original==active) || standalone && b.source.rows.none{it.key.isBlank()} && b.source.required.all{it in accepted && it in maxes})){
-                        Text(when{standalone->"Start workout";adjusting || change!=null->"Apply · ${b.status}";else->"Schedule entire block"})
+                        Text(when{resetting->"Reset block";standalone->"Start workout";adjusting || change!=null->"Apply · ${b.status}";else->"Schedule entire block"})
                     }
                     if(!standalone && !adjusting && change==null)Action("Save draft",!busy){save(b.copy(status="draft"))}
                     Action("Cancel",!busy){back()}
@@ -563,14 +608,21 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
             items(if(full || change!=null || page=="manage" && slots.indexOfFirst{it.date==expanded}>=28)slots else slots.take(28),key={it.token}){s->
                 val rows=b.rows(s)
                 val before=baseBlock?.plan?.slots?.find{it.token==s.token}
-                val linked=b.link(s) in done
+                val linked=b.link(s) in done || b.link(s)==liveLink
                 val changed=before!=null && before!=s
                 if(before!=null && before.locked!=s.locked)Detail(if(s.locked)"Lock "+s.date else "Unlock "+s.date)
                 HorizontalDivider()
                 Action((if(linked)"✓ " else if(s.locked)"Locked · " else "")+(if(changed && before?.date!=s.date)"${before?.date} → " else "")+s.date+" · "+b.labels(s)){expanded=if(expanded==s.date)"" else s.date}
                 if(changed)for(r in rows)if(before.weights[r.order]!=s.weights[r.order])Detail("${r.exercise} · ${before.weights[r.order]?.let{unit.format(it)}} → ${s.weights[r.order]?.let{unit.format(it)}}")
                 if(expanded==s.date){
+                    val resolved=remember(b,s,history,equipment,warmups,linked){
+                        if(linked)emptyList() else b.prescribe(s,history,equipment,groups,true,warmups)
+                    }
                     for(r in rows){
+                        if(rows.first{it.key==r.key}==r){
+                            val ramp=resolved.filter{it.exerciseName==r.key && it.isWarmup}
+                            if(ramp.isNotEmpty())Detail("Warmup · "+ramp.joinToString(" · "){unit.format(it.weightKg)+" × "+it.reps})
+                        }
                         val canSwap=page=="manage" && change==null && !linked && !s.locked && b.status=="active" &&
                             !r.recovery && r.base !in b.lockedLifts && !r.order.startsWith("test") && b.link(s) !in protected
                         if(canSwap)TextButton({swapDay=s to r.key}){Text(r.exercise+" · Replace ›")}
@@ -581,7 +633,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                             if((r.percent?:0.0)>=97.5)Detail("Optional single · lower or skip if warmups feel hard")
                             if(r.percent!=null && s.weights[r.order]==0.0)Detail("Unavailable with current plates · load unset")
                             if(!linked && r.percent==null && r.order !in s.swaps && r.load==null && r.key.isNotBlank()){
-                                val target=remember(b,s,history,equipment){b.prescribe(s,history,equipment,groups,true)}.firstOrNull{it.targetInfo()?.order==r.order}?.let{it.weightKg to it.reps}?: (0.0 to r.low)
+                                val target=resolved.firstOrNull{it.targetInfo()?.order==r.order}?.let{it.weightKg to it.reps}?: (0.0 to r.low)
                                 Detail(if(target.first==0.0)"Load unset · choose in logger" else "Suggested · "+unit.format(target.first)+" × "+target.second)
                             }
                             if(page=="setup" && !adjusting && r.key.isNotBlank() && !r.order.startsWith("test") && b.source.required.all{it in maxes})
@@ -591,7 +643,7 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                     if(!rows.first().recovery && change==null && page=="manage"){
                         Action("Save as personal template",!busy){
                             runTask{
-                                val drafts=withContext(Dispatchers.Default){b.prescribe(s,history,equipment,groups,true).drafts()}
+                                val drafts=withContext(Dispatchers.Default){b.prescribe(s,history,equipment,groups,true,warmups).drafts()}
                                 com.antigravity.ironlog.data.WorkoutRepository(app,db.workoutDao()).createCustomTemplate(rows.first().session,b.source.mode,drafts)
                                 Toast.makeText(context,"Template saved",Toast.LENGTH_SHORT).show()
                             }
@@ -615,6 +667,24 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                 }
             }
         }
+    }
+    if(pickingDate){
+        val state=rememberDatePickerState(initialSelectedDateMillis=(date?:today).toEpochDay()*86400000L)
+        DatePickerDialog(onDismissRequest={pickingDate=false},confirmButton={
+            TextButton({
+                state.selectedDateMillis?.let{start=LocalDate.ofEpochDay(it/86400000L).toString();expanded=start}
+                pickingDate=false
+            },enabled=(state.selectedDateMillis?:0L)>=today.toEpochDay()*86400000L){Text("Set date")}
+        },dismissButton={TextButton({pickingDate=false}){Text("Cancel")}}){
+            DatePicker(state,title=null,headline=null,showModeToggle=false)
+        }
+    }
+    if(confirmCancel && baseBlock!=null){
+        val remaining=baseBlock.plan.slots.count{baseBlock.link(it) !in protected && it.date>=today.toString() && !baseBlock.rows(it).first().recovery}
+        AlertDialog(onDismissRequest={confirmCancel=false},title={Text(if(remaining==0)"Archive block?" else "Cancel block?")},
+            text={Text("Remove all planned block dates from Calendar ($remaining upcoming workouts). Active and completed workouts, manual dates and the archived plan stay available.")},
+            confirmButton={TextButton({confirmCancel=false;save(baseBlock.cancelSchedule())}){Text(if(remaining==0)"Archive" else "Cancel block",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TextButton({confirmCancel=false}){Text("Keep block")}})
     }
 }
 private fun short(n:Double)=java.math.BigDecimal.valueOf(n).setScale(4,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
@@ -643,7 +713,7 @@ private fun short(n:Double)=java.math.BigDecimal.valueOf(n).setScale(4,java.math
 @Composable private fun AdaptiveSelector(value:String,onSelect:(String)->Unit){
     var menu by remember{mutableStateOf(false)}
     Box {
-        OutlinedButton({menu=true}){Text("Adaptive progression · $value ▾")}
+        OutlinedButton({menu=true},Modifier.fillMaxWidth()){Text("Adaptive progression · $value ▾")}
         DropdownMenu(menu,{menu=false}){
             listOf("Fixed","Assisted","Automatic").forEach{option->
                 val label=when(option){

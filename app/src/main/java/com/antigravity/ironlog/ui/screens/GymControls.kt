@@ -40,7 +40,7 @@ internal fun ExerciseTools(
             if(barbell)action("Plate calculator"){loading=true}
             action("Exercise notes", note)
             action("Form & muscles", inspect)
-            if (sets.any { !it.isCompleted }) action("Replace exercise (today only)", swap)
+            if (sets.any { !it.isCompleted }) action("Replace exercise", swap)
             if (others.isNotEmpty() || group != null) action("Link superset") { link = true }
             up?.let { action("Move up", it) }
             down?.let { action("Move down", it) }

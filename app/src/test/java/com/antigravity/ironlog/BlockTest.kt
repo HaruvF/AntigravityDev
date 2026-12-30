@@ -1,5 +1,8 @@
 package com.antigravity.ironlog
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.antigravity.ironlog.ui.screens.canDismissBlock
 import android.app.Application
 import androidx.room.Room
 import com.antigravity.ironlog.blocks.*
@@ -55,10 +58,10 @@ class BlockTest {
         val pb=plan("powerbuilding")
         assertEquals(listOf(97.5,72.5),pl.plan.slots[0].weights.values.toList())
         assertEquals(137.5,pl.plan.slots[24].weights["1A"]!!,.001)
-        val day=pb.prescribe(pb.plan.slots[25],emptyList(),e,emptyMap()).take(3)
+        val day=pb.prescribe(pb.plan.slots[25],emptyList(),e,emptyMap()).filterNot{it.isWarmup}.take(3)
         assertEquals(listOf(92.5,82.5,82.5),day.map{it.weightKg})
         assertEquals(listOf(2,3,3),day.map{it.reps})
-        assertEquals(listOf(1,2,3),day.map{it.setNumber})
+        assertEquals((day.first().setNumber..day.first().setNumber+2).toList(),day.map{it.setNumber})
         assertEquals(1,day.distinctBy{it.exerciseName}.size)
         val bb=plan("bodybuilding")
         assertTrue(bb.rows(bb.plan.slots[7]).single().recovery)
@@ -135,7 +138,7 @@ class BlockTest {
         assertEquals(142.5,hint(work(0,null),work(8,5.0))!!,.01)
         assertEquals(142.5,hint(work(0,5.0),work(8,5.0))!!,.01)
         assertEquals(137.5,hint(work(0,10.0),work(8,10.0))!!,.01)
-        val sets=work(0,6.0).sets
+        val sets=work(0,6.0).completedSets
         assertEquals(300,sets[0].blockRest())
         assertEquals(120,sets[1].blockRest())
         val replacement=com.antigravity.ironlog.util.WorkoutPlans.replace(listOf(sets[0].copy(isCompleted=false)),"Other","LEGS",emptyList()).single()
@@ -242,7 +245,7 @@ class BlockTest {
     }
     private fun Block.lift(i:Int,kg:Double=85.0,rpe:Double?=8.0,reps:Int=5):WorkoutWithSets {
         val s=plan.slots[i]
-        val recorded=prescribe(s,emptyList(),e,emptyMap(),true).map{it.copy(isCompleted=true,reps=reps,rpe=rpe,weightKg=kg)}
+        val recorded=prescribe(s,emptyList(),e,emptyMap(),true).filterNot{it.isWarmup}.map{it.copy(isCompleted=true,reps=reps,rpe=rpe,weightKg=kg)}
         return WorkoutWithSets(WorkoutEntity(i+1L,"Bench",startedAtEpochMs=i+1L,finishedAtEpochMs=i+2L,exchangeId=link(s)),recorded)
     }
     @Test fun assistedAutomaticAndUndo(){
@@ -262,7 +265,7 @@ class BlockTest {
         assertEquals(80.0,a.sets.first().targetInfo()!!.plannedKg,.01)
         assertEquals(85.0,a.sets.first().weightKg,.01)
         assertEquals(b.plan.slots.take(2),changed.plan.slots.take(2))
-        val next=changed.prescribe(changed.plan.slots[2],listOf(a,z),e,emptyMap(),true).first()
+        val next=changed.prescribe(changed.plan.slots[2],listOf(a,z),e,emptyMap(),true).first{!it.isWarmup}
         assertEquals(80.0,next.targetInfo()!!.originalKg!!,.001)
         assertEquals(85.0,next.weightKg,.001)
         assertEquals(next.weightKg,next.targetInfo()!!.plannedKg,.001)
@@ -386,7 +389,7 @@ class BlockTest {
             assertEquals("Personal",saved.template.folderName)
             assertEquals(preview.map{it.weightKg to it.reps},saved.resolveSets().map{it.weightKg to it.reps})
             val work=dao.getWorkout(repo.startFromTemplate(saved))
-            assertEquals(preview.map{it.tags},work.sets.map{it.tags})
+            assertEquals(preview.map{it.tags and 127},work.sets.map{it.tags})
             assertNull(dao.runningBlock())
         }finally{db.close()}
     }
@@ -541,5 +544,80 @@ class BlockTest {
         assertEquals(b,b.adaptTest(hard,today.toString(),setOf(b.link(b.plan.slots[36])),e))
         assertEquals(45,b.recoveryDays(5).plan.slots.size)
         assertEquals(b.plan,b.recoveryDays(5).undo(today.toString(),emptySet()).plan)
+    }
+
+    @Test fun automaticWarmupsRespectTheWorkingPrescription(){
+        for(mode in listOf("powerbuilding","powerlifting")){
+            val b=plan(mode).upgradeFinish(today.toString(),emptySet(),e,false)
+            for(slot in b.plan.slots){
+                val rows=b.prescribe(slot,emptyList(),e,emptyMap(),true)
+                assertEquals(b.rows(slot).filterNot{it.recovery}.sumOf{it.sets},rows.count{!it.isWarmup})
+                for((name,sets) in rows.groupBy{it.exerciseName}){
+                    if(name !in lifts.values)continue
+                    val first=sets.first{!it.isWarmup}
+                    if(first.weightKg<=e.barKg)continue
+                    val warm=sets.takeWhile{it.isWarmup}
+                    assertTrue("$name at ${slot.date}",warm.isNotEmpty())
+                    assertEquals(warm.map{it.weightKg}.distinct().sorted(),warm.map{it.weightKg})
+                    assertTrue(warm.all{it.weightKg<first.weightKg && it.reps>0 && it.rpe==null && !it.isCompleted})
+                }
+            }
+        }
+        val b=benchPlan()
+        val warm=b.prescribe(b.plan.slots.first(),emptyList(),e,emptyMap(),true,mapOf(lifts.getValue("bench") to "50x4")).filter{it.isWarmup}
+        assertEquals(listOf(40.0 to 4),warm.map{it.weightKg to it.reps})
+    }
+
+    @Test fun scrollOwnershipAtTouchDown(){
+        assertFalse(canDismissBlock(false,false,300f,0f,80f))
+        assertTrue(canDismissBlock(true,false,100f,0f,80f))
+        assertTrue(canDismissBlock(false,true,100f,0f,80f))
+        assertFalse(canDismissBlock(true,true,-100f,0f,80f))
+        assertFalse(canDismissBlock(true,true,100f,120f,80f))
+    }
+
+    @Test fun resetPreservesProtectedDates(){
+        val b=plan("powerbuilding").upgradeFinish(today.toString(),emptySet(),e,false)
+        val first=b.plan.slots.first()
+        val altered=b.toggleLock(first).toggleLock(b.plan.slots[1]).copy(adaptive="Fixed")
+        val reset=altered.resetSchedule(today,setOf(b.link(first)),e)
+        assertEquals(altered.plan.slots.first(),reset.plan.slots.first())
+        assertEquals(b.plan.slots.drop(1),reset.plan.slots.drop(1))
+        assertEquals("Assisted",reset.adaptive)
+    }
+
+    @Test fun liveReplacementIsOptInAndScoped()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),IronLogDatabase::class.java).allowMainThreadQueries().build()
+        val scope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+kotlinx.coroutines.Dispatchers.Default)
+        try{
+            val gym=com.antigravity.ironlog.viewmodel.GymActions(db,scope,MutableStateFlow(null),MutableStateFlow(emptyList())){error(it)}
+            val base=benchPlan()
+            val b=base.toggleLock(base.plan.slots[2])
+            val slot=b.plan.slots.first()
+            db.savePlan(null,b)
+            val id=db.launchDay(b,slot,b.prescribe(slot,emptyList(),e,emptyMap(),true),false)
+            val dao=db.workoutDao()
+            val rows=dao.getWorkout(id).sets
+            val first=rows.first{!it.isWarmup}.copy(isCompleted=true)
+            dao.updateSet(first)
+            val set=rows.first()
+            assertNull(gym.replacePending(set,"Example","CHEST"))
+            val request=requireNotNull(db.futureSwap(set,"Example",today.toString()))
+            assertEquals(b,dao.block(b.id)!!.decode())
+            assertFalse(request.days.any{it==slot || it.locked})
+            db.applyFutureSwap(request,setOf(request.days.first().token),emptyList())
+            val updated=dao.block(b.id)!!.decode()
+            assertEquals(slot,updated.plan.slots.first())
+            assertEquals("Example",updated.rows(updated.plan.slots[1]).first().key)
+            assertEquals(first,dao.findSet(first.id))
+            val w=dao.getWorkout(id)
+            val finished=w.copy(workout=w.workout.copy(finishedAtEpochMs=123L),sets=w.sets.map{if(it.exerciseName=="Example")it.copy(weightKg=50.0,isCompleted=true) else it})
+            val result=updated.calibrate(finished,today.toString(),setOf(b.link(slot)),e)
+            assertEquals(40.0,result.plan.slots[1].weights.getValue("1"),.001)
+            assertEquals(b.plan.slots.drop(2),result.plan.slots.drop(2))
+            db.savePlan(updated,updated.cancelSchedule())
+            assertNull(dao.runningBlock())
+            assertEquals(id,dao.activeId())
+        }finally{scope.cancel();db.close()}
     }
 }

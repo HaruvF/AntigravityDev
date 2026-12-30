@@ -175,8 +175,9 @@ import java.time.format.DateTimeFormatter
             val next=remember(agenda,date){(1L..730L).asSequence().map{agenda.day(date.plusDays(it))}.firstOrNull{it.pending}}
             next?.let{Text("Next · "+it.title+" · "+it.date)}
         }else if(day.pending){
-            val sets=remember(agenda,date,underlying,equipment,catalog){
-                plan?.resolveSets()?:b!!.prescribe(s!!,agenda.history,equipment,catalog.associate{it.name to it.muscleGroup},true)
+            val warmups=blockWarmups()
+            val sets=remember(agenda,date,underlying,equipment,catalog,warmups){
+                plan?.resolveSets()?:b!!.prescribe(s!!,agenda.history,equipment,catalog.associate{it.name to it.muscleGroup},true,warmups)
             }
             var swapKey by remember(date){mutableStateOf<String?>(null)}
             val protected=agenda.linked.keys+b?.protectedLinks(agenda.manual.keys).orEmpty()
@@ -269,7 +270,6 @@ import java.time.format.DateTimeFormatter
     }
     val ref=reference
     val days=remember(b,key,protected){b.swapDays(slot,key,protected)}
-    val groups=days.groupBy{(it.day-1)%b.source.rotationDays}
     var tokens by remember{mutableStateOf(setOf(slot.token))}
     var error by remember{mutableStateOf("")}
     AlertDialog(onDismissRequest=close,title={Text(if(choice==null)"Replace $key" else choice.name)},text={
@@ -293,17 +293,7 @@ import java.time.format.DateTimeFormatter
                 }
                 Text("This workout · "+slot.date,style=MaterialTheme.typography.titleSmall)
                 if(days.size>1)Text("Also replace on",style=MaterialTheme.typography.labelLarge)
-                groups.values.forEach{group->
-                    val others=group.filter{it.token!=slot.token}
-                    if(others.isNotEmpty()){
-                        val ids=others.map{it.token}.toSet()
-                        val checked=tokens.containsAll(ids)
-                        Row(Modifier.fillMaxWidth().clickable{tokens=if(checked)tokens-ids else tokens+ids},verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            Checkbox(checked,null,Modifier.padding(12.dp))
-                            Text(b.rows(others.first()).first().session+" · "+ids.size+" more")
-                        }
-                    }
-                }
+                SwapScopes(b,days.filter{it.token!=slot.token},tokens){tokens=it}
                 Text("Each day keeps its own sets, reps and intensity.",style=MaterialTheme.typography.bodySmall)
                 if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
             }
@@ -321,4 +311,28 @@ import java.time.format.DateTimeFormatter
             }
         }){Text("Replace · "+tokens.size)}
     },dismissButton={if(!saving)TextButton({if(choice==null)close() else {selected=null;error="";tokens=setOf(slot.token)}}){Text(if(choice==null)"Cancel" else "Back")}})
+}
+
+@Composable private fun SwapScopes(b:Block,days:List<Slot>,tokens:Set<String>,select:(Set<String>)->Unit){
+    days.groupBy{(it.day-1)%b.source.rotationDays}.values.forEach{group->
+        val ids=group.map{it.token}.toSet()
+        val checked=tokens.containsAll(ids)
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{select(if(checked)tokens-ids else tokens+ids)},
+            verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Checkbox(checked,null,Modifier.padding(12.dp))
+            Text(b.rows(group.first()).first().session+" · "+ids.size+" more")
+        }
+    }
+}
+
+@Composable internal fun FutureSwapDialog(request:FutureSwap,respond:(Set<String>)->Unit){
+    var tokens by remember(request){mutableStateOf(request.days.map{it.token}.toSet())}
+    AlertDialog(onDismissRequest={respond(emptySet())},title={Text("Replace in future workouts?")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())){
+            Text(request.key+" → "+request.replacement.name)
+            SwapScopes(request.block,request.days,tokens){tokens=it}
+            Text("Each day keeps its own sets, reps and intensity.",style=MaterialTheme.typography.bodySmall)
+        }
+    },confirmButton={TextButton({respond(tokens)},enabled=tokens.isNotEmpty()){Text("Replace · "+tokens.size)}},
+        dismissButton={TextButton({respond(emptySet())}){Text("This workout only")}})
 }

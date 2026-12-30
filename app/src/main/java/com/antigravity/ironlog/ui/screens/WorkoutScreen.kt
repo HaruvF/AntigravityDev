@@ -2145,6 +2145,10 @@ private fun ActiveWorkoutContent(
     }
 
     val gymActions = LocalGym.current
+    val upcomingSwap by gymActions.futureSwap.collectAsStateWithLifecycle()
+    upcomingSwap?.takeIf{it.workoutId==sessionId}?.let{request->
+        FutureSwapDialog(request){gymActions.applyFuture(request,it)}
+    }
     LaunchedEffect(gymActions, sessionId) {
         gymActions.finishRequest.collect { requested ->
             if (requested == sessionId) showFinishDialog = true
@@ -2598,7 +2602,7 @@ private fun ExerciseCard(
                 Text(upcoming?.let { s-> "Next · ${s.exerciseName} · set ${s.setNumber}" } ?: "Superset", color = MaterialTheme.colorScheme.primary)
                 upcoming
             }
-            sets.first().originalExercise?.let { Text("Today only · replaces $it") }
+            sets.first().originalExercise?.let { Text("Replaces $it") }
             val gym = LocalGym.current
             val refs by gym.ghosts.collectAsStateWithLifecycle()
             val next=sets.firstOrNull { !it.isCompleted }

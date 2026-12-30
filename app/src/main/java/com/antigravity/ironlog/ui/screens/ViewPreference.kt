@@ -18,3 +18,9 @@ internal fun viewPreference(key:String, fallback:String=""): Pair<String,(String
     }
     return value to { next -> if(next!=value) { value=next; prefs.edit().putString(key,next).apply() } }
 }
+
+@Composable internal fun blockWarmups():Map<String,String>{
+    val result=mutableMapOf<String,String>()
+    for(name in com.antigravity.ironlog.blocks.lifts.values)result[name]=viewPreference("warm."+name).first
+    return result
+}
