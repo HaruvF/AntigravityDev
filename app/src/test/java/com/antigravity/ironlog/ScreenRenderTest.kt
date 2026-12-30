@@ -89,7 +89,7 @@ class ScreenRenderTest {
                                 else WorkoutScreen(listOf(old),{_,_,_->},emptyMap(),session,plans,
                                     if(scene=="scheduled") listOf(ScheduledWorkoutEntity(LocalDate.now().toString(),2)) else emptyList(),
                                     false,listOf("Heavy","Default","Hypertrophy"),emptyList(),emptyList(),91.0,emptyList(),UserPreferences(),timer,
-                                    {},{},{},{_,_->},{_,_,_,_->},{},{},{},{_,_,_,_->},{_,_,_,_,_->},{},{},{_,_->},{},{},{},{},{},{},
+                                    {},{},{_,_->},{_,_,_,_->},{},{},{},{_,_,_,_->},{_,_,_,_,_->},{},{},{_,_->},{},{},{},{},{},{},
                                     {_,_->},{_,_->},{},{_,_->},{_,_->},{_,_->},{_,_->},{_,_,_->},{},{},{},{},{},{},{},{},{})
                             }
                         }

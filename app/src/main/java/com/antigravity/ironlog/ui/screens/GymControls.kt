@@ -92,9 +92,9 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
                     TextButton(onClick = { gym.rate(set, null) }) { Text("Clear") }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    for (n in 0..8) {
-                        val value = if (rir) 10 - n / 2.0 else 6 + n / 2.0
-                        FilterChip(set.rpe == value, { gym.rate(set, value) }, { Text((if (rir) 10 - value else value).toString()) })
+                    for (n in 0..10) {
+                        val value = if (rir) 10 - n / 2.0 else 5 + n / 2.0
+                        FilterChip(set.rpe == value, { gym.rate(set, value) }, { Text(if(rir && value==5.0)"5+" else (if (rir) 10 - value else value).toString()) })
                     }
                 }
                 LiftingMath.tagNames.indices.chunked(2).forEach { indices ->

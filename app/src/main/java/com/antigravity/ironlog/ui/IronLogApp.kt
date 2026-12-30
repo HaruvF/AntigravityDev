@@ -314,7 +314,6 @@ fun IronLogApp(viewModel: IronLogViewModel) {
                                 overloadSuggestions = overloadSuggestions,
                                 preferences = preferences,
                                 restTimerStateFlow = viewModel.restTimerState,
-                                onOpenCoachChat = { currentTab = SidebarTab.COACH_CHAT },
                                 onStartEmptyWorkout = { viewModel.startEmptyWorkout(it) },
                                 onStartTemplate = { viewModel.startFromTemplate(it) },
                                 onAssignScheduledDate = { dateIso, templateId ->

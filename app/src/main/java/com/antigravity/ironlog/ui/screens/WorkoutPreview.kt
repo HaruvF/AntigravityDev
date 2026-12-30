@@ -43,7 +43,7 @@ import java.time.format.DateTimeFormatter
             }.forEach{group->
                 val s=group.first()
                 val t=s.targetInfo()
-                val label=when{ s.isWarmup->"Warmup";s.tags and 4!=0->"Backoff";s.tags and 2!=0->"Top set";s.tags and 64!=0->"Drop";else->t?.text?.substringBefore(" · ")?.substringBefore(" (")?.replaceFirstChar{it.uppercase()}}
+                val label=when{ s.isWarmup->"Warmup";t?.test==true->t.text.substringBefore(" · ");s.tags and 4!=0->"Backoff";s.tags and 2!=0->"Top set";s.tags and 64!=0->"Drop";else->t?.text?.substringBefore(" · ")?.substringBefore(" (")?.replaceFirstChar{it.uppercase()}}
                 val reps=t?.text?.split(" · ")?.find{it.endsWith(" reps")}?.removeSuffix(" reps")?:s.reps.toString()
                 Text(listOfNotNull(label,group.size.toString()+" × "+reps+(if(s.weightKg>0)" @ "+unit.format(s.weightKg) else ""),
                     t?.targetRir?.takeIf{it.isNotBlank()}?.let{if(it=="Pump")it else "$it RIR"}).joinToString(" · "),style=MaterialTheme.typography.bodyMedium)

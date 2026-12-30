@@ -177,7 +177,6 @@ fun WorkoutScreen(
     overloadSuggestions: List<OverloadSuggestion>,
     preferences: UserPreferences,
     restTimerStateFlow: StateFlow<RestTimerState>,
-    onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
     onAssignScheduledDate: (String, Long) -> Unit,
@@ -224,10 +223,7 @@ fun WorkoutScreen(
             templateFolders = templateFolders,
             exerciseCatalog = exerciseCatalog,
             personalRecords = personalRecords,
-            overloadSuggestions = overloadSuggestions,
             weightUnit = preferences.weightUnit,
-            coachSuggestionsEnabled = preferences.coachSuggestionsEnabled,
-            onOpenCoachChat = onOpenCoachChat,
             onStartEmptyWorkout = onStartEmptyWorkout,
             onStartTemplate = onStartTemplate,
             onAssignScheduledDate = onAssignScheduledDate,
@@ -308,10 +304,7 @@ private fun WorkoutTemplatesDashboard(
     templateFolders: List<String>,
     exerciseCatalog: List<ExerciseCatalogEntity>,
     personalRecords: List<ExercisePersonalRecord>,
-    overloadSuggestions: List<OverloadSuggestion>,
     weightUnit: WeightUnit,
-    coachSuggestionsEnabled: Boolean,
-    onOpenCoachChat: () -> Unit,
     onStartEmptyWorkout: (String) -> Unit,
     onStartTemplate: (WorkoutTemplateWithExercises) -> Unit,
     onAssignScheduledDate: (String, Long) -> Unit,
@@ -330,7 +323,6 @@ private fun WorkoutTemplatesDashboard(
     var showCreateTemplateDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showQuickStartDialog by remember { mutableStateOf(false) }
-    var coachExpanded by rememberSaveable { mutableStateOf(false) }
     var templateToMove by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
     var templateToManage by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
     var templateToDelete by remember { mutableStateOf<WorkoutTemplateWithExercises?>(null) }
@@ -450,28 +442,14 @@ private fun WorkoutTemplatesDashboard(
             }
         }
         item {
-            val count = if(coachSuggestionsEnabled) overloadSuggestions.count { it.canApply } else 0
             val days=remember(agenda,today){(0L..27L).count{agenda.day(today.plusDays(it)).pending}}
-            @Composable fun shortcut(modifier: Modifier, title: String, sub: String, agenda: Boolean, click: ()->Unit) {
-                Surface(onClick=click,modifier=modifier,shape=CyberButtonShape,color=MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border=BorderStroke(1.dp,MaterialTheme.colorScheme.primary.copy(alpha=.5f))) {
-                    Row(Modifier.padding(8.dp).heightIn(min=48.dp), verticalAlignment=Alignment.CenterVertically) {
-                        Icon(if(agenda) Icons.Rounded.CalendarMonth else Icons.Rounded.AutoAwesome,null,Modifier.size(19.dp),MaterialTheme.colorScheme.primary)
-                        Column(Modifier.weight(1f).padding(horizontal=5.dp)) {
-                            Text(title, fontWeight=FontWeight.Bold, fontSize=13.sp)
-                            Text(sub,style=MaterialTheme.typography.bodySmall)
-                        }
-                        Icon(Icons.Rounded.ChevronRight,null,Modifier.size(16.dp))
-                    }
+            CyberCard(onClick={calendar=!calendar}){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    Icon(Icons.Rounded.CalendarMonth,null,tint=MaterialTheme.colorScheme.primary)
+                    Text("CALENDAR",Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                    Text(if(days==1)"1 day planned" else "$days days planned",style=MaterialTheme.typography.bodySmall)
+                    Icon(if(calendar)Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,"Toggle calendar")
                 }
-            }
-            @Composable fun shortcuts(m:Modifier) {
-                shortcut(m,"Calendar",if(days==1) "1 day planned" else "$days days planned",true){calendar=!calendar;coachExpanded=false}
-                shortcut(m,"Overload Coach",if(count==0) "No new targets" else if(count==1) "1 suggestion" else "$count suggestions",false){coachExpanded=!coachExpanded;calendar=false}
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if(maxWidth < 334.dp || LocalDensity.current.fontScale > 1.12f) Column(verticalArrangement=Arrangement.spacedBy(8.dp)) { shortcuts(Modifier.fillMaxWidth()) }
-                else Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){shortcuts(Modifier.weight(1f).fillMaxHeight())}
             }
         }
         if(calendar) item(key="calendar") {
@@ -491,145 +469,6 @@ private fun WorkoutTemplatesDashboard(
                 onCopyPreviousMonthInto = onCopyPreviousMonthInto,
                 onClearDate = ::clearDate
             )
-        }
-
-        // Progressive Overload Coach (collapsed by default)
-        if(coachExpanded) item {
-            val rpe11Active = overloadSuggestions.any { it.isRpe11Mode }
-            val coachAccent = if (rpe11Active) accentInk(Color(0xFFFF1E3C)) else MaterialTheme.colorScheme.tertiary
-            CyberCard(
-                accentColor = coachAccent,
-                onClick = { coachExpanded = !coachExpanded }
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = coachAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (rpe11Active) "RPE 11 COACH" else "OVERLOAD COACH",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = coachAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (coachSuggestionsEnabled && overloadSuggestions.isNotEmpty()) {
-                            Spacer(Modifier.width(6.dp))
-                            Surface(
-                                shape = CyberChipShape,
-                                color = coachAccent.copy(alpha = 0.18f)
-                            ) {
-                                Text(
-                                    text = "${overloadSuggestions.size}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = coachAccent,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                    }
-                    Icon(
-                        imageVector = if (coachExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (coachExpanded) "Collapse" else "Expand",
-                        tint = coachAccent
-                    )
-                }
-
-                if (coachExpanded) {
-                    Spacer(Modifier.height(10.dp))
-                    CyberTonalButton(
-                        onClick = onOpenCoachChat,
-                        accentColor = coachAccent,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("OPEN COACH CHAT", maxLines = 1)
-                    }
-
-                    if (!coachSuggestionsEnabled) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Auto suggestions are turned off in Settings. Open Coach Chat anytime.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else if (overloadSuggestions.isEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "Log comparable sessions to see next targets.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Spacer(Modifier.height(10.dp))
-                        overloadSuggestions.take(4).forEachIndexed { idx, sug ->
-                            if (idx > 0) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                )
-                            }
-                            val badgeColor = when (sug.actionType) {
-                                SuggestionActionType.INCREASE_WEIGHT -> LocalRpeThemeTokens.current.positiveAccent
-                                SuggestionActionType.TOP_SET_BACKOFF -> MaterialTheme.colorScheme.secondary
-                                SuggestionActionType.ADD_SET -> MaterialTheme.colorScheme.primary
-                                SuggestionActionType.ADD_REPS -> MaterialTheme.colorScheme.tertiary
-                                SuggestionActionType.TEMPO_PAUSE -> accentInk(Color(0xFFA855F7))
-                                SuggestionActionType.AMRAP_FINISHER -> accentInk(Color(0xFFFF5E3A))
-                                SuggestionActionType.DELOAD_CHECK -> MaterialTheme.colorScheme.secondary
-                                SuggestionActionType.RPE11_FAILURE -> accentInk(Color(0xFFFF1E3C))
-                            }
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        shape = CyberChipShape,
-                                        color = badgeColor.copy(alpha = 0.16f)
-                                    ) {
-                                        Text(
-                                            text = sug.actionType.badge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = badgeColor,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = sug.exerciseName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = sug.headline,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = badgeColor
-                                )
-                                Text(
-                                    text = sug.rationale,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         item {
@@ -2685,6 +2524,15 @@ private fun ExerciseCard(
                 val info=remember(row.blockTarget){row.targetInfo()}
                 Text(info?.text.orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
                 val actions=LocalGym.current
+                if(info?.test==true){
+                    val equipment by actions.equipment.collectAsStateWithLifecycle()
+                    val advice=remember(sets,row,equipment){attemptAdvice(sets,row,equipment)}
+                    if(advice!=null){
+                        val kg=advice.load
+                        if(kg==null || kotlin.math.abs(kg-row.weightKg)<.001)Text(advice.message,style=MaterialTheme.typography.bodySmall)
+                        else TextButton({onUpdateSet(row,weightUnit.fromKg(kg),1)}){Text(advice.message+" · Use "+weightUnit.format(kg))}
+                    }
+                }
                 info?.suggestion?.let{load->
                     TextButton({actions.acceptBlockLoad(row)}){Text("Use "+weightUnit.format(load)+" × "+(info.offerReps?:info.plannedReps)+" · remaining sets")}
                 }
