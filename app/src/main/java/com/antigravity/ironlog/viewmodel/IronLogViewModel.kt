@@ -491,10 +491,15 @@ class IronLogViewModel(
     private suspend fun reviewBlock(w:WorkoutWithSets):List<Review> = withContext(Dispatchers.IO){
         val link=w.workout.exchangeId?.takeIf{it.startsWith("block:")}?:return@withContext emptyList()
         val dao=database.workoutDao()
-        val b=dao.block(link.split(':')[1])?.decode()?:return@withContext emptyList()
+        val old=dao.block(link.split(':')[1])?.decode()?:return@withContext emptyList()
+        val today=LocalDate.now().toString()
+        val gear=dao.equipment().first()?:com.antigravity.ironlog.data.local.Equipment()
+        val protected=dao.linkedDays().toSet()+old.protectedLinks(dao.manualDates())
+        val b=old.calibrate(w,today,protected,gear).adaptTest(w,today,protected,gear)
         val result=b.review(link,(completedWorkouts.value.filter{it.workout.id!=w.workout.id}+w),
-            dao.equipment().first()?:com.antigravity.ironlog.data.local.Equipment(),LocalDate.now().toString(),dao.linkedDays().toSet()+b.protectedLinks(dao.manualDates()))
-        result.firstOrNull()?.let{database.savePlan(b,it.block)}
+            gear,today,protected)
+        val revised=result.firstOrNull()?.block?:b
+        if(revised!=old)database.savePlan(old,revised)
         result
     }
 

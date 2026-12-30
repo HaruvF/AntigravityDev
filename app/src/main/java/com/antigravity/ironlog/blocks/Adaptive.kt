@@ -19,7 +19,7 @@ fun Block.isDeload(s:Slot):Boolean {
 fun Block.phase(s:Slot):String {
     val row=rows(s).first()
     return when {
-        s.finish.isNotEmpty() && !row.recovery->if(row.order=="test1")"1RM test" else "Taper"
+        s.finish.isNotEmpty() && !row.recovery->if(row.order=="test1")"1RM test" else if(row.stage==4)"Peak" else "Taper"
         isDeload(s)->"Deload"
         row.recovery->"Recovery"
         !source.custom && source.mode!="bodybuilding" && row.stage==4->"Peak"
@@ -27,6 +27,7 @@ fun Block.phase(s:Slot):String {
     }
 }
 fun Block.position(s:Slot):String {
+    if(s.day==0)return "Recovery · "+s.date
     val stage=rows(s).first().stage
     val label=if(source.mode=="powerlifting")"Week" else "Cycle"
     return "$label $stage of "+source.rows.maxOf{it.stage}+" · "+phase(s)+" · Day "+(plan.slots.indexOf(s)+1)+" of "+plan.slots.size
@@ -84,9 +85,9 @@ fun Block.evaluate(history:List<WorkoutWithSets>,e:Equipment,from:String,protect
         val observations=mutableListOf<Signal>()
         for(w in sessions){
             val s=byLink.getValue(w.workout.exchangeId!!)
-            val segments=rows(s).filter{it.base==base && it.key==lifts[base]}
+            val segments=rows(s).filter{it.order !in s.swaps && it.base==base && it.key==lifts[base]}
             val row=segments.firstOrNull()?:continue
-            if(link(s) in used || row.stage>=4 || isDeload(s) || s.locked)break
+            if(link(s) in used || (row.stage>=4 && !(source.mode=="powerbuilding" && s.day in 25..28)) || isDeload(s) || s.locked)break
             if(observations.isNotEmpty() && (row.tags!=observations.first().tags || row.reps!=observations.first().reps)){
                 if(w.completedSets.any{it.exerciseName==row.key && it.missedTarget})break
                 continue
@@ -108,7 +109,7 @@ fun Block.evaluate(history:List<WorkoutWithSets>,e:Equipment,from:String,protect
         val up=recent.change>0
         if(!up && (observations.size<2 || observations.any{it.change>=0}))return@mapNotNull null
         val next=plan.slots.firstOrNull{it.date>=from && link(it) !in done && rows(it).any{r->r.base==base}}?:return@mapNotNull null
-        if(isDeload(next) || next.finish.isNotEmpty() || rows(next).any{it.session.contains("taper",true)})return@mapNotNull null
+        if(isDeload(next) || next.finish.isNotEmpty() && rows(next).first().stage==5 || rows(next).any{it.session.contains("taper",true)})return@mapNotNull null
         // Keep the precise inferred reference. Only the individual bar loads get rounded.
         val value=if(up)m.value+recent.change else m.value-m.step
         if(value !in 1.0..2000.0)return@mapNotNull null
@@ -143,7 +144,7 @@ data class Review(val block:Block,val change:Adjustment,val applied:Boolean)
 
 fun Block.review(finished:String,history:List<WorkoutWithSets>,e:Equipment,today:String,protected:Set<String>):List<Review> {
     val slot=plan.slots.find{link(it)==finished}?:return emptyList()
-    if(finished in reviewed || isDeload(slot) || rows(slot).first().stage>=4)return emptyList()
+    if(finished in reviewed || isDeload(slot) || (rows(slot).first().stage>=4 && !(source.mode=="powerbuilding" && slot.day in 25..28)))return emptyList()
     val start=maxOf(today,LocalDate.parse(slot.date).plusDays(1).toString())
     val proposals=evaluate(history,e,start,protected).filter{it.evidence.first()==finished}
     val updated=proposals.fold(copy(reviewed=reviewed+finished)){b,a->

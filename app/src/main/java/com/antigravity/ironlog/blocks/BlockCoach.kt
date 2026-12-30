@@ -101,17 +101,22 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
     val counts=mutableMapOf<String,Int>()
     val work=rows(slot).filterNot{it.recovery}.flatMap{r->
         val bodyDrop=source.mode=="bodybuilding" && !source.custom && r.stage==6
-        val (kg,reps)=slot.weights[r.order]?.let{it to r.low}?:if(r.percent!=null)0.0 to r.low else BlockCoach.accessory(r,newest,e,bodyDrop,adaptive=="Fixed" && !bodyDrop)
-        val note=listOfNotNull(r.role,if(kg==0.0 && r.percent!=null)"Check plates · load unset" else null,r.reps+" reps",r.rir.takeIf{it.isNotBlank()}?.let{if(it.equals("Pump",true))it else "$it RIR"},
+        val (normal,reps)=slot.weights[r.order]?.let{it to r.low}?:if(r.percent!=null)0.0 to r.low else BlockCoach.accessory(r,newest,e,bodyDrop,adaptive=="Fixed" && !bodyDrop)
+        val kg=if(bodyDrop && r.order in slot.swaps && !LiftingMath.assisted(r.key)) (normal*.85/e.incrementKg).roundToInt()*e.incrementKg else if(r.easy && !LiftingMath.assisted(r.key) && normal>0){
+            val step=e.incrementKg.coerceAtLeast(.01)
+            if(r.key.contains("Barbell",true)) LiftingMath.load(maxOf(e.barKg,normal*.5),e).total
+            else (normal*.5/step).roundToInt()*step
+        }else normal
+        val note=listOfNotNull(r.role,if(slot.swaps[r.order]?.estimated==true)"Estimated · adjust in logger" else null,if(kg==0.0 && r.percent!=null)"Check plates · load unset" else null,r.reps+" reps",r.rir.takeIf{it.isNotBlank()}?.let{if(it.equals("Pump",true))it else "$it RIR"},
             r.rest.takeIf{it.isNotBlank()}?.let{"Rest $it"},if(bodyDrop)"Deload" else null,
             if(slot.finish.isEmpty() && (r.percent?:0.0)>=97.5)"Optional · lower or skip after a hard warmup" else null,
-            r.cue.ifBlank{cues[r.base].orEmpty()}.takeIf{it.isNotEmpty()}).joinToString(" · ")
-        val prior=if(awaitAcceptance && !bodyDrop && r.load==null && r.percent==null)
+            r.cue.ifBlank{if(r.order in slot.swaps)"" else cues[r.base].orEmpty()}.takeIf{it.isNotEmpty()}).joinToString(" · ")
+        val prior=if(awaitAcceptance && r.order !in slot.swaps && !r.easy && !bodyDrop && r.load==null && r.percent==null)
             BlockCoach.accessory(r,newest,e,bodyDrop,true) else kg to reps
         val pending=abs(prior.first-kg)>.001 && !bodyDrop && adaptive!="Fixed"
         val prescribed=if(pending || adaptive=="Fixed" && !bodyDrop)prior.first else kg
         val target=BlockTarget(r.order,note,r.seconds,isDeload(slot),prescribed,if(pending)prior.second else reps,r.tags,if(pending)kg else null,
-            slot.original[r.order]?:r.percent?.let{initial[r.base]?.weight(it,e)}?:prescribed,r.stage,r.rir,r.key,r.percent,plan.maxes[r.base]?.value,if(pending)reps else null,
+            if(r.order in slot.swaps)prescribed else slot.original[r.order]?:r.percent?.let{initial[r.base]?.weight(it,e)}?:prescribed,r.stage,r.rir,r.key,r.percent,plan.maxes[r.base]?.value,if(pending)reps else null,
             slot.finish.isNotEmpty() && r.order.startsWith("test"),
             if(slot.finish.isEmpty())null else plan.maxes[r.base]?.let{it.step/it.factor},
             if(slot.finish.isEmpty())null else initial[r.base]?.let{it.value/it.factor}).encode()
@@ -126,7 +131,7 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
     }
     val first=work.firstOrNull()?:return work
     if(first.targetInfo()?.test!=true || first.weightKg<=e.barKg)return work
-    val warm=listOf(e.barKg to 8,first.weightKg*.45 to 5,first.weightKg*.67 to 3,first.weightKg*.81 to 2,first.weightKg*.92 to 1)
+    val warm=listOf(e.barKg to 8,first.weightKg*.31 to 5,first.weightKg*.46 to 3,first.weightKg*.615 to 2,first.weightKg*.77 to 1,first.weightKg*.923 to 1)
         .map{LiftingMath.load(it.first,e).total to it.second}.distinctBy{it.first}.filter{it.first<first.weightKg}
         .mapIndexed{i,(kg,n)->first.copy(setNumber=i+1,tags=1,weightKg=kg,reps=n,targetReps=n,
             blockTarget=BlockTarget("warm$i","Warmup · $n reps",90,false,kg,n,1).encode())}

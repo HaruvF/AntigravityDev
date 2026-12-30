@@ -79,14 +79,15 @@ fun restSeconds(raw:String):Int? {
     }
 }
 @Serializable data class Slot(val date:String,val day:Int,val token:String=UUID.randomUUID().toString(),
-    val weights:Map<String,Double> = emptyMap(),val locked:Boolean=false,val original:Map<String,Double> = emptyMap(),val finish:List<Rx> = emptyList())
-@Serializable data class Plan(val maxes:Map<String,Max>,val slots:List<Slot>)
+    val weights:Map<String,Double> = emptyMap(),val locked:Boolean=false,val original:Map<String,Double> = emptyMap(),val finish:List<Rx> = emptyList(),val swaps:Map<String,Swap> = emptyMap())
+@Serializable data class Plan(val maxes:Map<String,Max>,val slots:List<Slot>,val goals:Map<String,Double> = emptyMap())
 @Serializable data class Block(val source:Program,val initial:Map<String,Max>,val plan:Plan,
     val id:String=UUID.randomUUID().toString(),val status:String="active",val previous:List<Plan> = emptyList(),val paused:String?=null,
     val adaptive:String="Assisted",val lockedLifts:Set<String> = emptySet(),
     val adjustments:List<Adjustment> = emptyList(),val reviewed:Set<String> = emptySet(),val finishVersion:Int=0){
     fun link(s:Slot)="block:$id:${s.token}"
-    fun rows(s:Slot)=if(s.finish.isNotEmpty())s.finish else if(s.day==0)listOf(Rx(0,1,"Recovery","1","Optional mobility","rest",0,"")) else source.rows.filter{it.day==s.day}
+    fun rows(s:Slot)=rawRows(s).map{r->s.swaps[r.order]?.let{r.copy(exercise=it.name,key=it.name,cue="") }?:r}
+    fun rawRows(s:Slot)=if(s.finish.isNotEmpty())s.finish else if(s.day==0)listOf(Rx(0,1,"Recovery","1","Optional mobility","rest",0,"")) else source.rows.filter{it.day==s.day}
     fun recovery(date:String,done:Set<String>):Block{
         val shifted=shift(date,1,done)
         return shifted.copy(plan=shifted.plan.copy(slots=(shifted.plan.slots+Slot(date,0)).sortedBy{it.date})).checked()
@@ -96,9 +97,9 @@ fun restSeconds(raw:String):Int? {
     fun day(date:LocalDate)=plan.slots.find{it.date==date.toString()}
     fun record()=BlockRecord(id,status,Json.encodeToString(this))
     fun revise(next:Plan)=if(next==plan)this else copy(plan=next,previous=previous+plan)
-    fun modify(maxes:Map<String,Max>,from:String,done:Set<String>,e:Equipment)=revise(Plan(maxes,plan.slots.map{s->
+    fun modify(maxes:Map<String,Max>,from:String,done:Set<String>,e:Equipment,goals:Map<String,Double> = plan.goals)=revise(plan.copy(maxes=maxes,goals=goals,slots=plan.slots.map{s->
         if(s.date<from || s.locked || link(s) in done)s else s.copy(weights=s.weights+rows(s).mapNotNull{r->
-            if(r.percent!=null && maxes[r.base]!=plan.maxes[r.base]) r.order to maxes.getValue(r.base).weight(r.percent,e) else null
+            if(r.percent!=null && r.order !in s.swaps && (maxes[r.base]!=plan.maxes[r.base] || r.role=="Attempt 2 · goal" && goals[r.base]!=plan.goals[r.base])) r.order to r.planned(maxes.getValue(r.base),e,goals) else null
         })
     }))
     fun undo(today:String,done:Set<String>):Block{
@@ -134,7 +135,9 @@ fun restSeconds(raw:String):Int? {
             require(p.slots.zipWithNext().all{it.first.date<it.second.date}){"Dates overlap. Move later or choose another day."}
             p.slots.forEach{
                 LocalDate.parse(it.date)
-                require(it.finish.size<=3 && it.finish.all{r->r.day==it.day && r.stage==5})
+                require(it.finish.size<=30 && it.finish.all{r->r.day==it.day && r.stage in 4..5})
+                require(it.swaps.all{(order,x)->x.name.isNotBlank() && x.kg in 0.0..2000.0 && x.reps in 1..100 && rawRows(it).any{r->r.order==order}})
+                require(p.goals.all{(base,value)->base in lifts && value in .01..2000.0})
                 it.finish.forEachIndexed{i,r->r.validate(i+1)}
                 require(it.day in 0..source.days && it.weights.values.all{w->w.isFinite()&&w in 0.0..3000.0})
                 if(status!="draft")require(rows(it).all{r->r.recovery || r.key.isNotBlank() && (r.percent==null && r.load==null || r.order in it.weights)})
