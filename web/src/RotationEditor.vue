@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { running } from "./blocks.js";
 import { day, iso } from "./analytics.js";
 import { at, empty, rule, change, shift, index, ordinal } from "./rotation.js";
 const p = defineProps(["d", "today"]),
@@ -68,7 +69,18 @@ function save(action) {
         : (index(last.value, c.from) ?? 0),
       repeat: last.value.repeat,
     };
-  p.d.rotation = change(rotation.value, c);
+  const candidate = change(rotation.value, c);
+  if (
+    running(p.d)?.plan.slots.some(
+      (s) => s.date >= c.from && at(candidate, s.date) !== undefined,
+    )
+  ) {
+    alert(
+      "This rotation overlaps a training block. Choose a later start date.",
+    );
+    return;
+  }
+  p.d.rotation = candidate;
   draft.value = null;
 }
 function move(i, j) {
@@ -97,7 +109,14 @@ const preview = computed(() => {
 </script>
 <template>
   <button class="secondary" @click="edit">
-    {{ last ? "Manage rotation" : "Create Rotation" }}
+    {{ last ? "Manage rotation" : "Create Rotation"
+    }}<small v-if="last">{{
+      last.paused
+        ? "Paused"
+        : last.days.length +
+          " days · " +
+          name(last.days[index(last, today) ?? last.pos])
+    }}</small>
   </button>
   <div class="shade" v-if="draft" @click.self="draft = null">
     <section class="sheet rotationForm" role="dialog">
@@ -131,8 +150,10 @@ const preview = computed(() => {
       <label>From<input type="date" v-model="draft.from" :min="today" /></label>
       <div class="choices" v-if="last">
         <button @click="save(last.paused ? 'resume' : 'pause')">
-          {{ last.paused ? "Resume" : "Pause" }}</button
-        ><button @click="save('restart')">Restart</button
+          {{ last.paused ? "Resume" : "Pause" }}</button><button
+          @click="save('restart')"
+        >
+          Restart</button
         ><button @click="save('stop')">Stop from date</button>
       </div>
       <small>Select starting day</small>

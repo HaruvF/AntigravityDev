@@ -19,3 +19,4 @@ boot();
 import "./native.css";
 import "./phase3.css";
 import "./v3.css";
+import "./training.css";

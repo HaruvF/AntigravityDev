@@ -1,0 +1,195 @@
+.shell .libraryCard {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  padding: 14px;
+  min-height: 62px;
+  color: var(--ink);
+  font-weight: 750;
+}
+.libraryCard span {
+  flex: 1;
+}
+.libraryCard small,
+.training small,
+.prescription small {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.45;
+}
+.libraryCard svg,
+.training summary,
+.setTime.accent {
+  color: var(--a);
+}
+.training :is(button, input, select, summary),
+.prescription summary {
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.training details,
+.prescription {
+  padding-block: 6px;
+}
+.training summary,
+.prescription summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 700;
+}
+.training .spread,
+.training .row {
+  gap: 8px;
+}
+.training .row > * {
+  min-width: 0;
+  flex: 1;
+}
+.training .row > .shade {
+  flex: initial;
+}
+.training label,
+.training .bare {
+  text-align: left;
+}
+.training label:not(.spread) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+.training input:not([type="checkbox"]),
+.training select {
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+}
+.training input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--a);
+}
+.training button.secondary {
+  white-space: normal;
+  height: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  margin: 5px 0;
+}
+.training .blockHead {
+  display: grid;
+  gap: 5px;
+  justify-content: stretch;
+  text-align: left;
+}
+.training progress,
+.liveRest {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--a);
+}
+.training [role="alert"] {
+  position: sticky;
+  top: 0;
+  padding: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  border-left: 3px solid var(--a);
+  z-index: 2;
+}
+.training .days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.training .days button {
+  min-width: 0;
+  padding: 3px 0;
+}
+.training .days small {
+  font-size: 10px;
+  color: inherit;
+  min-height: 14px;
+}
+.training .days .chosenDay {
+  outline: 2px solid var(--a);
+}
+.training .chip {
+  flex-wrap: wrap;
+}
+footer .rest {
+  position: relative;
+}
+.liveRest {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.logger .setrow:not(.editing) {
+  grid-template-columns: 38px 44px minmax(0, 1fr) minmax(0, 1fr) minmax(
+      0,
+      0.82fr
+    ) 44px;
+  gap: 2px;
+}
+.logger button.setTime {
+  padding: 0;
+  min-height: 46px;
+  font: 600 12px monospace;
+  background: transparent;
+  color: var(--muted);
+}
+.logger button.setTime.accent {
+  color: var(--a);
+}
+@media (max-width: 370px) {
+  .logger .setrow:not(.editing) {
+    grid-template-columns: 34px 40px minmax(0, 1fr) minmax(0, 0.85fr) 40px;
+  }
+  .logger .prevLabel {
+    display: none;
+  }
+  .logger .setrow:not(.editing) .prior3 {
+    grid-column: 1/-1;
+    grid-row: 2;
+    min-height: 26px;
+    justify-content: flex-start;
+    padding: 2px 6px;
+  }
+  .logger .prior3:not(:disabled)::before {
+    content: "Previous · ";
+  }
+  .logger .prior3:disabled {
+    display: none;
+  }
+}
+.training .line.spread .bare {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.35;
+}
+.training .line.spread .sub {
+  flex: none;
+  padding: 6px;
+  white-space: nowrap;
+}
+.training .line.spread b {
+  display: block;
+  font-size: 16px;
+}
+.training .line.spread small {
+  margin-top: 4px;
+}
+.training .line.spread .bare small:last-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.training .blockHead small {
+  text-transform: none;
+  font-family: Inter, sans-serif;
+}

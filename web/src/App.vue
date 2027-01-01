@@ -102,10 +102,56 @@ async function exportVerified() {
 import { backup, restore, csv } from "./backup";
 import catalog from "./catalog.json";
 import presets from "./presets.json";
-import cues from "./cues.json";
-import { energy, coachPlan, phases, replacementSets } from "./native";
+import { onlineCatalog } from "./native.js";
+const syncing = ref(false);
+async function syncExercises() {
+  if (syncing.value) return;
+  syncing.value = true;
+  const controller = new AbortController(),
+    timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(
+      "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json",
+      {
+        signal: controller.signal,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      },
+    );
+    if (!response.ok) throw Error();
+    const entries = onlineCatalog(await response.json(), data.value);
+    if (entries.length)
+      d.value.synced = [...(d.value.synced || []), ...entries];
+    message(
+      entries.length
+        ? entries.length + " new exercises saved offline"
+        : "Exercise list up to date",
+    );
+  } catch {
+    message("Sync unavailable. Your local exercises are unchanged.");
+  } finally {
+    clearTimeout(timeout);
+    syncing.value = false;
+  }
+}
+const cues = ref({});
+
+import Effects from "./Effects.vue";
+import { tones } from "./effects.json";
+import {
+  estimateBodyFat,
+  weekReport,
+  energy,
+  coachPlan,
+  phases,
+  replacementSets,
+} from "./native";
 import { importCsv, liftTrend } from "./history";
 import { phaseWeeks, streak } from "./core";
+import TrainingPanel from "./TrainingPanel.vue";
+import WorkoutPreview from "./WorkoutPreview.vue";
+import * as B from "./blocks.js";
+import { csvBlock } from "./blockFiles.js";
 import RotationEditor from "./RotationEditor.vue";
 import { at, planned, nextPlan } from "./rotation.js";
 import ComparePeriods from "./ComparePeriods.vue";
@@ -197,7 +243,7 @@ const top = ref(0),
   count = ref(35),
   saving = ref(false);
 const lift = ref(""),
-  range = ref(30),
+  range = ref(d.value.recordsWindow ?? 30),
   liftSearch = ref("");
 const performed = computed(() =>
   [...new Set(allSets.value.map((s) => s.name))]
@@ -228,7 +274,7 @@ const nav = [
 ];
 const drawer = ref(false),
   calendar = ref(false),
-  coach = ref(false),
+  effects = ref(),
   opened = ref([]),
   month = ref(0),
   draft = ref(""),
@@ -252,7 +298,7 @@ const title = computed(() =>
     ? "Settings"
     : nav.find(([k]) => k === tab.value)?.[2],
 );
-const bio = computed(() => energy(d.value, today.value));
+const bio = computed(() => energy(d.value, today.value, lookup.value));
 const first = computed(() => {
   const t = new Date(today.value + "T12:00:00");
   t.setDate(1);
@@ -329,9 +375,35 @@ function long(p) {
 function cancel() {
   clearTimeout(hold);
 }
+watch(
+  () => page.value,
+  (next) => {
+    if (next === "details" && !Object.keys(cues.value).length)
+      import("./cues.json")
+        .then((m) => (cues.value = m.default))
+        .catch(() => message("Exercise cues unavailable."));
+  },
+);
+import { coachReply, prompts } from "./coach.js";
 function ask() {
   const q = question.value.trim();
   if (!q) return;
+  const answer = coachReply(
+    q,
+    d.value,
+    today.value,
+    bio.value,
+    lookup.value,
+    last.value,
+    show,
+  );
+  if (answer) {
+    d.value.chat ??= [];
+    d.value.chat.push({ q, ...answer });
+    question.value = "";
+    nextTick(() => window.scrollTo(0, document.body.scrollHeight));
+    return;
+  }
   const questionOnly =
     /\b(next target|next session|next workout|target|progression|overload|next weight|next load)\b/i.test(
       q,
@@ -374,6 +446,27 @@ function ask() {
     ? matching.slice(0, 4)
     : p?.ex.map((x) => targets.value.get(x.name)).filter(Boolean) || [];
   const advice = rows.map((t) => t.name + " · " + t.label + " " + t.reason);
+  const plannedWork = d.value.active?.ex.some((x) => x.sets.some((s) => s.rx))
+    ? d.value.active
+    : todayPlan.value;
+  if (questionOnly && plannedWork?.ex.some((x) => x.sets.some((s) => s.rx))) {
+    const lines = plannedWork.ex.flatMap((x) => [
+      ...new Set(
+        x.sets
+          .filter((s) => !s.done && !(s.t & 1) && s.rx)
+          .map(
+            (s) =>
+              x.name +
+              " · " +
+              (s.w ? show(s.w) + " × " : "") +
+              s.r +
+              " · " +
+              s.rx.text,
+          ),
+      ),
+    ]);
+    advice.splice(0, advice.length, ...lines);
+  }
   if (questionOnly && !advice.length)
     advice.push("Log comparable sessions to see next targets.");
   d.value.chat.push({ q, p, advice });
@@ -489,10 +582,30 @@ const medal = ref(null),
   });
 const baseUrl = import.meta.env.BASE_URL;
 const big = ["Bench press", "Deadlift", "Squat"];
-const data = computed(() => [...d.value.custom, ...catalog]),
+const data = computed(() =>
+    [...d.value.custom, ...catalog, ...(d.value.synced || [])].map((x) =>
+      d.value.aliases?.[x.name] != null
+        ? { ...x, aliases: d.value.aliases[x.name] }
+        : x,
+    ),
+  ),
   lookup = computed(() => new Map(data.value.map((x) => [x.name, x])));
 const groups = [...new Set(catalog.map((x) => x.group))].sort();
 
+const estimate = computed(() =>
+  estimateBodyFat(
+    { ...record.value, w: kg(record.value?.w || 0, d.value.unit) },
+    d.value.sex,
+  ),
+);
+const weeklyReport = computed(() =>
+  weekReport(d.value, today.value, lookup.value, bio.value.w, bio.value.steps),
+);
+function sampleWorkouts(rows) {
+  d.value.history = [...d.value.history, ...rows].sort((a, b) => b.end - a.end);
+  refreshRecords(d.value);
+  message("Added " + rows.length + " workouts");
+}
 const stats = computed(() => profile(d.value.history, d.value.formula));
 const allSets = computed(() => d.value.history.flatMap(working));
 const last = computed(() => {
@@ -671,11 +784,23 @@ function openPlan(p) {
   planView.value = p;
   modal.value = "plan";
 }
-function launch(p) {
+function launch(p, assignment) {
+  if (
+    typeof assignment === "string" &&
+    d.value.history.some((w) => w.id === assignment)
+  )
+    return message("Already logged");
   if (d.value.active)
     return message("Finish or discard your current workout first.");
   go("Train");
   d.value.active = start(p);
+  if (p?.blockId) {
+    d.value.active.ex = copy(p.ex);
+    delete d.value.active.source;
+    if (assignment) d.value.active.blockId = p.blockId;
+  }
+  if (typeof assignment === "string") d.value.active.id = assignment;
+
   if (p?.id && d.value.nextNotes?.[p.id]) {
     d.value.active.reminder = d.value.nextNotes[p.id];
     delete d.value.nextNotes[p.id];
@@ -728,6 +853,154 @@ function move(arr, i, dir) {
 function schedule(dateKey) {
   selection.value = dateKey;
   modal.value = "schedule";
+}
+const training = ref(),
+  selectedDate = ref(""),
+  calendarTools = ref(false);
+const block = computed(() => B.running(d.value));
+const agenda = computed(
+  () =>
+    new Map(
+      [...new Set([...dates.value.filter(Boolean), today.value])].map((k) => [
+        k,
+        B.agenda(d.value, k),
+      ]),
+    ),
+);
+const todayEntry = computed(() => agenda.value.get(today.value));
+const currentSlot = computed(
+  () =>
+    block.value?.plan.slots.find((s) => s.date >= today.value) ||
+    block.value?.plan.slots.at(-1),
+);
+const blockWork = computed(
+  () =>
+    block.value?.plan.slots.filter(
+      (s) => !B.restRow(B.rows(block.value, s)[0]),
+    ) || [],
+);
+const blockCount = computed(
+  () =>
+    blockWork.value.filter((s) =>
+      d.value.history.some((w) => w.id === B.link(block.value, s)),
+    ).length,
+);
+const todayPlan = computed(() =>
+  todayEntry.value.block && !todayEntry.value.rest
+    ? B.resolve(d.value, block.value, todayEntry.value.s)
+    : todayEntry.value.template,
+);
+function inspectDate(k) {
+  selectedDate.value = k;
+  training.value.inspect(k);
+}
+function calendarCopy(previous) {
+  const t = first.value;
+  const base = selectedDate.value || today.value;
+  const start = previous
+    ? day(new Date(t.getFullYear(), t.getMonth() - 1, 1))
+    : B.plus(base, -((new Date(base + "T12:00:00").getDay() + 6) % 7));
+  const dest = previous ? day(t) : B.plus(start, 7);
+  const count = previous
+    ? Math.min(
+        (Date.parse(dest) - Date.parse(start)) / 86400000,
+        new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(),
+      )
+    : 7;
+  if (!confirm("Copy manual workouts from " + start + " to " + dest + "?"))
+    return;
+  try {
+    B.copyCalendar(d.value, start, dest, count);
+    message("Schedule copied");
+  } catch (e) {
+    message(e.message);
+  }
+}
+function marker(a, k) {
+  if (!a) return "";
+  return [
+    a.sessions.length ? "✓" : "",
+    a.live
+      ? "▶"
+      : a.rest
+        ? "Rest"
+        : a.pending
+          ? k < today.value
+            ? "○"
+            : "●"
+          : "",
+    a.block && B.phase(a.b, a.s) === "Deload" ? "D" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+function setRest(x, s) {
+  focus.value = x;
+  currentSet.value = s;
+  draft.value = B.effectiveRest(d.value, x, s);
+  modal.value = "setRest";
+}
+function setOffer(x, s) {
+  for (const v of x.sets)
+    if (
+      v.rx?.order === s.rx.order &&
+      !v.done &&
+      !v.manualTarget &&
+      v.rx.suggestion
+    ) {
+      v.w = v.rx.suggestion;
+      v.r = v.targetReps = v.rx.offerReps;
+      v.rx.suggestion = null;
+    }
+}
+function attempt(x) {
+  const advice = B.attemptAdvice(d.value, x);
+  if (!advice?.target) return;
+  if (advice.pending) {
+    advice.pending.w = advice.target;
+    advice.pending.manualTarget = true;
+  } else
+    x.sets.push(
+      prescribe({
+        w: advice.target,
+        r: 1,
+        t: 2,
+        rx: {
+          ...advice.last.rx,
+          order: "test" + advice.number,
+          plannedKg: advice.target,
+          text: "Optional single · 1 rep",
+        },
+      }),
+    );
+  x.expanded = true;
+  x.manualOpen = true;
+}
+function approve(a) {
+  try {
+    const b = block.value;
+    B.check(
+      b?.id === a.blockId && b.status === "active" && b.adaptive !== "Fixed",
+      "Block paused, fixed or archived",
+    );
+    B.adjust(
+      d.value,
+      b,
+      a.applied
+        ? {
+            ...a,
+            before: a.after,
+            after: a.before,
+            reason: "Undo · " + a.reason,
+          }
+        : a,
+      today.value,
+    );
+    a.applied = !a.applied;
+    a.dismissed = !a.applied;
+  } catch (e) {
+    message(e.message);
+  }
 }
 function scheduled(k) {
   return planned(d.value, k);
@@ -788,7 +1061,7 @@ const proposed = computed(() => {
     const slots = new Map();
     const manual = weight(suggested.value[0]?.w || 0) !== +top.value;
     return focus.value.sets
-      .filter((s) => !s.done)
+      .filter((s) => !s.done && !(s.rx && s.t & 128 && s.t & 1))
       .map((s) => {
         const role = s.t & 95;
         if (manual) return { w: role & 5 ? 0 : h, r: s.r, t: role };
@@ -845,6 +1118,13 @@ function apply() {
   else if (swap.value) {
     if (!replacePending(workout.value, focus.value, item, active.value))
       return message("Exercise changed. Reopen the picker.");
+    if (active.value)
+      training.value.offer(
+        focus.value.original?.name ||
+          focus.value.originalExercise ||
+          focus.value.name,
+        chosen.value,
+      );
   } else workout.value.ex.push(item);
   modal.value = "";
   adding.value = false;
@@ -908,22 +1188,55 @@ function update(s, k, v) {
   }
   s[k] = k === "w" ? load(v) : Math.trunc(+v);
 }
-function rest(seconds) {
+const canWake = !!navigator.wakeLock;
+let wake,
+  requesting = false;
+async function syncWake() {
+  const wanted = () =>
+    !!(d.value.keepAwake && d.value.active && !document.hidden);
+  if (!wanted()) {
+    await wake?.release().catch(() => {});
+    wake = null;
+    return;
+  }
+  if (!navigator.wakeLock || wake || requesting) return;
+  requesting = true;
+  try {
+    const held = await navigator.wakeLock.request("screen");
+    if (!wanted()) await held.release();
+    else {
+      wake = held;
+      held.addEventListener("release", () => {
+        if (wake === held) wake = null;
+      });
+    }
+  } catch {
+    message("Screen wake lock unavailable");
+  } finally {
+    requesting = false;
+  }
+}
+watch(() => [d.value.keepAwake, d.value.active?.id], syncWake, {
+  immediate: true,
+});
+document.addEventListener("visibilitychange", syncWake);
+function rest(seconds, keepTotal = false) {
   const w = d.value.active;
   if (!w) return;
   now.value = Date.now();
+  w.restTotal = Math.max(keepTotal ? w.restTotal || 0 : 0, seconds);
   w.until = seconds > 0 ? Date.now() + seconds * 1000 : 0;
   w.pause = 0;
 }
 function adjustRest(delta) {
   const w = d.value.active;
-  const next = Math.max(0, remaining.value + delta);
+  const next = Math.min(600, Math.max(0, remaining.value + delta));
   if (w.pause && next) w.pause = next;
-  else rest(next);
+  else rest(next, true);
 }
 function pause() {
   const w = d.value.active;
-  if (w.pause) rest(w.pause);
+  if (w.pause) rest(w.pause, true);
   else {
     w.pause = remaining.value;
     w.until = 0;
@@ -950,7 +1263,7 @@ async function cue(event) {
         : "metal";
   const file =
     event === "timer"
-      ? "./sound/sfx_boxing_bell.wav"
+      ? "./sound/" + (tones[d.value.tone] || tones.bell).file + ".wav"
       : "./sound/sfx_" + variant + "_" + event + ".wav";
   try {
     if (!samples.has(file))
@@ -986,7 +1299,7 @@ function tick() {
               reg.showNotification("RPE 11", {
                 body: "Rest complete. Ready for your next set?",
                 tag: "rest",
-                icon: "./icon.png",
+                icon: new URL(logo.value, document.baseURI).href,
               }),
           )
           .catch(() =>
@@ -1015,6 +1328,14 @@ onMounted(() => {
   tick();
   navigator.serviceWorker?.ready.then(() => (offline.value = true));
   if (d.value.active) tab.value = "Train";
+  else if (
+    d.value.weeklyDay === ((new Date().getDay() + 6) % 7) + 1 &&
+    d.value.lastSummary !== weeklyReport.value.from &&
+    d.value.history.length
+  ) {
+    modal.value = "weekly";
+    d.value.lastSummary = weeklyReport.value.from;
+  }
 });
 const removed = ref([]);
 function removeSet(x, s) {
@@ -1083,7 +1404,7 @@ function complete(x, s, i, keep = false) {
   warning.value = null;
   dismissRest();
   if (!s.done && x.sets.every((t) => t === s || t.done)) {
-    x.manualOpen = false;
+    x.manualOpen = !!s.rx?.test;
     x.expanded = true;
     const collapse = () => {
       if (
@@ -1128,14 +1449,12 @@ function complete(x, s, i, keep = false) {
   rateActive();
   cue(s.pr.length ? "pr" : x.sets.every((v) => v.done) ? "complete" : "set");
 
+  if (s.pr.length || x.sets.every((v) => v.done))
+    effects.value?.trigger(!!s.pr.length);
   if (roundRest(workout.value.ex, x, s)) {
     s.timerId = id();
     workout.value.timerId = s.timerId;
-    rest(
-      s.restOverride >= 5 && s.restOverride <= 600
-        ? s.restOverride
-        : (x.rest ?? d.value.rest),
-    );
+    rest(d.value.rest === 0 ? 0 : B.effectiveRest(d.value, x, s));
   } else rest(0);
 }
 function finish() {
@@ -1176,6 +1495,7 @@ function commit(mode) {
     source: w.source,
     start: w.start,
     excludedMs: w.excludedMs || 0,
+    blockId: w.blockId,
     resumeRows: copy(w.ex),
     end: Date.now(),
     ex: completed(w),
@@ -1185,6 +1505,13 @@ function commit(mode) {
     d.value.nextNotes = { ...d.value.nextNotes, [w.source]: w.nextNote.trim() };
   if (d.value.history[0]) delete d.value.history[0].resumeRows;
   d.value.history.unshift(result);
+  if (block.value && w.id.startsWith("block:")) {
+    try {
+      result.changes = B.review(d.value, block.value, result, today.value);
+    } catch (e) {
+      message("Workout saved. Check block changes · " + e.message);
+    }
+  }
   recovery.value = balance.value.recovery;
   d.value.active = null;
   summary.value = result;
@@ -1214,6 +1541,16 @@ function log(l) {
   record.value = l ? { ...l, w: l.w ? weight(l.w) : "" } : { day: today.value };
   modal.value = "body";
 }
+function deleteLog() {
+  if (
+    confirm(
+      "Delete weight, steps and measurements for " + record.value.day + "?",
+    )
+  ) {
+    d.value.logs = d.value.logs.filter((l) => l.day !== record.value.day);
+    modal.value = "";
+  }
+}
 function saveLog() {
   const l = record.value;
   if (
@@ -1224,7 +1561,7 @@ function saveLog() {
     return message("Enter a date and a measurement.");
   const merge = new Map(d.value.logs.map((x) => [x.day, x]));
   const entry = { ...merge.get(l.day), day: l.day };
-  for (const k of ["steps", "height", "waist", "bf", "w"])
+  for (const k of ["steps", "height", "waist", "neck", "hip", "bf", "w"])
     if (l[k] !== undefined) entry[k] = k === "w" ? load(l[k]) : Number(l[k]);
   merge.set(l.day, entry);
   d.value.logs = [...merge.values()].sort((a, b) => b.day.localeCompare(a.day));
@@ -1404,6 +1741,8 @@ const modalTitle = computed(
       move: "Move routine",
       plan: "Routine",
       setup: rebuild.value ? "Build warmup sets" : "Plan sets",
+      weekly: "Weekly summary",
+      setRest: "Rest after set",
       tags: "Set details",
       body: "Check in",
       finish: "Finish workout?",
@@ -1511,36 +1850,22 @@ const targets = computed(() => {
   );
 });
 const todayDuration = computed(() =>
-  duration(scheduled(today.value), d.value.history),
+  duration(todayPlan.value, d.value.history),
 );
-const planDuration = computed(() => duration(planView.value, d.value.history));
-const rotationDone = computed(
-  () =>
-    !d.value.schedule[today.value] &&
-    !!scheduled(today.value) &&
-    d.value.history.some(
-      (w) =>
-        w.source === scheduled(today.value).id && day(w.start) === today.value,
-    ),
-);
-const upcoming = computed(() => nextPlan(d.value, today.value));
+const upcoming = computed(() => {
+  if (!todayEntry.value.rest) return;
+  for (let i = 1; i <= 365; i++) {
+    const k = B.plus(today.value, i),
+      a = B.agenda(d.value, k);
+    if (a.pending)
+      return "Next: " + a.title + " · " + (i === 1 ? "Tomorrow" : k);
+  }
+});
 const plannedDays = computed(
   () =>
-    [
-      ...new Set([
-        ...Object.keys(d.value.schedule),
-        ...Array.from({ length: 28 }, (_, i) =>
-          new Date(Date.parse(today.value) + 86400000 * i)
-            .toISOString()
-            .slice(0, 10),
-        ),
-      ]),
-    ].filter((k) => k >= today.value && scheduled(k)).length,
-);
-const pendingCount = computed(() =>
-  d.value.suggestions === false
-    ? 0
-    : [...targets.value.values()].filter((t) => t.canApply).length,
+    Array.from({ length: 28 }, (_, i) =>
+      B.agenda(d.value, B.plus(today.value, i)),
+    ).filter((a) => a.pending).length,
 );
 const lastDates = computed(
   () =>
@@ -1569,6 +1894,16 @@ const repHints = computed(
     ),
 );
 function currentTarget(x) {
+  if (x.sets.some((s) => s.rx)) return;
+  const limit = { LOW: 1, MEDIUM: 3 }[d.value.frequency];
+  if (
+    limit &&
+    !workout.value.ex
+      .filter((v) => !v.sets.some((s) => s.rx) && targets.value.has(v.name))
+      .slice(0, limit)
+      .includes(x)
+  )
+    return;
   return targetFor(workout.value, x, targets.value.get(x.name));
 }
 function applyTarget(x) {
@@ -1681,6 +2016,15 @@ watch(page, () => window.scrollTo(0, 0));
         </button>
       </aside>
     </div>
+    <Effects
+      ref="effects"
+      :d="d"
+      :theme="theme"
+      :settings="false"
+      @play="cue"
+      @samples="sampleWorkouts"
+      @weekly="modal = 'weekly'"
+    />
     <main>
       <small v-if="saving" role="status" style="position: absolute; top: 0"
         >Saving…</small
@@ -1698,6 +2042,25 @@ watch(page, () => window.scrollTo(0, 0));
               :checked="d.suggestions !== false"
               @change="d.suggestions = $event.target.checked"
           /></label>
+          <label
+            >Suggestion frequency<select
+              :value="d.frequency || 'HIGH'"
+              @change="d.frequency = $event.target.value"
+            >
+              <option value="LOW">Once</option>
+              <option value="MEDIUM">Up to three</option>
+              <option value="HIGH">Every exercise</option>
+            </select></label
+          >
+          <label
+            >Strength records window<select
+              :value="d.recordsWindow ?? 0"
+              @change="range = d.recordsWindow = Number($event.target.value)"
+            >
+              <option value="365">Last year</option>
+              <option value="0">All time</option>
+            </select></label
+          >
           <label>Athlete<input v-model.trim="d.name" maxlength="40" /></label>
           <h2>Appearance // Theme</h2>
           <button
@@ -1790,6 +2153,11 @@ watch(page, () => window.scrollTo(0, 0));
               </option>
             </select></label
           >
+          <label v-if="canWake"
+            >Keep screen awake during workouts<input
+              type="checkbox"
+              v-model="d.keepAwake"
+          /></label>
           <label>Sound<input type="checkbox" v-model="d.sound" /></label>
           <label
             >Rest notifications<button class="chip" @click="alerts">
@@ -1801,6 +2169,14 @@ watch(page, () => window.scrollTo(0, 0));
             during rest. Locked or backgrounded apps may miss alerts.
           </p>
         </section>
+        <Effects
+          :d="d"
+          :theme="theme"
+          settings
+          @play="cue"
+          @samples="sampleWorkouts"
+          @weekly="modal = 'weekly'"
+        />
         <h2>Data & backup</h2>
         <button v-if="verified" class="secondary" @click="exportVerified">
           {{ verified }} · Download
@@ -1853,6 +2229,20 @@ watch(page, () => window.scrollTo(0, 0));
         </button>
         <h1>{{ info.name }}</h1>
         <p>{{ info.group }} · {{ info.equipment }}</p>
+        <details>
+          <summary>Search aliases</summary>
+          <input
+            maxlength="160"
+            placeholder="Search aliases"
+            :value="d.aliases?.[info.name] ?? info.aliases"
+            @change="
+              d.aliases = {
+                ...d.aliases,
+                [info.name]: $event.target.value.trim(),
+              }
+            "
+          />
+        </details>
         <img
           v-if="info.gif"
           class="demo"
@@ -1923,6 +2313,14 @@ watch(page, () => window.scrollTo(0, 0));
                       : "Exercises"
                 }}
               </h1>
+              <button
+                v-if="!adding && !swap"
+                class="chip"
+                :disabled="syncing"
+                @click="syncExercises"
+              >
+                {{ syncing ? "Syncing…" : "Sync exercises" }}
+              </button>
               <button
                 class="circle"
                 aria-label="Custom exercise"
@@ -2027,6 +2425,24 @@ watch(page, () => window.scrollTo(0, 0));
             </div>
           </div>
         </section>
+        <section
+          class="box"
+          v-for="a in summary.changes?.filter((v) => !v.dismissed)"
+        >
+          <b
+            >{{ a.base }} · {{ +a.before.toFixed(2) }} →
+            {{ +a.after.toFixed(2) }} {{ a.unit }}</b
+          >
+          <small>{{ a.applied ? "Training max updated" : a.reason }}</small>
+          <details>
+            <summary>{{ a.changes.length }} future targets</summary>
+            <small v-for="v in a.changes">{{ v }}</small>
+          </details>
+          <button class="sub" @click="approve(a)">
+            {{ a.applied ? "Undo" : "Apply" }}
+          </button>
+          <button class="sub" @click="a.dismissed = true">Dismiss</button>
+        </section>
         <details>
           <summary>Exercise breakdown</summary>
           <p>{{ summary.notes }}</p>
@@ -2038,7 +2454,11 @@ watch(page, () => window.scrollTo(0, 0));
                 >{{
                   s.duration ? fmtTime(s.duration) : show(s.w) + " × " + s.r
                 }}
-                {{ s.rpe ? "@ " + s.rpe : "" }}</span
+                {{ s.rpe ? "@ " + s.rpe : ""
+                }}<small v-if="s.rx"
+                  >Planned · {{ show(s.rx.plannedKg) }} ×
+                  {{ s.rx.plannedReps }} · {{ s.rx.text }}</small
+                ></span
               ><small>{{
                 names.filter((_, i) => s.t & (2 ** i)).join(" · ")
               }}</small
@@ -2168,11 +2588,17 @@ watch(page, () => window.scrollTo(0, 0));
               class="sub timer"
               @click="
                 focus = x;
-                draft = x.rest ?? d.rest;
+                draft =
+                  x.rest ?? d.exerciseRest?.[x.name.toLowerCase()] ?? d.rest;
                 modal = 'rest';
               "
             >
-              <Timer />{{ fmtTime(x.rest ?? d.rest) }}
+              <Timer />Default
+              {{
+                fmtTime(
+                  x.rest ?? d.exerciseRest?.[x.name.toLowerCase()] ?? d.rest,
+                )
+              }}
             </button>
             <button class="bare" aria-label="Exercise options" @click="menu(x)">
               <Ellipsis />
@@ -2241,8 +2667,37 @@ watch(page, () => window.scrollTo(0, 0));
               Cue · {{ d.cues[x.name] }}
             </button>
             <p v-if="x.notes">{{ x.notes }}</p>
+            <template v-if="active && x.sets.some((s) => s.rx)">
+              <small
+                v-for="s in x.sets.filter(
+                  (s, i, g) =>
+                    s.rx &&
+                    !(s.t & 1) &&
+                    g.findIndex((v) => v.rx?.order === s.rx.order) === i,
+                )"
+                >{{ s.rx.text }}
+                <button
+                  v-if="s.rx.suggestion && !s.done && !s.manualTarget"
+                  class="sub"
+                  @click="setOffer(x, s)"
+                >
+                  Use {{ show(s.rx.suggestion) }} × {{ s.rx.offerReps }}
+                </button>
+              </small>
+              <template v-for="a in [B.attemptAdvice(d, x)]"
+                ><div v-if="a" class="spread">
+                  <small>{{ a.message }}</small><button
+                    v-if="a.target"
+                    class="chip"
+                    @click="attempt(x)"
+                  >
+                    Use {{ show(a.target) }}
+                  </button>
+                </div></template
+              >
+            </template>
             <div :class="['setrow', 'labels', { editing }]">
-              <span>Set</span
+              <span>Set</span><span v-if="active">Rest</span
               ><span v-if="active" aria-label="Previous" class="prevLabel"
                 >Prev<span>ious</span></span
               ><span>{{ d.unit }}</span
@@ -2283,11 +2738,18 @@ watch(page, () => window.scrollTo(0, 0));
                             ? "B"
                             : i + 1
                   }}
-                  <small v-if="s.restOverride >= 5 && s.restOverride <= 600"
-                    >{{ s.restOverride }}s</small
-                  ><small v-if="s.pr?.length">PR</small
+                  <small v-if="s.pr?.length">PR</small
                   ><small v-else-if="s.t & 32">F</small
                   ><small v-else-if="s.rpe">@{{ s.rpe }}</small>
+                </button>
+                <button
+                  v-if="active"
+                  class="setTime"
+                  :class="{ accent: s.restOverride }"
+                  :aria-label="'Rest after set ' + (i + 1)"
+                  @click="setRest(x, s)"
+                >
+                  {{ fmtTime(B.effectiveRest(d, x, s)) }}
                 </button>
                 <button
                   v-if="active"
@@ -2410,37 +2872,37 @@ watch(page, () => window.scrollTo(0, 0));
             }}<button
               style="margin-left: auto"
               aria-label="Schedule options"
-              @click="schedule(today)"
+              @click="inspectDate(today)"
             >
               <Ellipsis />
             </button>
           </div>
-          <small v-if="rotationDone"
-            >Completed · {{ scheduled(today).name }}</small
+          <small v-if="todayEntry.assigned"
+            >Completed · {{ todayEntry.title }}</small
           >
-          <template v-if="!scheduled(today) && at(d.rotation, today) === null"
+          <template v-if="todayEntry.rest"
             ><h2>REST DAY</h2>
             <small>{{ upcoming }}</small></template
           >
-          <template v-if="scheduled(today) && !rotationDone"
-            ><h1>{{ scheduled(today).name }}</h1>
+          <template v-if="todayEntry.pending"
+            ><button class="bare" @click="inspectDate(today)">
+              <h1>{{ todayEntry.title }} ›</h1>
+            </button>
             <p>
-              {{
-                scheduled(today)
-                  .ex.map((x) => short(x.name))
-                  .join(", ")
-              }}
+              {{ todayPlan.ex.map((x) => short(x.name)).join(", ") }}
             </p>
             <small v-if="todayDuration">{{ todayDuration }}</small>
-            <button class="primary" @click="launch(scheduled(today))">
+            <button
+              class="primary"
+              @click="launch(todayPlan, todayEntry.key)"
+              :disabled="todayEntry.block && block.status === 'paused'"
+            >
               <Play />Start workout
             </button>
           </template>
           <div class="row">
             <button
-              :class="
-                scheduled(today) && !rotationDone ? 'secondary' : 'primary'
-              "
+              :class="todayEntry.pending ? 'secondary' : 'primary'"
               @click="
                 draft = '';
                 modal = 'quick';
@@ -2458,39 +2920,90 @@ watch(page, () => window.scrollTo(0, 0));
             </button>
           </div>
         </section>
-        <div class="shortcuts3">
+        <button
+          class="box spread libraryCard"
+          aria-label="Workout Calendar"
+          @click="calendar = !calendar"
+        >
+          <CalendarDays /><span
+            >Workout Calendar<small
+              >{{ plannedDays }} workouts · next 28 days</small
+            ></span
+          ><ChevronDown />
+        </button>
+        <section v-if="calendar" class="box training">
           <button
-            class="box"
-            aria-label="Workout Calendar"
-            @click="
-              calendar = !calendar;
-              coach = false;
-            "
+            v-if="block"
+            class="secondary blockHead"
+            @click="training.open('manage')"
           >
-            <CalendarDays /><span
-              >Calendar<small
-                >{{ plannedDays }}
-                {{ plannedDays === 1 ? "day" : "days" }} planned</small
-              ></span
-            ><ChevronRight />
+            <b
+              >{{ block.source.mode.toUpperCase() }} ·
+              {{
+                block.status === "paused"
+                  ? "Paused"
+                  : today < block.plan.slots[0].date
+                    ? "Upcoming"
+                    : blockCount === blockWork.length
+                      ? "Completed"
+                      : "Active"
+              }}
+              ›</b
+            >
+            <small>{{ B.position(block, currentSlot) }}</small>
+            <small
+              >{{ blockCount }} / {{ blockWork.length }} workouts
+              completed</small
+            >
+            <progress :max="blockWork.length || 1" :value="blockCount" />
           </button>
-          <button
-            class="box"
-            aria-label="Overload Coach"
-            @click="
-              coach = !coach;
-              calendar = false;
-            "
-          >
-            <Sparkles /><span
-              >Overload Coach<small>{{
-                pendingCount ? pendingCount + " suggestions" : "No new targets"
-              }}</small></span
-            ><ChevronRight />
-          </button>
-        </div>
-        <section v-if="calendar" class="box">
-          <RotationEditor :d="d" :today="today" @launch="launch" />
+          <div class="row">
+            <button
+              v-if="!block"
+              class="secondary"
+              @click="training.open('choose')"
+            >
+              Create Block
+            </button>
+            <RotationEditor
+              v-if="!block || d.rotation?.rules?.length"
+              :d="d"
+              :today="today"
+              @launch="launch"
+            />
+          </div>
+          <div class="spread">
+            <button
+              class="sub"
+              @click="
+                month = 0;
+                selectedDate = today;
+              "
+            >
+              Today</button
+            ><button
+              class="sub"
+              aria-label="Calendar options"
+              @click="calendarTools = !calendarTools"
+            >
+              <Ellipsis />
+            </button>
+          </div>
+          <div v-if="calendarTools" class="wrap">
+            <button class="chip" @click="calendarCopy(false)">
+              Copy week to next</button
+            ><button class="chip" @click="calendarCopy(true)">
+              Copy previous month</button
+            ><button
+              v-if="!block"
+              class="chip"
+              @click="training.open('import')"
+            >
+              Import training block</button
+            ><button class="chip" @click="training.download(block, true)">
+              {{ block ? "Export training block" : "Blank CSV" }}
+            </button>
+          </div>
           <template v-if="calendar"
             ><div class="spread">
               <button
@@ -2513,46 +3026,47 @@ watch(page, () => window.scrollTo(0, 0));
               <small v-for="k in 'MTWTFSS'">{{ k }}</small><button
                 v-for="k in dates"
                 :disabled="!k"
-                @click="schedule(k)"
+                @click="inspectDate(k)"
+                :aria-label="
+                  k
+                    ? [
+                        k,
+                        agenda.get(k).title,
+                        agenda.get(k).rest ? 'Rest' : '',
+                        agenda.get(k).sessions.length ? 'Completed' : '',
+                        agenda.get(k).pending
+                          ? k < today
+                            ? 'Missed'
+                            : 'Scheduled'
+                          : '',
+                      ].join(' ')
+                    : ''
+                "
                 :class="{
                   today: k === today,
                   trained: trained.has(k),
-                  planned: scheduled(k),
+                  chosenDay: k === selectedDate,
                 }"
               >
-                {{ k ? +k.slice(-2) : "" }}<i />
-              </button></div
-          ></template>
+                {{ k ? +k.slice(-2) : ""
+                }}<small>{{ marker(agenda.get(k), k) }}</small>
+              </button>
+            </div></template
+          >
         </section>
-        <section class="box coach" v-if="coach">
-          <template v-if="coach"
-            ><p>
-              {{
-                d.history.length
-                  ? "Review your last workout and suggested loads in Coach Chat."
-                  : "Log a workout for automatic targets, or open Coach Chat to build today's session."
-              }}
-            </p>
-            <div
-              class="line"
-              v-for="t in d.suggestions === false
-                ? []
-                : [...targets.values()].slice(0, 4)"
-            >
-              <b>{{ t.name }}</b>
-              <details>
-                <summary>{{ t.label }}</summary>
-                <small>{{ t.reason }}</small>
-              </details>
-            </div>
-            <button class="secondary" @click="go('Coach')">
-              Open Coach Chat
-            </button>
-          </template>
-        </section>
+        <button
+          class="box spread libraryCard"
+          @click="training.open('library')"
+        >
+          <BookOpen /><span
+            >Workout Library<small
+              >Strength · Powerbuilding · Bodybuilding</small
+            ></span
+          ><ChevronRight />
+        </button>
         <div class="spread folderhead">
           <div>
-            <b>FOLDERS ({{ folders.length }})</b>
+            <b>MY ROUTINES ({{ folders.length }})</b>
           </div>
           <button
             class="sub accent"
@@ -2650,6 +3164,21 @@ watch(page, () => window.scrollTo(0, 0));
           </p>
           <p v-else>Create a template or log a workout first.</p>
         </article>
+        <div class="scroll">
+          <button
+            type="button"
+            class="chip"
+            v-for="suggestion in d.chat?.at(-1)?.quick?.length
+              ? d.chat.at(-1).quick
+              : prompts"
+            @click="
+              question = suggestion;
+              ask();
+            "
+          >
+            {{ suggestion }}
+          </button>
+        </div>
         <form class="row" @submit.prevent="ask">
           <input placeholder="Ask Coach..." v-model="question" /><button
             class="mini"
@@ -2778,7 +3307,18 @@ watch(page, () => window.scrollTo(0, 0));
           @details="details"
         />
         <section class="box">
-          <b>WEEKLY WORKOUT GOAL</b>
+          <details>
+            <summary>Goal & effort</summary>
+            <p>
+              {{ balance.productive }} / {{ balance.rated }} rated workouts ·
+              RPE 7.5–9
+            </p>
+            <label
+              >Weekly goal<select v-model="d.goal">
+                <option v-for="i in 7" :value="i">{{ i }}</option>
+              </select></label
+            >
+          </details>
           <h2>{{ weekCount }} / {{ d.goal }} workouts</h2>
           <progress :value="weekCount" :max="d.goal" /><small
             >Streak · {{ streak(d.history, d.goal) }} weeks · On phase
@@ -2790,11 +3330,31 @@ watch(page, () => window.scrollTo(0, 0));
           ><template v-if="bio.base"
             ><h2>{{ bio.target }} kcal / day</h2>
             <p>Estimated maintenance · {{ bio.maintenance }} kcal</p>
-            <div class="stats">
-              <span>Base {{ bio.base }}</span
-              ><span>Steps +{{ bio.walk }}</span
-              ><span>Workout +{{ bio.training }}</span>
-            </div></template
+            <details>
+              <summary>Training phase & breakdown</summary>
+              <div class="stats">
+                <span>Base {{ bio.base }}</span
+                ><span>Steps +{{ bio.walk }}</span
+                ><span>Workout +{{ bio.training }}</span>
+              </div>
+              <label
+                >Daily adjustment ·
+                {{ d.customDelta ?? phases[d.phase] ?? 0 }} kcal<input
+                  type="range"
+                  min="-800"
+                  max="800"
+                  step="50"
+                  :value="d.customDelta ?? phases[d.phase] ?? 0"
+                  @input="d.customDelta = +$event.target.value"
+              /></label>
+              <button
+                v-if="d.customDelta != null"
+                class="sub"
+                @click="delete d.customDelta"
+              >
+                Use phase target
+              </button>
+            </details></template
           >
           <p v-else>
             Log weight and body fat, or enter weight, height, age and sex for an
@@ -2803,7 +3363,10 @@ watch(page, () => window.scrollTo(0, 0));
           <label class="spread"
             >Phase<select
               :value="d.phase || 'Maintain'"
-              @change="d.phase = $event.target.value"
+              @change="
+                d.phase = $event.target.value;
+                delete d.customDelta;
+              "
             >
               <option v-for="(_, phase) in phases">{{ phase }}</option>
             </select></label
@@ -2991,8 +3554,26 @@ watch(page, () => window.scrollTo(0, 0));
           "
       /></template>
     </main>
+    <TrainingPanel
+      ref="training"
+      :d="d"
+      :today="today"
+      :catalog="data"
+      :last="last"
+      :folders="folders"
+      @launch="launch"
+      @message="message"
+      @history="summaryOf"
+      @schedule="schedule"
+      @resume="go('Train')"
+    />
     <footer>
       <div class="rest" v-if="remaining">
+        <progress
+          class="liveRest"
+          :max="Math.max(remaining, d.active.restTotal || 0)"
+          :value="remaining"
+        />
         <button @click="adjustRest(-30)">−30s</button
         ><strong>{{ fmtTime(remaining) }}</strong
         ><button
@@ -3012,6 +3593,18 @@ watch(page, () => window.scrollTo(0, 0));
             <X />
           </button>
         </div>
+        <template v-if="modal === 'weekly'">
+          <h2>{{ weeklyReport.workouts }} / {{ d.goal }} workouts</h2>
+          <b
+            >{{ show(weeklyReport.volume) }} lifted · {{ weeklyReport.prs }} PR
+            sets</b
+          >
+          <p v-if="weeklyReport.training != null">
+            Estimated workout calories ·
+            {{ weeklyReport.training }} kcal<br />Projected steps ·
+            {{ weeklyReport.walk }} kcal
+          </p>
+        </template>
         <form v-if="modal === 'quick'" @submit.prevent="startNamed">
           <input
             placeholder="Workout Name (e.g. Upper Power)"
@@ -3124,15 +3717,7 @@ watch(page, () => window.scrollTo(0, 0));
           </button></template
         >
         <template v-if="modal === 'plan'">
-          <h1>{{ planView.name }}</h1>
-          <small v-if="planDuration">{{ planDuration }}</small>
-          <p>Preset weights are examples. Adjust them for your workout.</p>
-          <div v-for="x in planView.ex" class="line">
-            <b>{{ x.name }}</b><small
-              >{{ x.sets.map((s) => weight(s.w) + "×" + s.r).join(" · ") }}
-              {{ d.unit }}</small
-            >
-          </div>
+          <WorkoutPreview :plan="planView" :d="d" />
           <button class="primary" @click="launch(planView)">
             Start routine</button
           ><button class="secondary" @click="edit(planView)">
@@ -3173,6 +3758,16 @@ watch(page, () => window.scrollTo(0, 0));
             "
           >
             Completed · {{ w.name }}
+          </button>
+          <button
+            v-if="d.schedule[selection] && B.slotOn(block, selection)"
+            class="secondary"
+            @click="
+              delete d.schedule[selection];
+              modal = '';
+            "
+          >
+            Remove manual override
           </button>
           <p>Schedule a routine</p>
           <button
@@ -3264,6 +3859,11 @@ watch(page, () => window.scrollTo(0, 0));
           v-if="modal === 'rest'"
           @submit.prevent="
             focus.rest = Number(draft);
+            if (active)
+              d.exerciseRest = {
+                ...d.exerciseRest,
+                [focus.name.toLowerCase()]: Number(draft),
+              };
             modal = '';
           "
         >
@@ -3283,6 +3883,8 @@ watch(page, () => window.scrollTo(0, 0));
             class="secondary"
             @click="
               delete focus.rest;
+              if (active && d.exerciseRest)
+                delete d.exerciseRest[focus.name.toLowerCase()];
               modal = '';
             "
           >
@@ -3394,7 +3996,62 @@ watch(page, () => window.scrollTo(0, 0));
             {{ show(Math.round(loadAfterDrop / d.step) * d.step) }}
           </button></template
         >
+        <form
+          v-if="modal === 'setRest'"
+          @submit.prevent="
+            currentSet.restOverride = Number(draft);
+            modal = '';
+          "
+        >
+          <div class="spread">
+            <button
+              type="button"
+              class="sub"
+              @click="draft = Math.max(5, +draft - 15)"
+            >
+              −15s
+            </button>
+            <h2>{{ fmtTime(+draft) }}</h2>
+            <button
+              type="button"
+              class="sub"
+              @click="draft = Math.min(600, +draft + 15)"
+            >
+              +15s
+            </button>
+          </div>
+          <label
+            >Seconds · 5–600<input
+              type="number"
+              min="5"
+              max="600"
+              required
+              v-model.number="draft"
+          /></label>
+          <button class="primary">Save</button
+          ><button
+            class="secondary"
+            type="button"
+            @click="
+              delete currentSet.restOverride;
+              modal = '';
+            "
+          >
+            Use default ·
+            {{ fmtTime(B.effectiveRest(d, focus, currentSet, 0)) }}
+          </button>
+        </form>
         <template v-if="modal === 'tags'">
+          <small v-if="currentSet.rx">{{ currentSet.rx.text }}</small><button
+            class="secondary"
+            v-if="active"
+            @click="
+              rest(B.effectiveRest(d, focus, currentSet));
+              modal = '';
+            "
+          >
+            Start timer · {{ fmtTime(B.effectiveRest(d, focus, currentSet)) }}
+          </button>
           <label v-if="active" class="spread"
             >Set rest (s)<input
               type="number"
@@ -3476,6 +4133,8 @@ watch(page, () => window.scrollTo(0, 0));
               ['steps', 'Steps'],
               ['height', 'Height (cm)'],
               ['waist', 'Waist (cm)'],
+              ['neck', 'Neck (cm)'],
+              ...(d.sex === 'Female' ? [['hip', 'Hip (cm)']] : []),
               ['bf', 'Body fat %'],
             ]"
             >{{ label
@@ -3486,7 +4145,31 @@ watch(page, () => window.scrollTo(0, 0));
               inputmode="decimal"
               v-model.number="record[k]"
           /></label>
+          <small v-if="!d.sex"
+            >Choose sex in Settings for a body fat estimate.</small
+          >
+          <template v-if="estimate"
+            ><button
+              type="button"
+              class="secondary"
+              @click="record.bf = estimate.bf"
+            >
+              Use estimated body fat · {{ estimate.bf }}%
+            </button>
+            <small
+              >Army {{ estimate.army }}% · Navy {{ estimate.navy }}% · Lean
+              {{ show(estimate.lean) }}</small
+            ></template
+          >
           <button class="primary">Save check-in</button>
+          <button
+            v-if="d.logs.some((l) => l.day === record.day)"
+            class="danger"
+            type="button"
+            @click="deleteLog"
+          >
+            Delete check-in
+          </button>
         </form>
         <form v-if="modal === 'goals'" @submit.prevent="submitGoals">
           <div class="row">
