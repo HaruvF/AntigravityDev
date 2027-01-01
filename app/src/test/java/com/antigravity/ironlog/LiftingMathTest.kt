@@ -1,5 +1,7 @@
 package com.antigravity.ironlog
 
+import com.antigravity.ironlog.blocks.BlockTarget
+import com.antigravity.ironlog.blocks.effectiveRest
 import com.antigravity.ironlog.data.local.*
 import com.antigravity.ironlog.util.LiftingMath
 import org.junit.Assert.*
@@ -73,5 +75,20 @@ class LiftingMathTest {
         val free = active.copy(workout = active.workout.copy(sourceTemplateId = null))
         assertEquals(1, LiftingMath.ghosts(free, listOf(old)).size)
         assertTrue(LiftingMath.ghosts(active,listOf(old.copy(workout=old.workout.copy(sourceTemplateId=10)))).isEmpty())
+    }
+
+    @Test fun restOverridesAreLocalAndProgrammedTimesPrecedeExerciseDefaults() {
+        fun prescribed(role:Int, seconds:Int) = set.copy(tags=role,
+            blockTarget=BlockTarget("1","Test",seconds,false,100.0,5,role).encode())
+        val top=prescribed(LiftingMath.TOP,240)
+        val backoff=prescribed(LiftingMath.BACKOFF,150)
+        val warm=prescribed(LiftingMath.WARMUP,90)
+        val rows=listOf(warm,top,backoff)
+        assertEquals(listOf(90,240,150),rows.map{it.effectiveRest(rows,180)})
+        assertEquals(105,top.effectiveRest(rows,180,105))
+        assertEquals(240,top.effectiveRest(rows,180,0))
+        assertEquals(150,backoff.effectiveRest(rows,180,601))
+        assertEquals(135,warm.copy(blockTarget=null).effectiveRest(rows,180))
+        assertEquals(180,set.effectiveRest(rows,180))
     }
 }

@@ -68,11 +68,11 @@ class RestActions : BroadcastReceiver() {
             val end = w.restEndsAt
             if (end != null) {
                 WorkoutNotificationManager.updateActiveWorkoutNotification(app, session,
-                    RestTimerState(w.restTotal, remaining(end, now), true, true, w.restAnchor, end), prefs.weightUnit)
+                    RestTimerState(w.restTotal, remaining(end, now), true, true, w.restAnchor, end), prefs.weightUnit, prefs.themeMode)
             } else {
                 WorkoutNotificationManager.cancelActiveWorkoutNotification(app)
                 if (type == EXPIRE && dao.activeById(id) != null && dao.getWorkout(id) == session) {
-                    WorkoutNotificationManager.postRestTimerFinishedNotification(app, session, prefs.weightUnit)
+                    WorkoutNotificationManager.postRestTimerFinishedNotification(app, session, prefs.weightUnit, prefs.themeMode)
                     if (prefs.soundEffectsEnabled) ThemeSoundEngine.timerCue(app, prefs.restSound)
                 }
             }

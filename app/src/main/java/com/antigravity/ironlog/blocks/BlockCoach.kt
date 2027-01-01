@@ -21,6 +21,11 @@ fun ExerciseSetEntity.targetInfo()=blockTarget?.let{raw->
     runCatching{Json.decodeFromString<BlockTarget>(raw)}.getOrElse{BlockTarget("",raw,null,raw.contains("Deload"),weightKg,reps,tags and 95)}
 }
 fun ExerciseSetEntity.blockRest()=targetInfo()?.seconds
+fun ExerciseSetEntity.effectiveRest(sets: List<ExerciseSetEntity>, regular: Int, overrideSeconds: Int = 0): Int =
+    overrideSeconds.takeIf { it in 5..600 }
+        ?: blockRest()?.takeIf { it in 5..600 }
+        ?: LiftingMath.restSeconds(this, sets, regular).coerceIn(5, 600)
+
 fun ExerciseSetEntity.withoutOffer()=targetInfo()?.copy(suggestion=null)?.encode()
 
 object BlockCoach {

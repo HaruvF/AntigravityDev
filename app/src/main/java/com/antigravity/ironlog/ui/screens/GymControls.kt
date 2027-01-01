@@ -57,7 +57,7 @@ internal fun ExerciseTools(
 }
 
 @Composable
-internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>, canBackoff: Boolean, rest: () -> Unit, delete: () -> Unit, seconds:Int, setSeconds:(Int)->Unit) {
+internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableState<Boolean>, canBackoff: Boolean, rest: () -> Unit, delete: () -> Unit, seconds:Int, editRest:()->Unit) {
     val gym = LocalGym.current
     var open by dialog
     if (open) {
@@ -73,17 +73,12 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
         val kg = kotlin.math.round(raw / equipment.incrementKg) * equipment.incrementKg
         AlertDialog(onDismissRequest = { open = false }, title = { Text("Set ${set.setNumber} · effort") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                var duration by remember { mutableStateOf(if(seconds>0) seconds.toString() else "") }
-                OutlinedTextField(duration,{ value ->
-                    duration=value.filter { it.isDigit() }.take(3)
-                    if(duration.isEmpty()) setSeconds(0)
-                    else duration.toIntOrNull()?.takeIf { it in 5..600 }?.let(setSeconds)
-                },label={Text("Set rest · seconds (default if blank)")},singleLine=true,
-                    isError=duration.isNotEmpty() && duration.toIntOrNull() !in 5..600,
-                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(editRest) { Text("Edit rest · "+restClock(seconds)) }
+                    TextButton({ open=false; rest() }) { Text("Start timer") }
+                }
                 if (set.isCompleted && set.prMask != 0) Text(com.antigravity.ironlog.util.StrengthAnalytics.badges(set.prMask, set.reps).joinToString(" · "))
                 Row {
-                    TextButton({ open=false; rest() }) { Text("Rest timer") }
                     TextButton({ open=false; delete() }) { Text("Delete set") }
                 }
                 Row {
@@ -184,4 +179,25 @@ internal fun SetTools(set: ExerciseSetEntity, unit: WeightUnit, dialog: MutableS
         }
     },confirmButton={TextButton({gym.warmup(before,plan);close()},enabled=plan.isNotEmpty()&&valid){Text("Apply")}},
         dismissButton={TextButton(close){Text("Cancel")}})
+}
+
+internal fun restClock(seconds:Int) = "${seconds/60}:" + (seconds%60).toString().padStart(2,'0')
+
+@Composable internal fun SetRestDialog(number:Int, current:Int, inherited:Int, close:()->Unit, save:(Int)->Unit) {
+    var raw by remember { mutableStateOf(current.toString()) }
+    val seconds = raw.toIntOrNull()
+    AlertDialog(onDismissRequest=close, title={ Text("Rest after set $number") }, text={
+        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                TextButton({ raw=((seconds ?: current)-15).coerceIn(5,600).toString() }) { Text("−15s") }
+                Text(seconds?.takeIf{it in 5..600}?.let(::restClock) ?: "—",style=MaterialTheme.typography.headlineSmall)
+                TextButton({ raw=((seconds ?: current)+15).coerceIn(5,600).toString() }) { Text("+15s") }
+            }
+            OutlinedTextField(raw, { raw=it.filter(Char::isDigit).take(3) }, singleLine=true,
+                label={ Text("Seconds · 5–600") }, isError=seconds !in 5..600,
+                keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
+            TextButton({ save(0); close() }) { Text("Use default · "+restClock(inherited)) }
+        }
+    },confirmButton={ Button({ seconds?.let(save); close() }, enabled=seconds in 5..600) { Text("Save") } },
+        dismissButton={ TextButton(close) { Text("Cancel") } })
 }

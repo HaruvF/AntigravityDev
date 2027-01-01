@@ -2058,7 +2058,7 @@ private fun ActiveWorkoutContent(
                     val prSetIds = remember(sets) {
                         sets.filter { it.isCompleted && it.isPr }.map { it.id }.toSet()
                     }
-                    val exerciseRestSec = sets.firstOrNull{!it.isCompleted}?.blockRest() ?: preferences.restSecondsForExercise(exerciseName)
+                    val exerciseRestSec = preferences.restSecondsForExercise(exerciseName)
                     val hasCustomRest = preferences.exerciseRestSeconds.containsKey(exerciseName.trim().lowercase())
                     ExerciseCard(
                         compound = exerciseCatalog.firstOrNull { it.name == exerciseName }?.isCompound
@@ -2456,9 +2456,7 @@ private fun ExerciseCard(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(Modifier.width(6.dp))
-                        val restMins = defaultRestSeconds / 60
-                        val restRem = defaultRestSeconds % 60
-                        val restLabel = if (restMins > 0) String.format(java.util.Locale.US, "%d:%02d", restMins, restRem) else "${defaultRestSeconds}s"
+                        val restLabel = "Default " + restClock(defaultRestSeconds)
                         Surface(
                             shape = CyberChipShape,
                             color = if (hasCustomRestSeconds) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
@@ -2623,6 +2621,7 @@ private fun ExerciseCard(
             Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 @Composable fun heading(s:String,m:Modifier) = Text(s,m,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                 heading("SET",Modifier.width(46.dp))
+                heading("REST",Modifier.width(52.dp))
                 if(!compact) heading("PREVIOUS",Modifier.weight(1.12f))
                 heading(weightUnit.symbol.uppercase(),Modifier.weight(1f))
                 heading("REPS",Modifier.weight(.78f))
@@ -2640,8 +2639,22 @@ private fun ExerciseCard(
                     val restKey = "$workoutId:${set.id}"
                     var seconds by remember(restKey) { mutableStateOf(overrides.getInt(restKey,0)) }
                     val previous = refs[set.id]
+                    val inherited = remember(set, sets, defaultRestSeconds) { set.effectiveRest(sets, defaultRestSeconds) }
+                    val rest = if (seconds in 5..600) seconds else inherited
+                    var editRest by remember(restKey) { mutableStateOf(false) }
+                    val saveRest: (Int) -> Unit = {
+                        seconds = it
+                        overrides.edit().putInt(restKey, it).apply()
+                    }
+                    if (editRest) {
+                        androidx.compose.runtime.DisposableEffect(set.id) {
+                            detailsId=set.id
+                            onDispose { if(detailsId==set.id) detailsId=null }
+                        }
+                        SetRestDialog(set.setNumber, rest, inherited, { editRest=false }, saveRest)
+                    }
                     SwipeableSetEditorRow(
-                        overrideRest=seconds, previous=previous, compact=compact, highlight=nextId==set.id,
+                        restSeconds=rest, customRest=seconds in 5..600, editRest={ editRest=true }, previous=previous, compact=compact, highlight=nextId==set.id,
                         copyPrevious={ if(previous!=null) gym.accept(set,previous) },
                         onTags = { dialog.value = true },
                         set = set,
@@ -2651,9 +2664,9 @@ private fun ExerciseCard(
                         onToggleCompleted = { onToggleCompleted(set) },
                         onDelete = { onDeleteSet(set) }
                     )
-                    SetTools(set, weightUnit, dialog, set.id == sourceId, {onStartRestAtSet(set.id)}, {onDeleteSet(set)}, seconds) {
-                        seconds=it
-                        overrides.edit().putInt(restKey,it).apply()
+                    SetTools(set, weightUnit, dialog, set.id == sourceId, {onStartRestAtSet(set.id)}, {onDeleteSet(set)}, rest) {
+                        dialog.value=false
+                        editRest=true
                     }
                 }
             }
@@ -2709,7 +2722,7 @@ private fun ExerciseCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Choose a custom rest timer specifically for this exercise.",
+                        text = "Exercise default. Programmed rests and individual set changes take priority.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2767,7 +2780,7 @@ private fun ExerciseCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableSetEditorRow(
-    overrideRest:Int, previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
+    restSeconds:Int, customRest:Boolean, editRest:()->Unit, previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
     onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
@@ -2828,7 +2841,7 @@ private fun SwipeableSetEditorRow(
             }
         }
     ) {
-        SetEditorRow(overrideRest,previous,compact,highlight,copyPrevious,
+        SetEditorRow(restSeconds,customRest,editRest,previous,compact,highlight,copyPrevious,
             onTags = onTags,
             set = set,
             isPr = isPr,
@@ -2842,7 +2855,7 @@ private fun SwipeableSetEditorRow(
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun SetEditorRow(
-    overrideRest:Int, previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
+    restSeconds:Int, customRest:Boolean, editRest:()->Unit, previous: ExerciseSetEntity?, compact:Boolean, highlight:Boolean, copyPrevious:()->Unit,
     onTags: () -> Unit,
     set: ExerciseSetEntity,
     isPr: Boolean,
@@ -2890,8 +2903,14 @@ private fun SetEditorRow(
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                 Text(label,fontWeight=FontWeight.Bold,color=if(label.first().isLetter() || highlight) accent else MaterialTheme.colorScheme.onSurface)
                 val badge=when { isPr -> "PR"; set.tags and 32 != 0 -> "F"; set.rpe!=null -> "@${set.rpe}"; else -> null }
-                if(overrideRest>0) Text("${overrideRest}s",style=MaterialTheme.typography.labelSmall)
                 if(badge!=null) Text(badge,style=MaterialTheme.typography.labelSmall,color=accent)
+            }
+            Box(Modifier.width(52.dp).heightIn(min=48.dp)
+                .clickable(onClickLabel="Adjust rest after set ${set.setNumber}",onClick=editRest),
+                contentAlignment=Alignment.Center) {
+                Text(restClock(restSeconds), style=MaterialTheme.typography.labelMedium,
+                    fontFamily=tokens.numberFontFamily, fontWeight=if(customRest) FontWeight.Bold else FontWeight.Normal,
+                    color=if(customRest) accent else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(!compact) Text(prior,Modifier.weight(1.12f).clickable(enabled=copyable,onClick=copyPrevious).padding(vertical=13.dp),
                 textAlign=TextAlign.Center,style=MaterialTheme.typography.bodySmall)

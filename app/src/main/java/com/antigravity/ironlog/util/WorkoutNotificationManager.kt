@@ -1,6 +1,10 @@
 package com.antigravity.ironlog.util
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.antigravity.ironlog.data.model.ThemeMode
+import com.antigravity.ironlog.ui.theme.logoResForTheme
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -32,6 +36,23 @@ object WorkoutNotificationManager {
 
     private const val REMINDER_ID = 1103
     private const val REMINDER_CHANNEL = "workout_inactivity"
+
+    // Android masks status icons to alpha. Keep the full-color brand in the
+    // large icon, sampling the 512px source only when the logo changes.
+    private var cachedLogo: Pair<Int, Bitmap>? = null
+
+    @Synchronized private fun logo(context: Context, theme: ThemeMode): Bitmap {
+        val id = logoResForTheme(theme)
+        cachedLogo?.takeIf { it.first == id }?.let { return it.second }
+        val bitmap = BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inSampleSize = 4 })
+        cachedLogo = id to bitmap
+        return bitmap
+    }
+
+    private fun NotificationCompat.Builder.restBrand(context: Context, theme: ThemeMode) =
+        setSmallIcon(R.drawable.ic_rest_timer)
+            .setLargeIcon(logo(context, theme))
+            .setColor(theme.swatchHex.toInt())
 
     fun dismissReminder(context: Context) {
         NotificationManagerCompat.from(context).cancel(REMINDER_ID)
@@ -136,29 +157,30 @@ object WorkoutNotificationManager {
         context: Context,
         activeWorkout: WorkoutWithSets?,
         restTimerState: RestTimerState,
-        weightUnit: WeightUnit
+        weightUnit: WeightUnit,
+        theme: ThemeMode
     ) {
         if (activeWorkout == null) {
             cancelActiveWorkoutNotification(context)
             return
         }
-        ensureChannels(context)
-        if (!canPostNotifications(context)) return
-
-        val nextSetLine = formatNextSetLine(activeWorkout, weightUnit)
 
         val isResting = restTimerState.isVisible && restTimerState.remainingSeconds > 0 && restTimerState.totalSeconds > 0
         if (!isResting) {
             cancelActiveWorkoutNotification(context)
             return
         }
+        if (!canPostNotifications(context)) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ACTIVE_WORKOUT) == null) ensureChannels(context)
+        val nextSetLine = formatNextSetLine(activeWorkout, weightUnit)
         val title = activeWorkout.workout.name
         val restClock = String.format(java.util.Locale.US, "%d:%02d",
             restTimerState.remainingSeconds / 60, restTimerState.remainingSeconds % 60)
         val body = "Rest $restClock • $nextSetLine"
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ACTIVE_WORKOUT)
-            .setSmallIcon(R.drawable.rpe11_launcher_fg)
+            .restBrand(context, theme)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -195,7 +217,8 @@ object WorkoutNotificationManager {
     fun postRestTimerFinishedNotification(
         context: Context,
         activeWorkout: WorkoutWithSets?,
-        weightUnit: WeightUnit
+        weightUnit: WeightUnit,
+        theme: ThemeMode
     ) {
         ensureChannels(context)
         if (!canPostNotifications(context)) return
@@ -207,7 +230,7 @@ object WorkoutNotificationManager {
         }
 
         val notif = NotificationCompat.Builder(context, CHANNEL_REST_DONE)
-            .setSmallIcon(R.drawable.rpe11_launcher_fg)
+            .restBrand(context, theme)
             .setContentTitle("LET'S GOOO! 🔥 Rest Complete")
             .setContentText(nextLine)
             .setStyle(NotificationCompat.BigTextStyle().bigText(nextLine))

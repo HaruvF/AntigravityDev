@@ -408,17 +408,19 @@ class IronLogViewModel(
                 WorkoutNotificationManager.dismissRestDone(getApplication())
             }
         }
-        // The system chronometer advances without a notification rebuild every second.
+        // Android advances the chronometer itself, but progress is a snapshot.
+        // Follow the existing deadline ticker, including theme changes mid-rest.
         viewModelScope.launch(Dispatchers.Default) {
-            combine(activeWorkout, restTimerState) { current, timer -> current to timer }
-                .distinctUntilChangedBy { (session,timer) ->
-                    session to if(timer.isRunning) timer.copy(remainingSeconds=timer.remainingSeconds/15) else timer
-                }
-                .collect { (current, timer) ->
+            val appearance = preferences.map { it.weightUnit to it.themeMode }.distinctUntilChanged()
+            combine(activeWorkout, restTimerState, appearance) { session, timer, style ->
+                Triple(session, timer, style)
+            }.distinctUntilChanged().collect { (session, timer, style) ->
+                if (!timer.isRunning || timer.endsAt != null) {
                     WorkoutNotificationManager.updateActiveWorkoutNotification(
-                        getApplication(), current, timer, preferences.value.weightUnit
+                        getApplication(), session, timer, style.first, style.second
                     )
                 }
+            }
         }
     }
 
@@ -1144,11 +1146,8 @@ class IronLogViewModel(
 
     private val setRest = application.getSharedPreferences("session_rest", 0)
     private fun restFor(set: ExerciseSetEntity) =
-        setRest.getInt("${set.workoutId}:${set.id}",0).takeIf { it in 5..600 }
-        ?: set.blockRest()
-        ?: com.antigravity.ironlog.util.LiftingMath.restSeconds(
-        set, activeWorkout.value?.sets.orEmpty(), preferences.value.restSecondsForExercise(set.exerciseName)
-    )
+        set.effectiveRest(activeWorkout.value?.sets.orEmpty(), preferences.value.restSecondsForExercise(set.exerciseName),
+            setRest.getInt("${set.workoutId}:${set.id}", 0))
 
     fun startRestTimerAtSet(setId: Long) {
         val set = activeWorkout.value?.sets?.firstOrNull { it.id == setId } ?: return
