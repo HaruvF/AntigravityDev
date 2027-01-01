@@ -85,12 +85,13 @@ export function clearEx(list) {
     notes,
     rest,
     link,
-    sets: sets.map(({ w, r, t, targetReps, duration, restOverride }) => ({
+    sets: sets.map(({ w, r, t, targetReps, duration, restOverride, rx }) => ({
       w,
       r: targetReps > 0 ? targetReps : r,
       t: t & 95,
       ...(duration ? { duration } : {}),
       ...(restOverride ? { restOverride } : {}),
+      ...(!restOverride && rx?.seconds ? { restOverride: rx.seconds } : {}),
     })),
   }));
 }
@@ -206,7 +207,7 @@ export function key(name) {
 const chart = [
   1, 0.955, 0.922, 0.892, 0.863, 0.837, 0.811, 0.786, 0.762, 0.739, 0.707, 0.68,
 ];
-function fraction(reps, rpe) {
+export function fraction(reps, rpe) {
   const i = reps - 1 + 10 - rpe,
     a = Math.floor(i);
   return i >= 11

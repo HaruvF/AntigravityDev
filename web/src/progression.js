@@ -85,7 +85,7 @@ function sample(w, x, rows, order, body, volume, formula) {
     ]),
   };
 }
-function load(name, w, d, kind, h) {
+export function load(name, w, d, kind, h) {
   const step = d.step,
     assist = assisted(name);
   if (!(w > 0 && step > 0 && step <= Math.max(5, w * 0.15))) return null;

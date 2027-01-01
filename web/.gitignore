@@ -11,3 +11,5 @@ public/*.webp
 src/milestones.json
 
 public/sound/
+src/programs.json
+src/effects.json

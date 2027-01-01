@@ -1,3 +1,5 @@
+import { validateBlock } from "./blocks.js";
+import { validateSource } from "./blockFiles.js";
 import {
   initial,
   completed,
@@ -14,6 +16,19 @@ const valid = (v) => {
 };
 const number = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 function validate(d) {
+  if (d.blocks != null) {
+    valid(
+      Array.isArray(d.blocks) &&
+        new Set(d.blocks.map((b) => b.id)).size === d.blocks.length &&
+        d.blocks.filter((b) => ["active", "paused"].includes(b.status))
+          .length <= 1,
+    );
+    for (const b of d.blocks) {
+      validateSource(b.source);
+      validateBlock(b);
+    }
+  }
+
   if (d.plates != null)
     valid(
       typeof d.plates === "string" &&
@@ -169,7 +184,7 @@ export function restore(raw) {
   if (raw.version === 1) return validate({ ...raw, notify: false });
   valid(
     raw.schema >= 10 &&
-      raw.schema <= 15 &&
+      raw.schema <= 16 &&
       Array.isArray(raw.workouts) &&
       Array.isArray(raw.exercise_sets) &&
       Array.isArray(raw.workout_templates),
@@ -206,8 +221,46 @@ export function restore(raw) {
     bodyMeasurements: raw.body_measurements,
     weightLogs: raw.weight_logs,
   };
+  if (raw.schema === 16) {
+    valid(Array.isArray(raw.training_blocks));
+    d.blocks = raw.training_blocks.map((row) => {
+      const b = JSON.parse(row.payload);
+      b.status ??= "active";
+      valid(b.id === row.id && b.status === row.status);
+      return b;
+    });
+  }
   const prefs = raw.personal?.preferences || {};
+  d.theme =
+    {
+      CYBERPUNK: "Cyberpunk",
+      PASTEL_POP: "Pastel Pop",
+      FORGE: "Forge",
+      ABYSSAL_METAL: "Abyssal Metal",
+    }[prefs.theme_mode] || d.theme;
+  d.exerciseRest = Object.fromEntries(
+    (prefs.exercise_rest_seconds || "")
+      .split("|")
+      .filter(Boolean)
+      .map((v) => {
+        const i = v.lastIndexOf("=");
+        return [v.slice(0, i), Number(v.slice(i + 1))];
+      })
+      .filter(([, n]) => n >= 5 && n <= 600),
+  );
+
   d.folders = prefs.template_folders?.split("|").filter(Boolean) || [];
+  d.tone = prefs.rest_sound || "bell";
+  d.customDelta = prefs.use_custom_calorie_delta
+    ? prefs.custom_calorie_delta
+    : undefined;
+  d.frequency = prefs.coach_suggestion_frequency;
+  d.animations = prefs.completion_animations_enabled;
+  d.animationMode = prefs.completion_animation_mode;
+  d.styles = prefs.selected_completion_animations?.split("|") || [];
+  d.weeklyDay = prefs.weekly_summary_day || 0;
+  d.recordsWindow = prefs.pr_time_range === "LAST_YEAR" ? 365 : 0;
+  d.aliases = JSON.parse(raw.personal?.training_views?.aliases || "{}");
   d.name = prefs.athlete_name ?? d.name;
   d.titleId = raw.personal?.training_views?.title;
   if (raw.personal?.photo)
@@ -311,7 +364,14 @@ export function restore(raw) {
   for (const w of raw.workouts) {
     const work = {
       name: w.name,
-      id: w.exchangeId || "android-" + w.id + "-" + w.startedAtEpochMs,
+      blockId: w.exchangeId?.startsWith("block:")
+        ? w.exchangeId.split(":")[1]
+        : undefined,
+      id:
+        w.exchangeId?.replace(
+          /^calendar:(\d{4}-\d\d-\d\d):(\d+)$/,
+          "calendar:$1:android-$2",
+        ) || "android-" + w.id + "-" + w.startedAtEpochMs,
       start: w.startedAtEpochMs,
       end: w.finishedAtEpochMs,
       excludedMs: w.excludedMs || 0,
@@ -348,6 +408,7 @@ export function restore(raw) {
       }
       work.ex.at(-1).sets.push({
         ...set(s.weightKg, s.reps, s.tags || 0),
+        rx: s.blockTarget ? JSON.parse(s.blockTarget) : undefined,
         rpe: s.rpe,
         targetReps: s.targetReps,
         manualTarget: s.manualTarget == null ? null : !!s.manualTarget,
@@ -382,13 +443,14 @@ export function restore(raw) {
       d.history.push(work);
     } else {
       valid(!d.active);
+      work.restTotal = w.restTotal;
       if (w.restPaused > 0) work.pause = w.restPaused;
       if (w.restEndsAt > Date.now()) work.until = w.restEndsAt;
       d.active = work;
     }
   }
   for (const s of raw.scheduled_workouts || [])
-    d.schedule[s.dateIso] = tid(s.templateId);
+    d.schedule[s.dateIso] = s.templateId === 0 ? "rest" : tid(s.templateId);
   const checks = new Map();
   for (const l of [
     ...(raw.body_measurements || []),
@@ -400,7 +462,13 @@ export function restore(raw) {
       day: k,
       w: l.weightKg,
       ...(l.heightCm
-        ? { height: l.heightCm, waist: l.waistCm, bf: l.estimatedBodyFatPct }
+        ? {
+            height: l.heightCm,
+            waist: l.waistCm,
+            neck: l.neckCm,
+            hip: l.hipCm,
+            bf: l.estimatedBodyFatPct,
+          }
         : {}),
     });
   }

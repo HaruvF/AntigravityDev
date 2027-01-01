@@ -8,6 +8,7 @@ const catalog = load(root + "assets/exercises_db.json").map(
     name,
     equipment,
     isCompound,
+    met,
     muscleGroup,
     primaryMuscle,
     secondaryMuscles,
@@ -17,6 +18,7 @@ const catalog = load(root + "assets/exercises_db.json").map(
       name,
       equipment,
       compound: isCompound,
+      met,
       group: muscleGroup,
       primary: primaryMuscle,
       secondary: secondaryMuscles,
@@ -24,6 +26,20 @@ const catalog = load(root + "assets/exercises_db.json").map(
     };
   },
 );
+for (const [name, equipment, group, primary] of [
+  ["Long Pause Bench Press", "barbell", "CHEST", "Chest"],
+  ["Single-Arm Cable Overhead Extension", "cable", "ARMS", "Triceps"],
+  ["Dumbbell Romanian Deadlift", "dumbbell", "LEGS", "Hamstrings"],
+])
+  if (!catalog.some((x) => x.name === name))
+    catalog.push({
+      name,
+      equipment,
+      group,
+      primary,
+      secondary: "",
+      compound: group !== "ARMS",
+    });
 fs.writeFileSync("src/catalog.json", JSON.stringify(catalog));
 fs.cpSync(root + "assets/forms", "public/forms", { recursive: true });
 fs.copyFileSync(root + "res/mipmap-xxxhdpi/ic_launcher.png", "public/icon.png");
@@ -102,3 +118,84 @@ fs.copyFileSync(
   root + "res/raw/sfx_boxing_bell.wav",
   "public/sound/sfx_boxing_bell.wav",
 );
+
+// Use the same versioned prescriptions, exercise identities and workbook layouts as Android.
+const blocks = root + "assets/blocks/";
+const modes = ["powerlifting", "powerbuilding", "bodybuilding"];
+const tables = (suffix) =>
+  Object.fromEntries(modes.map((m) => [m, load(blocks + m + suffix)]));
+fs.writeFileSync(
+  "src/programs.json",
+  JSON.stringify({
+    programs: tables(".json"),
+    names: load(blocks + "names.map"),
+    layouts: tables(".layout"),
+  }),
+);
+
+const domain = fs.readFileSync(
+  root + "java/com/antigravity/ironlog/data/model/DomainModels.kt",
+  "utf8",
+);
+const options = Object.fromEntries(
+  [
+    ...domain.matchAll(
+      /key = "([^"]+)",\s+label = "([^"]+)",\s+stamp = "([^"]+)"/g,
+    ),
+  ].map(([, k, label, stamp]) => [k, { label, stamp }]),
+);
+const sound = fs.readFileSync(
+  root + "java/com/antigravity/ironlog/util/ThemeSoundEngine.kt",
+  "utf8",
+);
+const tones = Object.fromEntries(
+  [...sound.matchAll(/\("([^"]+)", "([^"]+)", R.raw.(sfx_\w+)\)/g)].map(
+    ([, k, label, file]) => [k, { label, file }],
+  ),
+);
+for (const { file } of Object.values(tones))
+  fs.copyFileSync(
+    root + "res/raw/" + file + ".wav",
+    "public/sound/" + file + ".wav",
+  );
+for (const file of ["anime_cheer", "skull_hellfire_cutout"])
+  fs.copyFileSync(
+    root + "res/drawable-nodpi/rpe11_" + file + ".webp",
+    "public/" + file + ".webp",
+  );
+const packs = {};
+for (const [, key, group] of repo.matchAll(
+  /SampleWorkoutPack\.(\w+) -> listOf\(([\s\S]*?)(?=SampleWorkoutPack\.|for \(\(meta, entries)/g,
+)) {
+  packs[key] = [
+    ...group.matchAll(
+      /Triple\((\d+)L, "([^"]+)", (\d+)L\) to listOf\(([\s\S]+?)(?=Triple\(\d+L|$)/g,
+    ),
+  ].map(([, days, name, minutes, rows]) => ({
+    name,
+    days: +days,
+    minutes: +minutes,
+    ex: [
+      ...rows.matchAll(
+        /Triple\("([^"]+)", MuscleGroup\.(\w+), listOf\(([^)]+)\)/g,
+      ),
+    ].map(([, name, group, list]) => ({
+      name,
+      group,
+      sets: [...list.matchAll(/([\d.]+) to (\d+)/g)].map(([, w, r]) => ({
+        w: +w,
+        r: +r,
+        t: 0,
+        done: true,
+      })),
+    })),
+  }));
+}
+if (
+  Object.keys(options).length !== 10 ||
+  Object.keys(tones).length !== 8 ||
+  Object.keys(packs).length !== 5 ||
+  Object.values(packs).some((g) => !g.length || g.some((x) => !x.ex.length))
+)
+  throw Error("Check native settings");
+fs.writeFileSync("src/effects.json", JSON.stringify({ options, tones, packs }));
