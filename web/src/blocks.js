@@ -9,7 +9,8 @@ import {
   prescribe,
 } from "./core.js";
 import { load } from "./progression.js";
-import { plates, warmup, presets } from "./loading.js";
+import { heavyTarget, label } from "./heavy.js";
+import { barRamp, plates, warmup, presets } from "./loading.js";
 import { at, ordinal } from "./rotation.js";
 import { iso } from "./analytics.js";
 import data from "./programs.json" with { type: "json" };
@@ -467,10 +468,31 @@ export function resolve(d, b, s) {
         .join(" · "),
     };
     if (!groups.has(name)) groups.set(name, { name, sets: [] });
-    for (let i = 0; i < r.sets; i++)
+    const heavy = heavyTarget(d, b, s, r, { rows, phase, role, lifts, link });
+    const choice =
+      heavy &&
+      b.adjustments
+        .slice()
+        .reverse()
+        .find((a) => a.heavy?.token === s.token && a.heavy.order === r.order)
+        ?.heavy.accepted;
+    for (let i = 0; i < r.sets; i++) {
+      const target = { ...rx };
+      if (heavy && choice !== false) {
+        target.detail = heavy.reason + " · " + label(heavy);
+        if (choice ?? b.adaptive === "Automatic")
+          target.plannedKg = heavy.loads[i];
+        else {
+          target.suggestion = heavy.loads[i];
+          target.offerReps = heavy.reps;
+        }
+      }
       groups
         .get(name)
-        .sets.push(prescribe({ w: a.w, r: a.r, t: rx.role, rx: { ...rx } }));
+        .sets.push(
+          prescribe({ w: target.plannedKg, r: a.r, t: rx.role, rx: target }),
+        );
+    }
   }
   for (const x of groups.values()) {
     const first = x.sets[0];
@@ -482,18 +504,7 @@ export function resolve(d, b, s) {
       continue;
     const test = first.rx.test;
     let ramp = test
-      ? [
-          [d.bar, 8],
-          [0.31, 5],
-          [0.46, 3],
-          [0.615, 2],
-          [0.77, 1],
-          [0.923, 1],
-        ]
-          .map(([v, r], i) => ({ w: nearest(d, i ? v * first.w : v), r, t: 1 }))
-          .filter(
-            (v, i, a) => v.w < first.w && a.findIndex((y) => y.w === v.w) === i,
-          )
+      ? barRamp(d, first.w, true)
       : warmup(d, x, d.warm?.[x.name] || presets.Standard, true);
     if (!ramp.length && !test) ramp = warmup(d, x, presets.Standard, true);
     x.sets.unshift(
@@ -561,6 +572,7 @@ export function validateBlock(b) {
   b.lockedLifts ??= [];
   b.adjustments ??= [];
   b.reviewed ??= [];
+  for (const a of b.adjustments) if (a.heavy) a.heavy.accepted ??= true;
   for (const plan of [b.plan, ...b.previous]) {
     checkDates(plan.slots);
     plan.goals ??= {};
@@ -691,7 +703,7 @@ export function reset(d, b, today) {
     adaptive: "Assisted",
     lockedLifts: [],
     adjustments: [
-      ...b.adjustments,
+      ...b.adjustments.filter((a) => !a.heavy),
       ...Object.entries(b.initial)
         .filter(([k, m]) => m.value !== b.plan.maxes[k]?.value)
         .map(([base, m]) => ({
@@ -919,6 +931,18 @@ export function adjusted(d, b, maxes, from, targets = b.plan.goals) {
 }
 export function adjust(d, b, a, today) {
   const m = b.plan.maxes[a.base];
+  if (a.heavy) {
+    const s = b.plan.slots.find((s) => s.token === a.heavy.token);
+    check(
+      s &&
+        s.date >= today &&
+        !protectedDay(d, b, s) &&
+        !b.lockedLifts.includes(a.base),
+      "Session changed or locked",
+    );
+    b.adjustments.push(copy(a));
+    return;
+  }
   check(
     m.value === a.before &&
       m.unit === a.unit &&
@@ -1136,6 +1160,39 @@ export function review(d, b, w, today) {
   if (b.adaptive === "Fixed") return [];
   for (const [base, m] of Object.entries(b.plan.maxes)) {
     if (b.lockedLifts.includes(base)) continue;
+    let step;
+    for (const s of b.plan.slots.filter(
+      (v) => v.date >= from && !protectedDay(d, b, v),
+    )) {
+      for (const r of rows(b, s).filter((y) => y.base === base)) {
+        const heavy = heavyTarget(d, b, s, r, {
+          rows,
+          phase,
+          role,
+          lifts,
+          link,
+        });
+        if (heavy?.evidence === w.id)
+          step = {
+            base,
+            before: m.value,
+            after: m.value,
+            unit: m.unit,
+            date: from,
+            heavy,
+            evidence: [w.id],
+            reason: heavy.reason,
+            changes: [s.date + " · " + label(heavy)],
+            blockId: b.id,
+            applied: b.adaptive === "Automatic",
+          };
+      }
+      if (step) break;
+    }
+    if (step) {
+      if (step.applied) adjust(d, b, step, today);
+      changes.push(step);
+    }
     const first = signal(d, b, current, w, base);
     if (!first?.delta) continue;
     const evidence = [w.id];
@@ -1151,7 +1208,7 @@ export function review(d, b, w, today) {
         !previous ||
         previous.key !== first.key ||
         previous.delta >= 0 ||
-        b.adjustments.some((a) => a.evidence?.includes(previous.id))
+        b.adjustments.some((a) => !a.heavy && a.evidence?.includes(previous.id))
       )
         continue;
       evidence.push(previous.id);

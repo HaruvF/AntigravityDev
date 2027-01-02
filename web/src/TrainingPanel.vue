@@ -616,8 +616,7 @@ defineExpose({ open, inspect, offer, download });
         <template v-if="page === 'library'">
           <div v-for="p in B.library(category)" class="line spread">
             <button class="bare" @click="begin(p, true)">
-              <b>{{ p.rows[0].session }}</b
-              ><small
+              <b>{{ p.rows[0].session }}</b><small
                 >{{ new Set(p.rows.map((r) => r.key)).size }} exercises ·
                 {{ p.rows.reduce((n, r) => n + r.sets, 0) }} sets</small
               ><small>{{
@@ -828,11 +827,26 @@ defineExpose({ open, inspect, offer, download });
           <details v-if="block.adjustments.length">
             <summary>Adjustment history</summary>
             <div class="line" v-for="a in block.adjustments">
-              {{ a.date }} · {{ a.base }} · {{ a.before }} → {{ a.after }}
-              {{ a.unit }}<small>{{ a.reason }}</small>
+              {{ a.date }} · {{ a.base }} ·
+              {{
+                a.heavy
+                  ? a.changes?.[0]
+                  : a.before + " → " + a.after + " " + a.unit
+              }}<small>{{ a.reason }}</small>
               <button
                 class="sub"
-                v-if="block.plan.maxes[a.base]?.value === a.after"
+                v-if="
+                  block.plan.maxes[a.base]?.value === a.after &&
+                  (!a.heavy ||
+                    (a.heavy.accepted &&
+                      block.adjustments
+                        .filter(
+                          (x) =>
+                            x.heavy?.token === a.heavy.token &&
+                            x.heavy.order === a.heavy.order,
+                        )
+                        .at(-1) === a))
+                "
                 @click="
                   act(() =>
                     B.adjust(
@@ -842,6 +856,9 @@ defineExpose({ open, inspect, offer, download });
                         ...a,
                         before: a.after,
                         after: a.before,
+                        heavy: a.heavy
+                          ? { ...a.heavy, accepted: false }
+                          : undefined,
                         reason: 'Undo · ' + a.reason,
                         date: today,
                       },

@@ -294,3 +294,64 @@ test("offline follow-ups use the last lift and never create workouts", () => {
   assert.equal(ask("Check my protein").advice[1], "Protein · 160 g per day");
   assert.ok(!d.active);
 });
+test("existing Powerbuilding bench targets follow each performed triple, with consent and undo", () => {
+  const { d, b } = setup(B.program("powerbuilding"), "Automatic");
+  const sets = (i) =>
+    B.resolve(d, b, b.plan.slots[i])
+      .ex.find((v) => v.name === B.lifts.bench)
+      .sets.filter((s) => !(s.t & 1));
+  function log(i, weights, reps) {
+    const w = {
+      name: "Heavy",
+      id: B.link(b, b.plan.slots[i]),
+      start: i,
+      end: i + 1,
+      ex: [
+        {
+          name: B.lifts.bench,
+          sets: sets(i).map((s, k) => ({
+            ...s,
+            w: weights[k],
+            r: reps[k],
+            done: true,
+          })),
+        },
+      ],
+    };
+    d.history.unshift(w);
+    return w;
+  }
+  const w = log(1, [80, 90, 92.5], [5, 3, 4]);
+  assert.deepEqual(
+    sets(9).map((v) => v.w),
+    [92.5, 92.5, 92.5],
+  );
+  b.adaptive = "Fixed";
+  assert.equal(sets(9)[0].w, 82.5);
+  b.adaptive = "Assisted";
+  assert.equal(sets(9)[0].rx.suggestion, 92.5);
+  b.adaptive = "Automatic";
+  const [change] = B.review(d, b, w, today);
+  assert.ok(change.applied);
+  const snapshot = restore(JSON.parse(backup(d)));
+  assert.equal(snapshot.blocks[0].adjustments[0].heavy.loads[0], 92.5);
+  log(9, [92.5, 90, 90], [3, 3, 3]);
+  assert.deepEqual(
+    sets(17).map((v) => v.w),
+    [92.5, 90, 90],
+  );
+  assert.equal(sets(5)[0].w, b.plan.slots[5].weights[sets(5)[0].rx.order]);
+});
+test("live replacement retains training instructions and drops source effort", async () => {
+  const { replacePending } = await import("../src/session.js");
+  const { d, b, s } = setup();
+  const x = B.resolve(d, b, s).ex[0],
+    item = { name: "Hack Squat", sets: [{ w: 60, r: 10, t: 2 }] };
+  assert.ok(replacePending({ ex: [x] }, x, item, true));
+  assert.equal(item.sets[0].rx.targetRir, "3-4");
+  assert.equal(item.sets[0].r, 3);
+  assert.equal(item.sets[0].w, 60);
+  assert.ok(!item.sets[0].rx.text.includes("Brace"));
+  assert.equal(item.sets[0].rx.seconds, 300);
+  assert.equal(item.sets[0].rpe, undefined);
+});

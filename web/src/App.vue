@@ -950,6 +950,7 @@ function setOffer(x, s) {
     ) {
       v.w = v.rx.suggestion;
       v.r = v.targetReps = v.rx.offerReps;
+      v.rx.plannedKg = v.w;
       v.rx.suggestion = null;
     }
 }
@@ -976,6 +977,15 @@ function attempt(x) {
   x.expanded = true;
   x.manualOpen = true;
 }
+function dismissChange(a) {
+  if (a.heavy && block.value?.id === a.blockId)
+    block.value.adjustments.push({
+      ...copy(a),
+      heavy: { ...a.heavy, accepted: false },
+      reason: "Dismissed · " + a.reason,
+    });
+  a.dismissed = true;
+}
 function approve(a) {
   try {
     const b = block.value;
@@ -991,6 +1001,7 @@ function approve(a) {
             ...a,
             before: a.after,
             after: a.before,
+            heavy: a.heavy ? { ...a.heavy, accepted: false } : undefined,
             reason: "Undo · " + a.reason,
           }
         : a,
@@ -1088,6 +1099,7 @@ const proposed = computed(() => {
       warm.value,
       back.value,
       drop.value,
+      d.value,
     );
   } catch {
     return [];
@@ -1178,7 +1190,36 @@ function suspicious(x, s, i) {
       (prev?.w > 0 && s.w - prev.w > 100 && !/assist/i.test(x.name)))
   );
 }
+const changedWeight = ref();
+function remainingTargets(x) {
+  const s = changedWeight.value,
+    i = x.sets.indexOf(s);
+  if (i < 0 || s.done || s.t & 95 || !(s.w > 0 && s.w <= 500)) return [];
+  return x.sets
+    .slice(i + 1)
+    .filter(
+      (v) =>
+        !v.done &&
+        !(v.t & 95) &&
+        !v.manualTarget &&
+        v.w !== s.w &&
+        (s.rx
+          ? s.rx.order === v.rx?.order &&
+            s.rx.plannedKg === v.rx.plannedKg &&
+            v.rx.plannedKg === v.w &&
+            !v.rx.test
+          : !v.rx),
+    );
+}
+function propagate(x) {
+  for (const v of remainingTargets(x)) {
+    v.w = changedWeight.value.w;
+    v.manualTarget = true;
+  }
+  changedWeight.value = null;
+}
 function update(s, k, v) {
+  if (k === "w") changedWeight.value = s;
   warning.value = null;
   s.t &= ~128;
   s.manualTarget = true;
@@ -1188,6 +1229,7 @@ function update(s, k, v) {
   }
   s[k] = k === "w" ? load(v) : Math.trunc(+v);
 }
+const canVibrate = !!navigator.vibrate;
 const canWake = !!navigator.wakeLock;
 let wake,
   requesting = false;
@@ -1396,6 +1438,19 @@ function resume(w) {
   refreshRecords(d.value);
   go("Train");
 }
+function pulse(kind) {
+  if (!navigator.vibrate || d.value.haptics === "Off") return;
+  const tick = d.value.haptics === "Light" ? 10 : 22;
+  navigator.vibrate(
+    kind === "record"
+      ? [tick, 65, tick * 2]
+      : kind === "finish"
+        ? tick * 2
+        : kind === "undo"
+          ? tick / 2
+          : tick,
+  );
+}
 function complete(x, s, i, keep = false) {
   if (!keep && suspicious(x, s, i)) {
     warning.value = s;
@@ -1429,6 +1484,7 @@ function complete(x, s, i, keep = false) {
     x.manualOpen = false;
   }
   if (s.done) {
+    pulse("undo");
     s.done = false;
     delete s.completedAt;
     rateActive();
@@ -1447,6 +1503,7 @@ function complete(x, s, i, keep = false) {
   s.completedAt = Date.now();
   s.pr = [];
   rateActive();
+  pulse(s.pr.length ? "record" : "set");
   cue(s.pr.length ? "pr" : x.sets.every((v) => v.done) ? "complete" : "set");
 
   if (s.pr.length || x.sets.every((v) => v.done))
@@ -1504,6 +1561,7 @@ function commit(mode) {
   if (w.source && w.nextNote?.trim())
     d.value.nextNotes = { ...d.value.nextNotes, [w.source]: w.nextNote.trim() };
   if (d.value.history[0]) delete d.value.history[0].resumeRows;
+  pulse("finish");
   d.value.history.unshift(result);
   if (block.value && w.id.startsWith("block:")) {
     try {
@@ -1795,6 +1853,12 @@ const {
   stop: stopDrag,
   ignoreClick,
 } = useExerciseOrder(workout, finished);
+watch(
+  () => drag.value?.to,
+  (to) => {
+    if (to != null) pulse("undo");
+  },
+);
 const accentStyle = computed(() =>
   theme.value === "Cyberpunk" ? cyberPalette(d.value.cyberAccent) : {},
 );
@@ -2158,6 +2222,16 @@ watch(page, () => window.scrollTo(0, 0));
               type="checkbox"
               v-model="d.keepAwake"
           /></label>
+          <label v-if="canVibrate"
+            >Workout haptics<select
+              :value="d.haptics || 'Standard'"
+              @change="d.haptics = $event.target.value"
+            >
+              <option>Off</option>
+              <option>Light</option>
+              <option>Standard</option>
+            </select></label
+          >
           <label>Sound<input type="checkbox" v-model="d.sound" /></label>
           <label
             >Rest notifications<button class="chip" @click="alerts">
@@ -2429,11 +2503,17 @@ watch(page, () => window.scrollTo(0, 0));
           class="box"
           v-for="a in summary.changes?.filter((v) => !v.dismissed)"
         >
-          <b
+          <b v-if="a.heavy"
+            >Next heavy {{ a.base }} ·
+            {{ a.heavy.loads.map(show).join(" / ") }} × {{ a.heavy.reps }}</b
+          >
+          <b v-else
             >{{ a.base }} · {{ +a.before.toFixed(2) }} →
             {{ +a.after.toFixed(2) }} {{ a.unit }}</b
           >
-          <small>{{ a.applied ? "Training max updated" : a.reason }}</small>
+          <small>{{
+            a.applied && !a.heavy ? "Training max updated" : a.reason
+          }}</small>
           <details>
             <summary>{{ a.changes.length }} future targets</summary>
             <small v-for="v in a.changes">{{ v }}</small>
@@ -2441,7 +2521,9 @@ watch(page, () => window.scrollTo(0, 0));
           <button class="sub" @click="approve(a)">
             {{ a.applied ? "Undo" : "Apply" }}
           </button>
-          <button class="sub" @click="a.dismissed = true">Dismiss</button>
+          <button class="sub" @click="dismissChange(a)" v-if="!a.applied">
+            Dismiss
+          </button>
         </section>
         <details>
           <summary>Exercise breakdown</summary>
@@ -2449,6 +2531,7 @@ watch(page, () => window.scrollTo(0, 0));
           <section class="box" v-for="x of summary.ex">
             <b>{{ x.name }}</b>
             <p v-if="x.notes">{{ x.notes }}</p>
+
             <div class="spread line" v-for="s of x.sets">
               <span
                 >{{
@@ -2667,6 +2750,13 @@ watch(page, () => window.scrollTo(0, 0));
               Cue · {{ d.cues[x.name] }}
             </button>
             <p v-if="x.notes">{{ x.notes }}</p>
+            <button
+              v-if="active && remainingTargets(x).length"
+              class="sub"
+              @click="propagate(x)"
+            >
+              Apply {{ show(changedWeight.w) }} to remaining sets
+            </button>
             <template v-if="active && x.sets.some((s) => s.rx)">
               <small
                 v-for="s in x.sets.filter(
@@ -2676,12 +2766,41 @@ watch(page, () => window.scrollTo(0, 0));
                     g.findIndex((v) => v.rx?.order === s.rx.order) === i,
                 )"
                 >{{ s.rx.text }}
+                <details
+                  v-if="
+                    s.rx.detail ||
+                    (s.rx.originalKg != null &&
+                      s.rx.originalKg !== s.rx.plannedKg)
+                  "
+                >
+                  <summary>
+                    {{ s.rx.suggestion ? "Suggested" : "Adjusted" }} ·
+                    {{ show(s.rx.suggestion || s.rx.plannedKg) }}
+                  </summary>
+                  Original {{ show(s.rx.originalKg ?? s.rx.plannedKg) }} ·
+                  {{ s.rx.detail }}
+                </details>
                 <button
                   v-if="s.rx.suggestion && !s.done && !s.manualTarget"
                   class="sub"
                   @click="setOffer(x, s)"
                 >
-                  Use {{ show(s.rx.suggestion) }} × {{ s.rx.offerReps }}
+                  Use
+                  {{
+                    s.rx.detail
+                      ? x.sets
+                          .filter(
+                            (v) =>
+                              !v.done &&
+                              !v.manualTarget &&
+                              v.rx?.order === s.rx.order &&
+                              v.rx.suggestion,
+                          )
+                          .map((v) => show(v.rx.suggestion))
+                          .join(" / ")
+                      : show(s.rx.suggestion)
+                  }}
+                  × {{ s.rx.offerReps }}
                 </button>
               </small>
               <template v-for="a in [B.attemptAdvice(d, x)]"

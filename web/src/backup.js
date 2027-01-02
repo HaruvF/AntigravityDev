@@ -298,6 +298,8 @@ export function restore(raw) {
   }
   const tid = (n) => "android-" + n;
   const views = raw.personal?.training_views;
+  if (["Light", "Standard", "Off"].includes(views?.haptics))
+    d.haptics = views.haptics;
   if (views?.rotation) {
     d.rotation = JSON.parse(views.rotation);
     for (const c of d.rotation.rules)

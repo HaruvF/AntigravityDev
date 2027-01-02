@@ -49,23 +49,35 @@ export const initial = (plans) => ({
   notify: false,
 });
 export const set = (w = 0, r = 5, t = 0) => ({ w, r, t });
-export function plan(top, reps, bar, step, warm, back, drop = 15) {
+import { barRamp } from "./loading.js";
+export function plan(
+  top,
+  reps,
+  bar,
+  step,
+  warm,
+  back,
+  drop = 15,
+  gear = { bar, step },
+) {
   if (!warm) return Array.from({ length: 3 }, () => set(top, reps));
-  const ramp = [bar || top * 0.2, top * 0.4, top * 0.6, top * 0.8]
-    .map((w, i) =>
-      set(
-        i === 0 && bar ? bar : round(Math.round(w / step) * step),
-        i < 2 ? 8 : 5,
-        1,
-      ),
-    )
-    .filter(
-      (s, i, a) =>
-        s.w > 0 &&
-        s.w >= bar &&
-        s.w < top &&
-        a.findIndex((v) => v.w === s.w) === i,
-    );
+  const ramp = bar
+    ? barRamp(gear, top).map((v) => set(v.w, v.r, 1))
+    : [bar || top * 0.2, top * 0.4, top * 0.6, top * 0.8]
+        .map((w, i) =>
+          set(
+            i === 0 && bar ? bar : round(Math.round(w / step) * step),
+            i < 2 ? 8 : 5,
+            1,
+          ),
+        )
+        .filter(
+          (s, i, a) =>
+            s.w > 0 &&
+            s.w >= bar &&
+            s.w < top &&
+            a.findIndex((v) => v.w === s.w) === i,
+        );
   if (!ramp.length || (back && round((top * (100 - drop)) / 100) < bar))
     throw Error("Choose a heavier top weight or turn off warmups.");
   return [

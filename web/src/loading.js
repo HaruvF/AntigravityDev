@@ -80,6 +80,33 @@ export const presets = {
   Extended: "12x8,30x6,46x5,60x3,73x2,84x1,91x1",
 };
 export const generated = (s) => !s.done && (s.t & 129) === 129;
+export function barRamp(d, target, test = false) {
+  if (!Number.isFinite(target) || target > 3000 || target <= d.bar) return [];
+  const weights = [d.bar, 40, 60];
+  for (let k = 80; k <= target - 20; k += 20) weights.push(k);
+  if (target >= 90) {
+    if (target < 100 && !test) weights.push(75);
+    weights.push(target - (test || target >= 110 ? 10 : 7.5));
+  }
+  return [
+    ...new Set(
+      weights
+        .filter((v) => v >= d.bar && v < target)
+        .map((v) => plates(d, v, [], true)?.total),
+    ),
+  ]
+    .filter(
+      (v) =>
+        v >= d.bar &&
+        v < target - 0.001 &&
+        (!test || v <= target - 5 || v === d.bar),
+    )
+    .sort((a, b) => a - b)
+    .map((w, i) => {
+      const r = [8, 5, 3, 2][i] || 1;
+      return { w, r, t: 129, done: false, targetReps: r, manualTarget: true };
+    });
+}
 export function warmup(d, x, spec, bar) {
   const target = x.sets.find((s) => !s.done && !(s.t & 1))?.w;
   if (
@@ -120,6 +147,14 @@ export function warmup(d, x, spec, bar) {
       });
     }
   }
+  if (bar && !floor && spec === presets.Standard) return barRamp(d, target);
+  if (bar && rows.length)
+    return [
+      ...barRamp(d, target)
+        .filter((v) => v.w <= 60 && v.w > floor)
+        .map((v) => rows.find((y) => y.w === v.w) || v),
+      ...rows.filter((v) => v.w > 60).sort((a, b) => a.w - b.w),
+    ];
   return rows.sort((a, b) => a.w - b.w);
 }
 export function applyWarmup(x, rows) {

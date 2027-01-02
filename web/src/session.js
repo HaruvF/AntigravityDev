@@ -93,6 +93,42 @@ export function replacePending(workout, focus, item, active) {
   if (active && done.length === focus.sets.length) return false;
   item.link = focus.link;
   if (active) {
+    const pending = focus.sets.filter(
+      (s) => !s.done && !(s.rx && s.t & 128 && s.t & 1),
+    );
+    if (pending.some((s) => s.rx)) {
+      item.notes = focus.notes;
+      item.sets = pending.map((s, i) => {
+        if (!s.rx) return item.sets[i] || { w: 0, r: s.r, t: s.t & 95 };
+        const w = item.sets[i]?.w || 0,
+          r = s.rx.plannedReps;
+        const text = s.rx.text
+          .split(" · ")
+          .filter((t, i) => !i || / reps$| RIR$|^Rest |^Pump$|^Deload$/.test(t))
+          .join(" · ");
+        return {
+          w,
+          r,
+          t: s.t & 95,
+          targetReps: r,
+          restOverride: s.restOverride,
+          manualTarget: false,
+          rx: {
+            order: s.rx.order,
+            variation: item.name,
+            plannedKg: w,
+            originalKg: w,
+            plannedReps: r,
+            text,
+            role: s.t & 95,
+            targetRir: s.rx.targetRir,
+            stage: s.rx.stage,
+            seconds: s.rx.seconds,
+            deload: s.rx.deload,
+          },
+        };
+      });
+    }
     item.original =
       focus.original ||
       JSON.parse(JSON.stringify({ ...focus, notes: focus.programNotes || "" }));

@@ -15,7 +15,7 @@ import { healthReader } from "../src/health.js";
 test("warmup and backoff weights", () => {
   assert.deepEqual(
     plan(100, 5, 20, 2.5, true, true).map((s) => s.w),
-    [20, 40, 60, 80, 100, 85, 85],
+    [20, 40, 60, 80, 92.5, 100, 85, 85],
   );
   assert.deepEqual(plan(100, 5, 20, 2.5, true, false).slice(-3), [
     set(100),
