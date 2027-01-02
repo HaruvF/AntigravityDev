@@ -14,7 +14,7 @@ fun WorkoutEntity.programmed()=exchangeId?.startsWith("block:")==true
 @Serializable data class BlockTarget(val order:String,val text:String,val seconds:Int?,val deload:Boolean,
     val plannedKg:Double,val plannedReps:Int,val role:Int,val suggestion:Double?=null,
     val originalKg:Double?=null,val stage:Int?=null,val targetRir:String="",val variation:String="",
-    val percent:Double?=null,val reference:Double?=null,val offerReps:Int?=null,val test:Boolean=false,val stepKg:Double?=null,val startKg:Double?=null){
+    val percent:Double?=null,val reference:Double?=null,val offerReps:Int?=null,val test:Boolean=false,val stepKg:Double?=null,val startKg:Double?=null,val edited:Boolean=false,val detail:String=""){
     fun encode()=Json.encodeToString(this)
 }
 fun ExerciseSetEntity.targetInfo()=blockTarget?.let{raw->
@@ -126,11 +126,19 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
             if(slot.finish.isEmpty())null else plan.maxes[r.base]?.let{it.step/it.factor},
             if(slot.finish.isEmpty())null else initial[r.base]?.let{it.value/it.factor}).encode()
         val actualReps=if(pending)prior.second else reps
-        List(r.sets){
+        val step=heavyTarget(slot,r,newest,e)
+        val choice=step?.let{t->adjustments.lastOrNull{it.heavy?.token==slot.token && it.heavy.order==r.order}?.heavy?.accepted}
+        val use=choice?: (adaptive=="Automatic")
+        List(r.sets){i->
+            val next=step?.loads?.get(i)
+            val actual=if(use && next!=null)next else prescribed
+            val info=if(step==null || choice==false)target else Json.decodeFromString<BlockTarget>(target).copy(
+                plannedKg=actual,suggestion=if(use)null else next,
+                detail=step.reason+" · "+step.label()).encode()
             val n=(counts[r.key]?:0)+1
             counts[r.key]=n
             ExerciseSetEntity(workoutId=0,exerciseName=r.key,muscleGroup=groups[r.key]?:extraLifts[r.key]?:"FULL_BODY",
-                setNumber=n,reps=actualReps,targetReps=actualReps,weightKg=prescribed,blockTarget=target,exerciseOrder=names.getOrPut(r.key){names.size},
+                setNumber=n,reps=actualReps,targetReps=actualReps,weightKg=actual,blockTarget=info,exerciseOrder=names.getOrPut(r.key){names.size},
                 manualTarget=true,tags=r.tags)
         }
     }
@@ -152,8 +160,7 @@ fun Block.prescribe(slot:Slot,history:List<WorkoutWithSets>,e:Equipment,groups:M
 private fun testRamp(work:List<ExerciseSetEntity>,e:Equipment):List<ExerciseSetEntity>{
     val first=work.first()
     if(first.targetInfo()?.test!=true || first.weightKg<=e.barKg)return work
-    val warm=listOf(e.barKg to 8,first.weightKg*.31 to 5,first.weightKg*.46 to 3,first.weightKg*.615 to 2,first.weightKg*.77 to 1,first.weightKg*.923 to 1)
-        .map{LiftingMath.load(it.first,e).total to it.second}.distinctBy{it.first}.filter{it.first<first.weightKg}
+    val warm=TrainingTools.barRamp(first.weightKg,e,true)
         .mapIndexed{i,(kg,n)->first.copy(setNumber=i+1,tags=1,weightKg=kg,reps=n,targetReps=n,
             blockTarget=BlockTarget("warm$i","Warmup · $n reps",90,false,kg,n,1).encode())}
     return warm+work.map{it.copy(setNumber=it.setNumber+warm.size)}

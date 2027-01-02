@@ -516,7 +516,7 @@ class IronLogViewModel(
                     val protected=dao.linkedDays().toSet()+old.protectedLinks(dao.manualDates())
                     val e=dao.equipment().first()?:com.antigravity.ironlog.data.local.Equipment()
                     val updated=when {
-                        !commit->old.copy(adjustments=old.adjustments+a.copy(after=a.before,reason="Dismissed · "+a.reason,changes=emptyList()))
+                        !commit->old.copy(adjustments=old.adjustments+a.copy(heavy=a.heavy?.copy(accepted=false),after=a.before,reason="Dismissed · "+a.reason,changes=emptyList()))
                         review.applied->old.revert(a,maxOf(LocalDate.now().toString(),a.date),protected,e)
                         else->old.applyAdjustment(a,protected,e)
                     }
@@ -992,6 +992,7 @@ class IronLogViewModel(
                 runCatching { archive.roll(getApplication<android.app.Application>().getDir("backups", 0)) }
                     .onFailure { _snackbarMessages.emit("Workout saved. Local backup failed.") }
             }
+            workoutPulse("finish")
             val reviews=try { reviewBlock(finishedSnapshot) } catch(ex:Exception){
                 if(ex is kotlinx.coroutines.CancellationException)throw ex
                 _snackbarMessages.emit("Workout saved · review future loads in Calendar")
@@ -1046,6 +1047,7 @@ class IronLogViewModel(
             nextNotes.edit().putString(id.toString(), pendingNote.ifEmpty { null }).apply()
         }
         val source = workoutTemplates.value.firstOrNull { it.template.id == finished.workout.sourceTemplateId }
+        if (finished.workout.programmed()) return
         if ((!current.wasFromTemplate && finished.sets.isNotEmpty()) ||
             (source != null && WorkoutPlans.changed(finished, source))) {
             _pendingSaveAsTemplateWorkout.value = finished
@@ -1182,7 +1184,7 @@ class IronLogViewModel(
         viewModelScope.launch {
             val saved = gym.complete(set.id, newCompleted) ?: return@launch
             if (newCompleted && !saved.isPr) com.antigravity.ironlog.util.ThemeSoundEngine.play(com.antigravity.ironlog.util.SoundCue.SET_CHECK)
-            if (saved.isPr) vibrateRestFinished(longArrayOf(0, 45, 50, 80, 60, 170))
+            workoutPulse(if(!newCompleted)"undo" else if(saved.isPr)"record" else "set")
             if (newCompleted && preferences.value.autoStartRestTimer &&
                 (setRest.getInt("${set.workoutId}:${set.id}",0) in 5..600 ||
                 com.antigravity.ironlog.util.LiftingMath.restAfter(saved, activeWorkout.value?.sets.orEmpty()))) {
@@ -1423,6 +1425,19 @@ class IronLogViewModel(
 
     fun notifyMessage(message: String) {
         _snackbarMessages.tryEmit(message)
+    }
+
+    private fun workoutPulse(event:String) {
+        val context=getApplication<Application>()
+        val setting=context.getSharedPreferences("training_views",0).getString("haptics","Standard")
+        if(setting=="Off" || android.provider.Settings.System.getInt(context.contentResolver,android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED,1)==0)return
+        val tick=if(setting=="Light")10L else 22L
+        vibrateRestFinished(when(event){
+            "record" -> longArrayOf(0,tick,65,tick*2)
+            "finish" -> longArrayOf(0,tick*2)
+            "undo" -> longArrayOf(0,tick/2)
+            else -> longArrayOf(0,tick)
+        })
     }
 
     private fun vibrateRestFinished(pattern: LongArray = longArrayOf(0, 180, 100, 180)) {

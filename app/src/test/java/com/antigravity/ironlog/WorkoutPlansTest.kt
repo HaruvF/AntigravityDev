@@ -48,9 +48,9 @@ class WorkoutPlansTest {
     @Test fun warmupTemplateRoundTripAndLegacyPlans() {
         val ramp = com.antigravity.ironlog.util.LiftingMath.warmups(100.0, com.antigravity.ironlog.data.local.Equipment())
         val plans = TemplateDefaultsHelper.buildDefaultDraft("Bench Press", MuscleGroup.CHEST, true, 100.0, ramp).setPlans
-        assertEquals(7, plans.size)
-        assertTrue(plans.take(4).all { it.isWarmup })
-        assertEquals(List(3) { TemplateSetPlan(5, 100.0) }, plans.drop(4))
+        assertEquals(8, plans.size)
+        assertTrue(plans.take(5).all { it.isWarmup })
+        assertEquals(List(3) { TemplateSetPlan(5, 100.0) }, plans.drop(5))
         assertEquals(plans, TemplateDefaultsHelper.decodeSetPlans(TemplateDefaultsHelper.encodeSetPlans(plans), 3, 10, 0.0))
         assertEquals(targets, TemplateDefaultsHelper.decodeSetPlans("8:45.359237;5:60.0", 3, 10, 0.0))
     }

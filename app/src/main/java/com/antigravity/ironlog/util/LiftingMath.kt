@@ -97,12 +97,9 @@ object LiftingMath {
 
     fun warmups(target: Double, prefs: Equipment, barbell: Boolean = true): List<Pair<Double, Int>> {
         if (!target.isFinite() || target <= 0) return emptyList()
-        return listOf(0.2 to 12, 0.4 to 8, 0.6 to 5, 0.8 to 5).mapIndexed { i, (fraction, reps) ->
-            val weight = when {
-                barbell && i == 0 -> prefs.barKg
-                barbell -> load(target * fraction, prefs).total
-                else -> kotlin.math.round(target * fraction / prefs.incrementKg) * prefs.incrementKg
-            }
+        if(barbell)return TrainingTools.barRamp(target,prefs)
+        return listOf(0.2 to 12, 0.4 to 8, 0.6 to 5, 0.8 to 5).map { (fraction, reps) ->
+            val weight = kotlin.math.round(target * fraction / prefs.incrementKg) * prefs.incrementKg
             weight to reps
         }.distinctBy { it.first }.filter { it.first > 0 && it.first < target - 0.001 }
     }

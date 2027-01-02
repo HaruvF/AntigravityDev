@@ -69,10 +69,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -388,7 +386,6 @@ private fun HellfireSkullRushOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
     var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
@@ -399,8 +396,6 @@ private fun HellfireSkullRushOverlay(
         val totalDuration = 1.25f
         val rng = Random(event.id)
         var lastNanos = 0L
-        var peakHapticFired = false
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
         while (elapsedSec < totalDuration) {
             withFrameNanos { frameNanos ->
@@ -439,10 +434,6 @@ private fun HellfireSkullRushOverlay(
                     // 420ms Climax explosion: 48 fiery embers blasting radially outward!
                     if (tMs >= 420f && !burstSpawned) {
                         burstSpawned = true
-                        if (!peakHapticFired) {
-                            peakHapticFired = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
                         repeat(48) { idx ->
                             val ang = (rng.nextDouble() * 2.0 * PI).toFloat()
                             val spd = 480f + rng.nextFloat() * 1350f
@@ -740,7 +731,6 @@ private fun IronCrushOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
     var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
@@ -770,7 +760,6 @@ private fun IronCrushOverlay(
                     // Impact at 180ms: 85 hot metal sparks, rock chunks & dust plumes!
                     if (tMs >= 180f && !impactFired) {
                         impactFired = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         repeat(85) { idx ->
                             val ang = (rng.nextDouble() * 2.0 * PI).toFloat()
                             val spd = 340f + rng.nextFloat() * 1400f
@@ -808,7 +797,6 @@ private fun IronCrushOverlay(
                     // Dissolve shatter at 620ms into falling iron fragments
                     if (tMs >= 620f && !shatterFired) {
                         shatterFired = true
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         repeat(36) {
                             particles.add(
                                 FxParticle(
@@ -962,7 +950,6 @@ private fun ScreenIgnitionOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
     var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
@@ -973,7 +960,6 @@ private fun ScreenIgnitionOverlay(
         val total = 1.28f
         val rng = Random(event.id)
         var lastNanos = 0L
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
         while (elapsedSec < total) {
             withFrameNanos { frameNanos ->
@@ -1218,14 +1204,12 @@ private fun CyberpunkMeltdownOverlay(
 ) {
     val pulseMain = MaterialTheme.colorScheme.primary
     val pulseLight = MaterialTheme.colorScheme.secondary
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(event.id) {
         val total = 1.28f
         var lastNanos = 0L
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         while (elapsedSec < total) {
             withFrameNanos { frameNanos ->
                 if (lastNanos == 0L) {
@@ -1430,7 +1414,6 @@ private fun SonicDetonationOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
     var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
@@ -1464,7 +1447,6 @@ private fun SonicDetonationOverlay(
                 } else {
                     if (!detonated && w > 0f && h > 0f) {
                         detonated = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         repeat(72) { idx ->
                             val ang = (rng.nextDouble() * 2.0 * PI).toFloat()
                             val spd = 650f + rng.nextFloat() * 1750f
@@ -1661,7 +1643,6 @@ private fun PinkSupernovaOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
     var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
     val particles = remember(event.id) { mutableListOf<FxParticle>() }
@@ -1671,7 +1652,6 @@ private fun PinkSupernovaOverlay(
         val total = 1.38f
         val rng = Random(event.id)
         var lastNanos = 0L
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
         while (elapsedSec < total) {
             withFrameNanos { frameNanos ->
@@ -1949,7 +1929,6 @@ private fun AnimeCheerOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
     var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
@@ -1961,7 +1940,6 @@ private fun AnimeCheerOverlay(
         val totalDuration = 1.20f
         val rng = Random(event.id)
         var lastNanos = 0L
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
         while (elapsedSec < totalDuration) {
             withFrameNanos { frameNanos ->
@@ -2508,7 +2486,6 @@ private fun BlastDoorContainmentOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
     var canvasSize by remember(event.id) { mutableStateOf(Size.Zero) }
@@ -2537,7 +2514,6 @@ private fun BlastDoorContainmentOverlay(
                     // 250ms: Doors slam shut! Emit pressurized white steam plumes from top, bottom & center seam!
                     if (tMs >= 250f && !lockedFired) {
                         lockedFired = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         repeat(54) { idx ->
                             val seamY = when (idx % 3) {
                                 0 -> h * (0.05f + rng.nextFloat() * 0.22f)
@@ -2774,7 +2750,6 @@ private fun GamifiedOverdriveOverlay(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalRpeThemeTokens.current
-    val haptic = LocalHapticFeedback.current
     var visible by remember(event.id) { mutableStateOf(false) }
     val fillProgress = remember(event.id) { Animatable(0f) }
     val whiteFlash = remember(event.id) { Animatable(0f) }
@@ -2785,10 +2760,8 @@ private fun GamifiedOverdriveOverlay(
         fillProgress.snapTo(0f)
         whiteFlash.snapTo(0f)
         popScale.snapTo(0.92f)
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         popScale.animateTo(1f, tween(110, easing = FastOutSlowInEasing))
         fillProgress.animateTo(1f, tween(390, easing = FastOutSlowInEasing))
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         whiteFlash.snapTo(1f)
         val fJob = launch { whiteFlash.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
         val pJob = launch {
@@ -2926,14 +2899,12 @@ private fun LaserXOutFullScreenOverlay(
     controller: FullScreenEffectController,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current.density
     var elapsedSec by remember(event.id) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(event.id) {
         val total = 1.15f
         var lastNanos = 0L
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         while (elapsedSec < total) {
             withFrameNanos { frameNanos ->
                 if (lastNanos == 0L) {
@@ -3206,7 +3177,6 @@ fun PrCelebrationOverlay(
         ThemeMode.ABYSSAL_METAL -> "RECORD SHATTERED"
         ThemeMode.FORGE -> "FORGED IN FIRE"
     }
-    val haptic = LocalHapticFeedback.current
     val blastProgress = remember(event?.id) { Animatable(0f) }
     val slamScale = remember(event?.id) { Animatable(1.9f) }
     val screenFlash = remember(event?.id) { Animatable(0f) }
@@ -3226,15 +3196,12 @@ fun PrCelebrationOverlay(
             shakeAnim.snapTo(1f)
             haloSpin.snapTo(0f)
 
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             val flashJob = launch { screenFlash.animateTo(0f, tween(480, easing = FastOutSlowInEasing)) }
             val slamJob = launch { slamScale.animateTo(1f, tween(340, easing = EaseOutBack)) }
             val blastJob = launch { blastProgress.animateTo(1f, tween(980, easing = FastOutSlowInEasing)) }
             val shakeJob = launch {
                 delay(90L)
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 delay(110L)
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 shakeAnim.animateTo(0f, tween(380, easing = LinearEasing))
             }
             val spinJob = launch { haloSpin.animateTo(110f, tween(3000, easing = LinearEasing)) }

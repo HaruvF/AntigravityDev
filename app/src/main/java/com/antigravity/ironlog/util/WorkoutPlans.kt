@@ -1,5 +1,6 @@
 package com.antigravity.ironlog.util
 
+import com.antigravity.ironlog.blocks.targetInfo
 import com.antigravity.ironlog.data.local.ExerciseSetEntity
 import com.antigravity.ironlog.data.local.WorkoutTemplateWithExercises
 import com.antigravity.ironlog.data.local.WorkoutWithSets
@@ -25,9 +26,17 @@ object WorkoutPlans {
             val index = slots[role] ?: 0
             slots[role] = index + 1
             val target = latest.getOrNull(index) ?: latest.lastOrNull()
-            row.copy(intent = null, blockTarget=null, exerciseName = name, muscleGroup = muscle, weightKg = target?.weightKg ?: 0.0,
-                reps = target?.reps ?: row.reps, targetReps = target?.reps, rpe = null, tags = role,
-                notes = "", manualTarget = false,
+            val program=row.targetInfo()
+            val load=target?.weightKg ?: 0.0
+            val replacement=program?.copy(
+                text=program.text.split(" · ").filterIndexed { i,text ->
+                    i==0 || text.endsWith(" reps") || text.endsWith(" RIR") || text.startsWith("Rest ") || text in listOf("Pump","Deload")
+                }.joinToString(" · "),
+                variation=name,plannedKg=load,originalKg=load,reference=null,percent=null,test=false,
+                suggestion=null,offerReps=null,stepKg=null,startKg=null,detail="",edited=false)
+            row.copy(intent = null, blockTarget=replacement?.encode(), exerciseName = name, muscleGroup = muscle, weightKg = target?.weightKg ?: 0.0,
+                reps = program?.plannedReps ?: target?.reps ?: row.reps, targetReps = program?.plannedReps ?: target?.reps, rpe = null, tags = role,
+                notes = if(program!=null)row.notes else "", manualTarget = program!=null,
                 originalExercise = row.originalExercise ?: row.exerciseName,
                 originalMuscle = row.originalMuscle ?: row.muscleGroup)
         }

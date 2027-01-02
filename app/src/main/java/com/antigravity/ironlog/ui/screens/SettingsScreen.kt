@@ -311,6 +311,15 @@ fun SettingsScreen(
                         )
                     }
 
+                    val (pulse,setPulse)=viewPreference("haptics","Standard")
+                    Text("WORKOUT HAPTICS",style=MaterialTheme.typography.labelLarge)
+                    Row {
+                        listOf("Off","Light","Standard").forEach{option->
+                            androidx.compose.material3.TextButton({setPulse(option)},modifier=Modifier.weight(1f)){
+                                Text(if(option==pulse)"✓ $option" else option)
+                            }
+                        }
+                    }
                     if (preferences.soundEffectsEnabled) {
                         Spacer(Modifier.height(12.dp))
                         Text("REST TIMER SOUND", style = MaterialTheme.typography.labelLarge)

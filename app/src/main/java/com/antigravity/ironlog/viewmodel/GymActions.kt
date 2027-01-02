@@ -50,7 +50,7 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
     }
 
     suspend fun editValues(id: Long, weight: Double, reps: Int) = db.withTransaction {
-        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps, blockTarget=it.withoutOffer(), manualTarget = true,tags=it.tags and TrainingTools.GENERATED.inv())) }
+        dao.findSet(id)?.takeIf { dao.activeById(it.workoutId) != null }?.let { saveRated(it.copy(weightKg = weight, reps = reps, blockTarget=it.targetInfo()?.copy(edited=true,suggestion=null)?.encode(), manualTarget = true,tags=it.tags and TrainingTools.GENERATED.inv())) }
     }
 
     suspend fun rateFinished(id: Long, rpe: Double) = db.withTransaction {
@@ -91,9 +91,26 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
         }
     }
 
+    fun applyRemaining(row:ExerciseSetEntity)=edit(row){all,current->
+        if(current!=row || current.isCompleted || current.weightKg !in .001..500.0)return@edit
+        all.filter{canApplyWeight(current,it)}.forEach{
+            dao.updateSet(it.copy(weightKg=current.weightKg,manualTarget=true,
+                blockTarget=it.targetInfo()?.copy(edited=true,suggestion=null)?.encode()))
+        }
+    }
+
     fun acceptBlockLoad(row:ExerciseSetEntity)=edit(row){all,current->
         if(row!=current || current.isCompleted)return@edit
         val target=current.targetInfo()?:return@edit
+        if(target.detail.isNotBlank() && target.suggestion!=null){
+            all.filter{it.exerciseName==row.exerciseName && !it.isCompleted}.forEach{s->
+                val info=s.targetInfo()?:return@forEach
+                val value=info.suggestion?:return@forEach
+                if(info.order==target.order && !info.edited && info.detail==target.detail && value in .001..500.0 && s.weightKg==info.plannedKg)
+                    dao.updateSet(s.copy(weightKg=value,blockTarget=info.copy(plannedKg=value,suggestion=null).encode()))
+            }
+            return@edit
+        }
         val kg=target.suggestion?:return@edit
         val reps=target.offerReps?:target.plannedReps
         if(!kg.isFinite() || kg !in 0.0..500.0 || reps !in 1..100)return@edit
@@ -231,4 +248,15 @@ class GymActions(internal val db: IronLogDatabase, private val scope: CoroutineS
             (other == null && s.supersetGroupId != null && it.supersetGroupId == s.supersetGroupId)
         }.forEach { dao.updateSet(it.copy(supersetGroupId = group)) }
     }
+}
+
+internal fun canApplyWeight(source:ExerciseSetEntity,next:ExerciseSetEntity):Boolean {
+    if(source.workoutId!=next.workoutId || source.exerciseName!=next.exerciseName || next.setNumber<=source.setNumber ||
+        source.isCompleted || next.isCompleted || source.tags and 95!=0 || next.tags and 95!=0 ||
+        source.weightKg !in .001..500.0 || source.weightKg==next.weightKg)return false
+    val p=source.targetInfo()
+    val q=next.targetInfo()
+    if(p==null)return q==null && next.manualTarget==false
+    return q!=null && p.order==q.order && !q.edited && q.plannedKg==next.weightKg &&
+        p.plannedKg==q.plannedKg && q.plannedReps==next.reps && !q.test
 }

@@ -28,7 +28,7 @@ fun Block.resetSchedule(today:LocalDate,protected:Set<String>,equipment:Equipmen
     require(restored.isNotEmpty()){"No original dates remain."}
     return copy(plan=defaults.plan.copy(slots=restored),adaptive="Assisted",lockedLifts=emptySet(),
         previous=emptyList(),finishVersion=defaults.finishVersion,
-        adjustments=adjustments+plan.maxes.mapNotNull{(key,m)->
+        adjustments=adjustments.filter{it.heavy==null}+plan.maxes.mapNotNull{(key,m)->
             val base=initial.getValue(key)
             if(m==base)null else Adjustment(key,m.value/m.factor*base.factor,base.value,"Reset to starting max",today.toString(),unit=base.unit)
         }).checked()

@@ -7,9 +7,25 @@ object TrainingTools {
     const val GENERATED=128
     fun generated(s:ExerciseSetEntity)=s.isWarmup && !s.isCompleted && s.tags and GENERATED!=0
     val presets=linkedMapOf("Minimal" to "40x5,75x2","Standard" to "15x8,43x5,64x3,79x2,89x1","Extended" to "12x8,30x6,46x5,60x3,73x2,84x1,91x1")
+    // Keep the first plate pairs predictable. Solve every load against the actual inventory.
+    fun barRamp(target:Double,prefs:Equipment,test:Boolean=false):List<Pair<Double,Int>> {
+        if(target<=prefs.barKg || target>3000 || !target.isFinite())return emptyList()
+        val gap=if(test)10.0 else if(target<110)7.5 else 10.0
+        val loads=mutableListOf(prefs.barKg,40.0,60.0)
+        var next=80.0
+        while(next<=target-20){loads.add(next);next+=20}
+        if(target>=90){
+            if(target<100 && !test)loads.add(75.0)
+            loads.add(target-gap)
+        }
+        return loads.filter{it>=prefs.barKg && it<target}.map{LiftingMath.load(it,prefs).total}
+            .filter{it>=prefs.barKg && it<target-.001 && (!test || it<=target-5 || it==prefs.barKg)}
+            .distinct().sorted().mapIndexed{i,kg->kg to when(i){0->8;1->5;2->3;3->2;else->1}}
+    }
     fun warmup(spec:String,target:Double,prefs:Equipment,bar:Boolean,existing:List<ExerciseSetEntity>):List<Pair<Double,Int>> {
         if(target !in .001..3000.0 || spec.length>150)return emptyList()
         val highest=existing.filter { it.isCompleted || it.isWarmup&&!generated(it) }.maxOfOrNull { it.weightKg } ?: 0.0
+        if(bar && highest==0.0 && spec==presets["Standard"])return barRamp(target,prefs)
         return runCatching {
             spec.split(",").also {require(it.size<=12)}.map {
                 val percent=it.substringBefore('x').trim().toDouble().also { n->require(n in 0.0..99.99) }
@@ -17,6 +33,9 @@ object TrainingTools {
                 val raw=percent*target/100
                 val kg=if(bar)LiftingMath.load(raw,prefs).total else floor(raw/prefs.incrementKg+.5)*prefs.incrementKg
                 kg to reps
+            }.let { rows->
+                if(!bar || rows.isEmpty())rows else
+                    barRamp(target,prefs).filter{it.first<=60}.map{v->rows.find{it.first==v.first}?:v}+rows.filter{it.first>60}
             }.sortedBy { it.first }.distinctBy { it.first }.filter { it.first>highest+.001 && it.first<target-.001 }
         }.getOrDefault(emptyList())
     }

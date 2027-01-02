@@ -8,7 +8,7 @@ import java.time.LocalDate
 
 @Serializable data class Adjustment(
     val base:String,val before:Double,val after:Double,val reason:String,val date:String,
-    val evidence:List<String> = emptyList(),val changes:List<String> = emptyList(),val unit:String="kg"
+    val evidence:List<String> = emptyList(),val changes:List<String> = emptyList(),val unit:String="kg",val heavy:HeavyTarget?=null
 )
 fun Block.isDeload(s:Slot):Boolean {
     if(s.finish.isNotEmpty())return false
@@ -81,7 +81,7 @@ fun Block.evaluate(history:List<WorkoutWithSets>,e:Equipment,from:String,protect
     val done=sessions.mapNotNull{it.workout.exchangeId}.toSet()+protected
     return plan.maxes.mapNotNull{(base,m)->
         if(base in lockedLifts)return@mapNotNull null
-        val used=adjustments.filter{it.base==base}.flatMap{it.evidence}.toSet()
+        val used=adjustments.filter{it.base==base && it.heavy==null}.flatMap{it.evidence}.toSet()
         val observations=mutableListOf<Signal>()
         for(w in sessions){
             val s=byLink.getValue(w.workout.exchangeId!!)
@@ -128,7 +128,12 @@ fun Block.evaluate(history:List<WorkoutWithSets>,e:Equipment,from:String,protect
 
 fun Block.applyAdjustment(a:Adjustment,done:Set<String>,e:Equipment):Block {
     val m=plan.maxes.getValue(a.base)
-    require(m.value==a.before && a.base !in lockedLifts && adaptive!="Fixed")
+    require((a.heavy!=null || m.value==a.before) && a.base !in lockedLifts && adaptive!="Fixed")
+    if(a.heavy!=null){
+        val s=plan.slots.single{it.token==a.heavy.token}
+        require(!s.locked && link(s) !in done && s.date>=a.date)
+        return copy(adjustments=adjustments+a)
+    }
     return modify(plan.maxes+(a.base to m.copy(value=a.after)),a.date,done,e).copy(adjustments=adjustments+a)
 }
 fun Block.moveOne(s:Slot,date:LocalDate,done:Set<String>):Block {
@@ -146,16 +151,18 @@ fun Block.review(finished:String,history:List<WorkoutWithSets>,e:Equipment,today
     val slot=plan.slots.find{link(it)==finished}?:return emptyList()
     if(finished in reviewed || isDeload(slot) || (rows(slot).first().stage>=4 && !(source.mode=="powerbuilding" && slot.day in 25..28)))return emptyList()
     val start=maxOf(today,LocalDate.parse(slot.date).plusDays(1).toString())
-    val proposals=evaluate(history,e,start,protected).filter{it.evidence.first()==finished}
+    val steps=heavyReviews(finished,history,e,start,protected)
+    val proposals=steps+evaluate(history,e,start,protected).filter{it.evidence.first()==finished}
     val updated=proposals.fold(copy(reviewed=reviewed+finished)){b,a->
-        if(adaptive=="Automatic" && a.after>a.before && a.after<=a.before*1.075+1e-8)b.applyAdjustment(a,protected,e) else b
+        if(adaptive=="Automatic" && (a.heavy!=null || a.after>a.before && a.after<=a.before*1.075+1e-8))b.applyAdjustment(a,protected,e) else b
     }
     return proposals.map{Review(updated,it,it in updated.adjustments)}
 }
 
 fun Block.revert(a:Adjustment,from:String,done:Set<String>,e:Equipment):Block {
     val m=plan.maxes.getValue(a.base)
-    require(m.value==a.after && m.unit==a.unit)
+    require(a.heavy!=null || m.value==a.after && m.unit==a.unit)
+    if(a.heavy!=null)return applyAdjustment(a.copy(date=from,reason="Undo · "+a.reason,heavy=a.heavy.copy(accepted=false)),done,e)
     val revised=modify(plan.maxes+(a.base to m.copy(value=a.before)),from,done,e)
     return revised.copy(adjustments=adjustments+Adjustment(a.base,a.after,a.before,"Undo · "+a.reason,from,unit=m.unit))
 }

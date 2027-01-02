@@ -49,7 +49,7 @@ import java.time.format.DateTimeFormatter
                 val reps=t?.text?.split(" · ")?.find{it.endsWith(" reps")}?.removeSuffix(" reps")?:s.reps.toString()
                 Text(listOfNotNull(label,group.size.toString()+" × "+reps+(if(s.weightKg>0)" @ "+unit.format(s.weightKg) else ""),
                     t?.targetRir?.takeIf{it.isNotBlank()}?.let{if(it=="Pump")it else "$it RIR"}).joinToString(" · "),style=MaterialTheme.typography.bodyMedium)
-                if(expanded)listOfNotNull(t?.text,t?.suggestion?.let{"Optional · "+unit.format(it)}).forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
+                if(expanded)listOfNotNull(t?.text,t?.detail?.takeIf{it.isNotBlank()},t?.suggestion?.let{"Optional · "+unit.format(it)}).forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
             }
             if(expanded && swap!=null && key.second in replaceable)TextButton({swap(key.second)}){Text("Replace exercise ›")}
             if(expanded)rows.map{it.notes}.distinct().filter{it.isNotBlank()}.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}

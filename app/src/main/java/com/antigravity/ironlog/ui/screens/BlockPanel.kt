@@ -573,7 +573,13 @@ private fun Block.summary(history:List<WorkoutWithSets>,unit:WeightUnit,formula:
                     if(b.adjustments.isNotEmpty()){
                         Action("Adjustment history · "+b.adjustments.size){revisions=!revisions}
                         if(revisions)b.adjustments.asReversed().forEach{a->
-                            Detail(a.date+" · "+a.base+" · "+short(a.before)+" → "+short(a.after)+" "+a.unit+" · "+a.reason)
+                            if(a.heavy!=null){
+                                Detail(a.date+" · "+a.base+" · "+a.heavy.label()+" · "+a.reason)
+                                if(a.heavy.accepted && b.status=="active" && b.adaptive!="Fixed" &&
+                                    b.adjustments.lastOrNull{it.heavy?.token==a.heavy.token && it.heavy.order==a.heavy.order}==a &&
+                                    b.plan.slots.any{it.token==a.heavy.token && it.date>=today.toString() && !it.locked && b.link(it) !in protected})
+                                    Action("Undo "+a.base+" targets"){proposal{b.revert(a,today.toString(),protected,equipment)}}
+                            }else Detail(a.date+" · "+a.base+" · "+short(a.before)+" → "+short(a.after)+" "+a.unit+" · "+a.reason)
                             if(a.after!=a.before && b.status=="active" && b.plan.maxes[a.base]?.value==a.after && b.plan.maxes[a.base]?.unit==a.unit && b.adjustments.lastOrNull{it.base==a.base && it.before!=it.after}==a)
                                 Action("Undo "+a.base+" for future sessions"){proposal{b.revert(a,today.toString(),protected,equipment)}}
                         }

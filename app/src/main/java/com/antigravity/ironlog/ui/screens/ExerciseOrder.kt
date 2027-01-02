@@ -80,6 +80,7 @@ internal class ExerciseDrag(val pitch: Float) {
 @Composable
 internal fun dragHandle(drag: ExerciseDrag, index: Int, size: Int): Modifier {
     if (size < 2) return Modifier
+    val pulse=viewPreference("haptics","Standard").first
     val haptic = LocalHapticFeedback.current
     val grip = MaterialTheme.colorScheme.primary
     val origin = remember { FloatArray(1) }
@@ -89,7 +90,7 @@ internal fun dragHandle(drag: ExerciseDrag, index: Int, size: Int): Modifier {
                 detectDragGesturesAfterLongPress(
                     onDragStart = {
                         drag.begin(index, size, origin[0] + it.y - drag.top)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if(pulse!="Off")haptic.performHapticFeedback(if(pulse=="Light")HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress)
                     },
                     onDrag = { change, _ ->
                         change.consume()

@@ -29,6 +29,43 @@ class BlockTest {
         val p=files.programs.getValue(name).mapped(files.names,emptyList())
         return Block.create(p,today,p.required.associateWith{Max(when(it){"squat"->140.0;"bench"->100.0;else->150.0},2.5,"kg","manual")},e)
     }
+    @Test fun heavyStepsFromLinkedHistory(){
+        val b=plan("powerbuilding").copy(adaptive="Automatic")
+        val bench=lifts.getValue("bench")
+        fun work(b:Block,i:Int,h:List<WorkoutWithSets>)=b.prescribe(b.plan.slots[i],h,e,emptyMap(),true).filter{it.exerciseName==bench && !it.isWarmup}
+        fun log(i:Int,history:List<WorkoutWithSets>,weights:List<Double>,reps:List<Int>):WorkoutWithSets {
+            val rows=work(b,i,history).mapIndexed{n,s->s.copy(weightKg=weights[n],reps=reps[n],isCompleted=true)}
+            return WorkoutWithSets(WorkoutEntity(i+1L,"Heavy",startedAtEpochMs=i+1L,finishedAtEpochMs=i+2L,exchangeId=b.link(b.plan.slots[i])),rows)
+        }
+        val a=log(1,emptyList(),listOf(80.0,90.0,92.5),listOf(5,3,4))
+        val h=listOf(a)
+        assertEquals(List(3){92.5},work(b,9,h).map{it.weightKg})
+        assertEquals(List(3){82.5},work(b.copy(adaptive="Fixed"),9,h).map{it.weightKg})
+        assertEquals(List(3){92.5},work(b.copy(adaptive="Assisted"),9,h).map{it.targetInfo()?.suggestion})
+        val review=b.review(b.link(b.plan.slots[1]),h,e,today.toString(),emptySet()).single()
+        assertTrue(review.applied)
+        val restored=review.block.record().decode()
+        assertEquals(List(3){92.5},work(restored,9,h).map{it.weightKg})
+        val undo=restored.revert(review.change,today.toString(),emptySet(),e)
+        assertEquals(List(3){82.5},work(undo,9,h).map{it.weightKg})
+        val atLimit=listOf(a.copy(sets=a.sets.map{it.copy(rpe=10.0)}))
+        assertTrue(work(b,9,atLimit).none{it.weightKg>82.5})
+        assertEquals(82.5,work(b.toggleLock(b.plan.slots[9]),9,h).first().weightKg,.001)
+        val z=log(9,h,listOf(92.5,90.0,90.0),List(3){3})
+        assertEquals(listOf(92.5,90.0,90.0),work(b,17,listOf(a,z)).map{it.weightKg})
+        assertEquals(work(b,5,emptyList()),work(b,5,h))
+        val base=work(b,9,emptyList())
+        val edited=base.first().copy(weightKg=90.0)
+        assertTrue(com.antigravity.ironlog.viewmodel.canApplyWeight(edited,base[1]))
+        assertFalse(com.antigravity.ironlog.viewmodel.canApplyWeight(edited,base[1].copy(weightKg=80.0)))
+        assertFalse(com.antigravity.ironlog.viewmodel.canApplyWeight(edited,base[1].copy(tags=4)))
+    }
+    @Test fun generatedBarbellAnchors(){
+        for((kg,expected) in mapOf(50.0 to listOf(20.0,40.0),80.0 to listOf(20.0,40.0,60.0),
+            92.5 to listOf(20.0,40.0,60.0,75.0,85.0),140.0 to listOf(20.0,40.0,60.0,80.0,100.0,120.0,130.0))){
+            assertEquals(expected,com.antigravity.ironlog.util.TrainingTools.barRamp(kg,e).map{it.first})
+        }
+    }
     @Test fun sources(){
         for((name,counts) in mapOf("powerlifting" to listOf(134,35,20),"powerbuilding" to listOf(165,40,30),"bodybuilding" to listOf(202,42,32))){
             val p=files.programs.getValue(name)
@@ -142,7 +179,11 @@ class BlockTest {
         assertEquals(300,sets[0].blockRest())
         assertEquals(120,sets[1].blockRest())
         val replacement=com.antigravity.ironlog.util.WorkoutPlans.replace(listOf(sets[0].copy(isCompleted=false)),"Other","LEGS",emptyList()).single()
-        assertNull(replacement.blockTarget)
+        assertEquals("3-4",replacement.targetInfo()?.targetRir)
+        assertEquals(300,replacement.blockRest())
+        assertEquals("Other",replacement.targetInfo()?.variation)
+        assertNull(replacement.targetInfo()?.percent)
+        assertFalse(replacement.targetInfo()!!.text.contains("Brace"))
         assertEquals(0.0,replacement.weightKg,.01)
         val first=b.plan.slots.first()
         val locked=b.toggleLock(first)
@@ -565,7 +606,7 @@ class BlockTest {
         }
         val b=benchPlan()
         val warm=b.prescribe(b.plan.slots.first(),emptyList(),e,emptyMap(),true,mapOf(lifts.getValue("bench") to "50x4")).filter{it.isWarmup}
-        assertEquals(listOf(40.0 to 4),warm.map{it.weightKg to it.reps})
+        assertEquals(listOf(20.0 to 8,40.0 to 4,60.0 to 3),warm.map{it.weightKg to it.reps})
     }
 
     @Test fun scrollOwnershipAtTouchDown(){

@@ -2393,6 +2393,7 @@ private fun ExerciseCard(
     onRemoveExercise: () -> Unit,
     onStartRestAtSet: (Long) -> Unit
 ) {
+    var propagate by remember(sets.first().workoutId,exerciseName){ mutableStateOf<Long?>(null) }
     val badgeColor = com.antigravity.ironlog.ui.theme.liftAccent(Color(muscleGroup.accentHex))
     val (cue,saveCue)=viewPreference("cue."+exerciseName)
     val currentNote = remember(sets) {
@@ -2535,10 +2536,21 @@ private fun ExerciseCard(
             }
             if(cue.isNotBlank())Text("Cue · $cue",Modifier.fillMaxWidth().clickable {showNoteDialog=true}.padding(vertical=7.dp),
                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
+            sets.find{it.id==propagate}?.let{source->
+                val actions=LocalGym.current
+                if(sets.any{com.antigravity.ironlog.viewmodel.canApplyWeight(source,it)})
+                    TextButton({actions.applyRemaining(source);propagate=null}){Text("Apply "+weightUnit.format(source.weightKg)+" to remaining sets")}
+            }
             sets.firstOrNull{!it.isCompleted && it.blockTarget!=null}?.let{row->
                 val info=remember(row.blockTarget){row.targetInfo()}
                 Text(info?.text.orEmpty(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
                 val actions=LocalGym.current
+                if(info!=null && (info.detail.isNotEmpty() || info.originalKg!=null && info.originalKg!=info.plannedKg)){
+                    var expanded by remember(row.id){ mutableStateOf(false) }
+                    TextButton({expanded=!expanded}){
+                        Text(if(expanded)"Original "+weightUnit.format(info.originalKg?:info.plannedKg)+" · "+info.detail else "Adjusted · "+weightUnit.format(info.plannedKg)+" ›")
+                    }
+                }
                 if(info?.test==true){
                     val equipment by actions.equipment.collectAsStateWithLifecycle()
                     val advice=remember(sets,row,equipment){attemptAdvice(sets,row,equipment)}
@@ -2549,7 +2561,10 @@ private fun ExerciseCard(
                     }
                 }
                 info?.suggestion?.let{load->
-                    TextButton({actions.acceptBlockLoad(row)}){Text("Use "+weightUnit.format(load)+" × "+(info.offerReps?:info.plannedReps)+" · remaining sets")}
+                    TextButton({actions.acceptBlockLoad(row)}){
+                        Text(if(info.detail.isNotBlank())"Apply "+sets.filter{!it.isCompleted}.mapNotNull{it.targetInfo()?.takeIf{t->t.order==info.order}?.suggestion}.joinToString(" / "){weightUnit.formatInput(it)}+" "+weightUnit.symbol+" × "+info.plannedReps
+                            else "Use "+weightUnit.format(load)+" × "+(info.offerReps?:info.plannedReps)+" · remaining sets")
+                    }
                 }
             }
             if (currentNote.isNotBlank()) {
@@ -2660,7 +2675,10 @@ private fun ExerciseCard(
                         set = set,
                         isPr = isPr,
                         weightUnit = weightUnit,
-                        onUpdate = { weight, reps -> onUpdateSet(set, weight, reps) },
+                        onUpdate = { weight, reps ->
+                            if(weight!=weightUnit.formatInput(set.weightKg).toDoubleOrNull())propagate=set.id
+                            onUpdateSet(set, weight, reps)
+                        },
                         onToggleCompleted = { onToggleCompleted(set) },
                         onDelete = { onDeleteSet(set) }
                     )

@@ -134,7 +134,8 @@ fun PostWorkoutSummaryDialog(
                     var details by remember(a){mutableStateOf(false)}
                     val m=review.block.plan.maxes.getValue(a.base)
                     fun reference(value:Double)=java.math.BigDecimal.valueOf(weightUnit.fromKg(value/m.factor)).setScale(4,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()+" "+weightUnit.symbol
-                    Text(a.base.replaceFirstChar{it.uppercase()}+" max · "+reference(a.before)+" → "+reference(a.after))
+                    if(a.heavy!=null)Text("Next heavy "+a.base+" · "+a.heavy.loads.joinToString(" / "){weightUnit.format(it)}+" × "+a.heavy.reps)
+                    else Text(a.base.replaceFirstChar{it.uppercase()}+" max · "+reference(a.before)+" → "+reference(a.after))
                     Text(a.reason+" · "+a.changes.size+if(review.applied)" updated" else " upcoming",style=MaterialTheme.typography.bodySmall)
                     Row{
                         androidx.compose.material3.TextButton({onReview(review,true)}){Text(if(review.applied)"Undo" else "Apply")}
